@@ -38,3 +38,10 @@ scripts depend on these paths. Keep the note's existing sections and content;
 do not condense it to `interns/templates/experiment.md` (its `## Blocked on`
 is the **Needs you** section). `research/bin/` is gone: submit with
 `interns/bin/submit` (no direction argument) and run `interns/bin/news`.
+
+## Decisions
+
+- 2026-12-01: no robotics in this direction. The Push-T proposal is not approved
+  and the 2026-11-27 robotics redirect is withdrawn; drop both from the note.
+- 2026-12-01: baselines are optional (`interns/README.md`); compare against the
+  arms this brief names.
