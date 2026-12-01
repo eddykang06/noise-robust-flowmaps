@@ -32,8 +32,7 @@ apply to it.
 degrades with $\sigma$ (single seed). At 1 step no arm, clean included, is good: exact iMF's
 one-step map is weak on this toy (Blocked on). The shared code is on main: spiral, MNIST and
 ImageNet 256 (as iMF sets it up), class-conditional generation with guidance, FID-type metrics.
-ImageNet is ready for real runs on GPUs with at least 40 GB. The next experiment moves to robot
-policies (human, 2026-11-27).
+ImageNet is ready for real runs on GPUs with at least 40 GB. The next experiment awaits the human.
 
 ### Setup
 
@@ -127,14 +126,10 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
-- 2026-11-27: next, one-step ambient iMF robot policies: first Push-T from state with synthetic
-  action noise of known σ (exact ambient target), then natural low-quality demonstrations
-  (robomimic multi-human tiers), which have no known σ. The brief on origin/eddy still
-  describes only the toy and images.
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
-- 2026-12-01: the Push-T experiment is not to be run (human); its proposal under Blocked on is withdrawn.
+- 2026-12-01: no robotics in this direction (brief); the robotics redirect and Push-T proposal are dropped.
 - 2026-12-01: the project moved to research-interns: rules in `interns/AGENTS.md` and
   `interns/README.md`, jobs through `interns/bin/submit`, `interns/bin/news` each turn. This
   note and the runs file stay under `research/` (brief, Paths).
@@ -259,7 +254,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Await the human's choice of the next experiment (Push-T withdrawn 2026-12-01); report the ImageNet
+Await the human's choice of the next experiment; report the ImageNet
 throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
 
 ## Blocked on
