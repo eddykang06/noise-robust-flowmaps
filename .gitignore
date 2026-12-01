@@ -10,3 +10,6 @@ logs/*
 .wt/
 research/dashboard/
 .obsidian/
+
+# Crash dumps (core.<pid>) written into agent worktrees
+core.[0-9]*
