@@ -1,2 +1,2 @@
-@research/CLAUDE.md
-@research/README.md
+@interns/AGENTS.md
+@interns/README.md

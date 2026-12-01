@@ -1,5 +1,4 @@
 ---
-slug: ambient-flowmap
 status: active
 ---
 
@@ -28,3 +27,14 @@ We can sweep the following directions as a first pass.
 
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
+
+## Paths
+
+This direction predates `interns/`. Its note stays at
+`research/experiments/ambient-flowmap/README.md`, its runs file at
+`research/runs/ambient-flowmap.jsonl`, and its scripts under
+`research/experiments/ambient-flowmap/`; keep using them, since queued jobs and
+scripts depend on these paths. Keep the note's existing sections and content;
+do not condense it to `interns/templates/experiment.md` (its `## Blocked on`
+is the **Needs you** section). `research/bin/` is gone: submit with
+`interns/bin/submit` (no direction argument) and run `interns/bin/news`.

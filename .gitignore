@@ -13,3 +13,5 @@ research/dashboard/
 
 # Crash dumps (core.<pid>) written into agent worktrees
 core.[0-9]*
+paper/
+interns/ri.local.conf

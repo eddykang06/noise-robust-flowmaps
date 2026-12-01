@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# open <direction>
+# Opens a direction: branch <BRANCH_PREFIX><direction> off origin/$BASE, its
+# worktree .wt/<direction>, its experiment note and runs file, pushed to origin.
+# The host runs this for each new active brief; the existing remote branch acts as the lock,
+# so two clusters never open the same direction.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+S="${1:-}"
+[[ $S =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "usage: open <direction>  (lowercase letters, digits, hyphens)"
+BRANCH="$BRANCH_PREFIX$S"
+cd "$MAIN"
+
+timeout 60 git fetch -q origin
+git cat-file -e "origin/$BASE:interns/directions/$S.md" 2>/dev/null \
+  || die "no brief interns/directions/$S.md on origin/$BASE"
+if git show-ref -q "refs/heads/$BRANCH" "refs/remotes/origin/$BRANCH"; then
+  die "branch $BRANCH already exists; to resume it here: git worktree add .wt/$S $BRANCH"
+fi
+
+git worktree add -q -b "$BRANCH" "$WT/$S" "origin/$BASE"
+cd "$WT/$S"
+mkdir -p "interns/experiments/$S" interns/runs
+sed "s|DIRECTION|$S|g" interns/templates/experiment.md \
+  > "interns/experiments/$S/README.md"
+: > "interns/runs/$S.jsonl"
+[[ -z $SCRATCH ]] || mkdir -p "$SCRATCH/$S"
+git add "interns/experiments/$S/README.md" "interns/runs/$S.jsonl"
+git commit -q -m "$S: open direction"
+git push -q -u origin "$BRANCH"
+echo "opened $BRANCH in $WT/$S"

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# DESC="<what the job is for>" interns/bin/submit <script.sbatch> [sbatch args...]
+#
+# The only sanctioned path from an agent to the Slurm queue. Run it from a
+# direction's worktree. It refuses a job outside the limits in interns/ri.conf,
+# then submits it named after the direction. Agents run
+# without permission prompts, so these limits are the gate.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+S=$(here_direction)
+SCRIPT="${1:-}"; shift || true
+[[ -n $S ]] || die "run submit from a direction's worktree (branch $BRANCH_PREFIX<direction>)"
+[[ -f $SCRIPT ]] || die "usage: DESC=\"<what the job is for>\" interns/bin/submit <script.sbatch> [sbatch args...]"
+command -v sbatch >/dev/null || die "sbatch not found; submit from a Slurm cluster"
+
+refuse() { echo "REFUSING: $*" >&2; exit 1; }
+
+# The header as Slurm reads it: #SBATCH lines up to the first command, split
+# into words. Environment variables would override its limits, so drop those.
+set -f
+# shellcheck disable=SC2207
+H=($(awk '/^#SBATCH/ {sub(/^#SBATCH/, ""); print; next} /^[[:space:]]*(#|$)/ {next} {exit}' "$SCRIPT"))
+set +f
+unset SBATCH_TIMELIMIT SBATCH_MEM_PER_NODE SBATCH_MEM_PER_CPU SBATCH_MEM_PER_GPU SBATCH_GRES \
+  SBATCH_GPUS SBATCH_GPUS_PER_NODE SBATCH_GPUS_PER_TASK SBATCH_GPUS_PER_SOCKET SBATCH_ARRAY_INX SBATCH_EXCLUSIVE
+hdr() {  # hdr <long option>: its last value in the header
+  local v="" i
+  for (( i = 0; i < ${#H[@]}; i++ )); do
+    case ${H[i]} in --$1=*) v=${H[i]#*=} ;; "--$1") v=${H[i+1]:-} ;; esac
+  done
+  echo "$v"
+}
+TIME=$(hdr time); MEM=$(hdr mem); GRES=$(hdr gres); NODES=$(hdr nodes)
+
+[[ -n ${DESC:-} ]] || refuse "no DESC; run as DESC=\"<a few words>\" interns/bin/submit ..."
+TAG="$NAME-$S--$(date -u +%m%d-%H%M)--$(tr -cs 'A-Za-z0-9' '-' <<< "$DESC" | cut -c1-60 | sed 's/^-*//; s/-*$//')"
+
+# Limits are read from the header only, so the header must carry them.
+for a in "$@"; do
+  case "$a" in -t*|--time*|-G*|--gres*|--gpus*|-a*|--array*|-N*|--nodes*|--mem*)
+    refuse "$a on the command line; set it in the #SBATCH header." ;; esac
+done
+for a in "${H[@]}"; do
+  case "$a" in -[tGaN]*|--gpus*|--array*|--mem-per*)
+    refuse "$a in the header; use --time, --mem, --gres and --nodes. Short forms, --gpus*, --mem-per-* and --array are not allowed." ;; esac
+done
+
+[[ -n $TIME ]] || refuse "no --time in the header. Unbounded jobs are not allowed."
+m=$(minutes "$TIME"); (( m > 0 && m <= MAX_MINUTES )) || refuse "--time=$TIME is outside 1-$MAX_MINUTES minutes (0 means no limit)."
+
+[[ $MEM =~ ^([1-9][0-9]*)([MG]?)$ ]] || refuse "--mem=${MEM:-<none>}; set --mem in the header, e.g. --mem=16G (0 means the whole node)."
+MB=${BASH_REMATCH[1]}; [[ ${BASH_REMATCH[2]} == G ]] && MB=$(( MB * 1024 ))
+(( MB <= MAX_MEM_GB * 1024 )) || refuse "--mem=$MEM exceeds the ${MAX_MEM_GB}G limit; request about 1.5x the measured peak (sacct -o MaxRSS)."
+
+N_GPU=0
+if [[ $GRES == gpu* ]]; then N_GPU=${GRES##*:}; [[ $N_GPU =~ ^[0-9]+$ ]] || N_GPU=1; fi
+(( N_GPU <= MAX_GPUS )) || refuse "--gres=$GRES exceeds the $MAX_GPUS-GPU limit."
+[[ -z $NODES || $NODES == 1 ]] || refuse "--nodes=$NODES; jobs are single-node."
+
+N_JOBS=$(squeue -h -u "$USER" -o %j | grep -c "^$NAME-$S--" || true)
+(( N_JOBS < MAX_JOBS )) || refuse "$N_JOBS jobs already queued or running for $S (limit $MAX_JOBS)."
+
+OUT=$(sbatch --parsable --job-name="$TAG" "$@" "$SCRIPT")
+echo "submitted $OUT as $TAG"
