@@ -47,31 +47,25 @@ better number on one benchmark as sufficient progress.
 
 ## Baselines
 
-Every comparison in every direction is made against these baselines, under
-this protocol. A comparison against any other configuration, budget or metric
-is not a result.
-
-<!-- TODO(human): fill in once scripts/train.py and configs/ exist. -->
+Optional. None are set yet; until the human fills this in, report results
+against whatever comparison your brief asks for. Candidates from the earlier
+baseline.md:
 
 | name | what it is | overrides |
 |---|---|---|
 | `flowmap-clean` | standard flow map trained on clean data | TODO |
 | `flowmap-corrupt` | standard flow map trained on corrupted data, no robustness mechanism | TODO |
 
-- Command: TODO, e.g.
-  `python scripts/train.py --config configs/<data>.yaml <overrides> seed=<seed>`,
-  with seeds 42, 43 and 44 and a fixed number of updates.
-- Metrics: TODO (e.g. FID or energy distance from `scripts/eval.py`, sample
-  count, number of sampling steps), reported as mean ± SE over seeds.
-- Match compute by training FLOPs or forward passes, not by updates or steps;
-  state both counts and wall-clock time for the candidate and the baseline.
-- Reference results: none recorded yet. Until they are, run the baseline you
-  compare against under this protocol and report its numbers beside yours, with
-  job IDs.
+If baselines are set here, every result is compared against them under their
+protocol, matching compute by training FLOPs or forward passes (state both
+counts and wall-clock time), with seeds 42, 43 and 44.
 
-A claim of improvement requires more than one seed. A difference inside seed
-variance is not a result; say so and run more seeds. State the kill criterion
-before the first run and do not weaken it after seeing data.
+## Standards of evidence
+
+A claim of improvement requires more than one seed, reported as mean ± SE. A
+difference inside seed variance is not a result; say so and run more seeds.
+State the kill criterion before the first run and do not weaken it after
+seeing data.
 
 ## Resources
 

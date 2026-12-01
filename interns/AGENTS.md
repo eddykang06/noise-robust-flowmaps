@@ -1,6 +1,6 @@
 # Operating rules for research agents
 
-`interns/README.md` holds the project's goal, conventions, baselines and
+`interns/README.md` holds the project's goal, conventions, any baselines and
 resources; it binds every agent. You are either the lead (`$RI_DIRECTION` is
 `lead`) or the agent for one direction.
 
@@ -20,7 +20,7 @@ Do not submit jobs or edit a direction's code.
 When a direction turns `promising`, audit it before reporting it to the human
 or putting it in the paper. Every number must trace to
 `runs/<direction>.jsonl` and the commit that produced it; evaluation must match
-the baseline protocol in `interns/README.md` (split, metric, budget); nothing
+any protocol the human set in `interns/README.md` or the brief; nothing
 from the test data may reach training or model selection; the result must hold
 across seeds, not only the best run. Read the branch's diff against the base
 for bugs that would inflate the result. Add problems to the direction's brief,
@@ -57,10 +57,11 @@ explicitly. Large outputs go under `$RI_SCRATCH`, never into Git; upload what is
 worth keeping to the project's Hugging Face repo under `<direction>/` with the
 `hf` CLI. Cancel only jobs you submitted.
 
-**Evidence.** Every claimed result compares against the baselines in
-`interns/README.md` under their protocol. Report the metric you measured. If
-the kill criterion is met, say so and set `status: dead`; a clean negative
-result is a completed direction. Never fabricate a number, citation or run.
+**Evidence.** If `interns/README.md` or your brief names baselines, every
+claimed result compares against them under their protocol. Report the metric
+you measured. If the kill criterion is met, say so and set `status: dead`; a
+clean negative result is a completed direction. Never fabricate a number,
+citation or run.
 
 ## Code
 
