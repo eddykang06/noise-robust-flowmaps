@@ -131,7 +131,10 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
   action noise of known σ (exact ambient target), then natural low-quality demonstrations
   (robomimic multi-human tiers), which have no known σ. The brief on origin/eddy still
   describes only the toy and images.
-- 2026-12-01: all compute caps in `research/bin/submit` lifted (time, GPUs, memory, nodes,
+- 2026-12-01: the project moved to research-interns: rules in `interns/AGENTS.md` and
+  `interns/README.md`, jobs through `interns/bin/submit`, `interns/bin/news` each turn. This
+  note and the runs file stay under `research/` (brief, Paths).
+- 2026-12-01: all compute caps in `interns/bin/submit` lifted (time, GPUs, memory, nodes,
   job count; eddy fdec8e1); DESC, `--time` and `--mem` stay required. A throughput job costs
   a full ImageNet run.
 - 2026-11-27: the ambient-protein / AlphaFold-database question is dropped. The README is to be
@@ -184,7 +187,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 60846098 | cache verification and assembly (CPU) | `verify-latent-cache.sbatch` | 4G / 2:00 | – |
 | 60846467 | real-data GPU check | `imagenet-run-check.sbatch` | 3G / 0:10 | 1 min |
 | 61368820 | ImageNet B/2 throughput, fp32 b32 / bf16 b32 / bf16 b128, A100 80GB (`--partition=gpu_quad --gres=gpu:a100:1 --cpus-per-task=4`) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (A100 start estimate Dec 5) |
-| 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued |
+| 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (start estimate Dec 1 09:20) |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
 60712569 (not needed); 60841574 (three test bugs), 60841575, 60842116; 60845032 (obsolete);
