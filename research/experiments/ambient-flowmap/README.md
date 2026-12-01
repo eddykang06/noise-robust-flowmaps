@@ -131,6 +131,7 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
   action noise of known σ (exact ambient target), then natural low-quality demonstrations
   (robomimic multi-human tiers), which have no known σ. The brief on origin/eddy still
   describes only the toy and images.
+- 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
 - 2026-12-01: the Push-T experiment is not to be run (human); its proposal under Blocked on is withdrawn.
