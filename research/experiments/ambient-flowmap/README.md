@@ -134,7 +134,7 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: the project moved to research-interns: rules in `interns/AGENTS.md` and
   `interns/README.md`, jobs through `interns/bin/submit`, `interns/bin/news` each turn. This
   note and the runs file stay under `research/` (brief, Paths).
-- 2026-12-01: all compute caps in `interns/bin/submit` lifted (time, GPUs, memory, nodes,
+- 2026-12-01: all compute caps in the submit gate lifted (now `interns/ri.conf`) (time, GPUs, memory, nodes,
   job count; eddy fdec8e1); DESC, `--time` and `--mem` stay required. A throughput job costs
   a full ImageNet run.
 - 2026-11-27: the ambient-protein / AlphaFold-database question is dropped. The README is to be
