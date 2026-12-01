@@ -9,7 +9,7 @@ result:
 
 **Kill criterion.** Fixed before the first run.
 
-**Results.** One table against the baseline, from `runs/DIRECTION.jsonl`.
+**Results.** One table from `runs/DIRECTION.jsonl`, against any baselines.
 
 **Next.** One concrete action.
 

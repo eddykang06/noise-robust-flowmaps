@@ -8,4 +8,4 @@ set -euo pipefail
 
 S=${1:-$(here_direction)}; S=${S:-lead}
 on_host "$S"
-tmux attach -t "=$S"
+tmux attach -t "=$S" || die "no agent $S here${LEAD_CLUSTER:+; the lead runs on $LEAD_CLUSTER}"

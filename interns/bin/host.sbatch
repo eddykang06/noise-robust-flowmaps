@@ -3,7 +3,8 @@
 # name, partition, time and resources from the config.
 #
 # On the project's tmux server it keeps the lead agent in session `lead`, in the
-# main checkout, and relaunches any agent that has exited to its shell.
+# main checkout if this is the project's LEAD_CLUSTER (read from origin/$BASE
+# each cycle), and relaunches any agent that has exited to its shell.
 # Every 30 seconds it fast-forwards the main checkout to origin/$BASE, then for
 # each brief interns/directions/<direction>.md with `status: active` meant for
 # this cluster, makes sure session <direction> runs the agent in .wt/<direction>
@@ -17,7 +18,6 @@ set -uo pipefail
 unset TMUX
 . interns/bin/lib.sh
 CYCLE=30   # seconds
-: "${CLUSTER:=$(scontrol show config | awk '$1 == "ClusterName" {print $3}')}"
 
 others=$(squeue -h -u "$USER" -n "$NAME-host" -t RUNNING -o %i | grep -vx "$SLURM_JOB_ID" || true)
 [[ -z $others ]] || die "another $NAME-host is already running: $others"
@@ -57,7 +57,7 @@ start() {
   launch "$s" "$wt" "$PROMPT" "$how"
 }
 
-LEAD=$(git rev-parse --path-format=absolute --git-path ri-lead-started)
+STARTED=$(git rev-parse --path-format=absolute --git-path ri-lead-started)
 declare -A screen idle   # per agent: last screen checksum, seconds unchanged
 nudge() {
   local s=$1 now
@@ -69,13 +69,17 @@ nudge() {
 }
 
 while true; do
-  if ! alive lead; then   # the lead starts fresh once, so it never takes over a human's conversation here
-    how=RESUME; [[ -f $LEAD ]] || { how=START; touch "$LEAD"; }
-    launch lead "$MAIN" "You are the lead agent. Read interns/AGENTS.md and follow it." "$how"
-  fi
   timeout 60 git fetch -q origin   # a hung fetch must not stall the loop
   git merge -q --ff-only "origin/$BASE" 2>/dev/null
-  active=" lead "
+  active=" "
+  lead=$(git show "origin/$BASE:interns/ri.conf" | sed -n 's/^LEAD_CLUSTER=//p' | tr -d '\r')
+  if [[ $lead == "$CLUSTER" ]]; then   # one lead per project
+    active+="lead "
+    if ! alive lead; then   # the lead starts fresh once, so it never takes over a human's conversation here
+      how=RESUME; [[ -f $STARTED ]] || { how=START; touch "$STARTED"; }
+      launch lead "$MAIN" "You are the lead agent. Read interns/AGENTS.md and follow it." "$how"
+    fi
+  fi
   while read -r f; do
     s=$(basename "$f" .md)
     [[ $f == *.md && $s =~ ^[a-z0-9][a-z0-9-]*$ ]] || continue
