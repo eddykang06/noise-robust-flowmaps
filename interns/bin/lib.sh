@@ -9,8 +9,10 @@ set -a
 [[ -f "$MAIN/interns/ri.local.conf" ]] && . "$MAIN/interns/ri.local.conf"
 set +a
 
-# Per-cluster keys; ri.local.conf may set them.
-: "${CLUSTER:=}" "${SCRATCH:=}"
+# Per-cluster keys; ri.local.conf may set them. LEAD_CLUSTER is set by the
+# first interns/bin/host of the project.
+: "${CLUSTER:=$(scontrol show config 2>/dev/null | awk '$1 == "ClusterName" {print $3}')}"
+: "${LEAD_CLUSTER:=}" "${SCRATCH:=}"
 : "${HOST_PARTITION:=}" "${HOST_TIME:=}" "${HOST_CPUS:=2}" "${HOST_MEM:=8G}"
 
 WT="$MAIN/.wt"                      # one worktree per direction: .wt/<direction>

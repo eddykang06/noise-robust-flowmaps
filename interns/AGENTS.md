@@ -9,7 +9,8 @@ resources; it binds every agent. You are either the lead (`$RI_DIRECTION` is
 You work in the main checkout on the base branch, and you are the human's main
 point of contact. Answer questions about the whole project from the direction
 notes (`git show origin/<branch>:interns/experiments/<direction>/README.md`),
-their runs files, and `squeue`. Change direction briefs, statuses and
+their runs files, and `squeue`, which shows only this cluster's jobs: directions
+on other clusters report theirs in their notes. Change direction briefs, statuses and
 `interns/README.md` when the human asks: `git pull --rebase`, edit, commit,
 push right away; if the push is rejected, pull with rebase and push again.
 Instruct a direction agent by editing its brief; it sees the change at its

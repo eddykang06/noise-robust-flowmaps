@@ -4,6 +4,8 @@
 # running, the new job waits for it to end and the old one is cancelled, so the
 # same command restarts the host after you change interns/bin/. The first run on
 # a cluster asks which partition to use and saves it in interns/ri.local.conf.
+# The first run of the project, on any cluster, makes that cluster the one that
+# runs the lead agent: it sets LEAD_CLUSTER in interns/ri.conf and pushes it.
 # To stop the host: scancel -n <NAME>-host
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -18,6 +20,21 @@ if [[ -z $HOST_PARTITION ]]; then
   [[ -n $HOST_TIME ]] || die "no partition $HOST_PARTITION"
   printf 'HOST_PARTITION=%s\nHOST_TIME=%s\n' "$HOST_PARTITION" "$HOST_TIME" >> "$MAIN/interns/ri.local.conf"
   echo "saved to interns/ri.local.conf"
+fi
+
+if [[ -z $LEAD_CLUSTER ]]; then   # the project's first host makes its cluster the lead's
+  g() { git -C "$MAIN" "$@"; }
+  [[ $(g branch --show-current) == "$BASE" ]] || die "check out $BASE in $MAIN first"
+  g diff --quiet HEAD -- interns/ri.conf || die "commit or discard your changes to interns/ri.conf first"
+  g pull -q --ff-only origin "$BASE" || die "could not fast-forward $MAIN to origin/$BASE"
+  LEAD_CLUSTER=$(sed -n 's/^LEAD_CLUSTER=//p' "$MAIN/interns/ri.conf")   # another cluster's claim
+  if [[ -z $LEAD_CLUSTER ]]; then
+    [[ -n $CLUSTER ]] || die "no cluster name; set CLUSTER in interns/ri.local.conf"
+    printf '\n# The one cluster that runs the lead agent.\nLEAD_CLUSTER=%s\n' "$CLUSTER" >> "$MAIN/interns/ri.conf"
+    g commit -qm "Run the lead agent on $CLUSTER" -- interns/ri.conf
+    g push -q origin "HEAD:$BASE" || { g reset -q --keep HEAD~; die "could not push LEAD_CLUSTER; run interns/bin/host again"; }
+    echo "the lead agent runs on $CLUSTER (LEAD_CLUSTER in interns/ri.conf)"
+  fi
 fi
 
 old=$(squeue -h -u "$USER" -n "$NAME-host" -o %i | paste -sd: -)
