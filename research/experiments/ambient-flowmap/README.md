@@ -260,7 +260,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 Await the human's choice of the next experiment (Push-T withdrawn 2026-12-01); report the ImageNet
-throughput from 61374089 / 61368820 when they run.
+throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
 
 ## Blocked on
 
