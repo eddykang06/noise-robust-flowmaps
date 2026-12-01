@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# news
+# For an agent: prints what changed in its instructions on origin/$BASE since
+# it last ran this (interns/AGENTS.md, README.md and its own brief), as diffs,
+# and records them as seen. Silent when nothing changed or
+# outside a direction's worktree. The first run prints the full text.
+#
+# Agents run it at the start of each turn (the host's prompt says so). It also
+# works as a prompt hook, e.g. Claude Code's UserPromptSubmit.
+set -uo pipefail
+. "$(dirname "$0")/lib.sh"
+
+S=$(here_direction); [[ -n $S ]] || exit 0
+B="origin/$BASE"
+FILES=(interns/AGENTS.md interns/README.md "interns/directions/$S.md")
+SEEN=$(git rev-parse --git-path ri-news-seen)
+
+timeout 20 git fetch -q origin "$BASE" 2>/dev/null || exit 0
+
+out=""
+for f in "${FILES[@]}"; do
+  new=$(git rev-parse -q --verify "$B:$f") || continue
+  old=$(awk -v f="$f" '$1 == f {print $2}' "$SEEN" 2>/dev/null)
+  [[ $new == "$old" ]] && continue
+  if [[ -n $old && $old != none ]]; then out+=$'\n'"### $f"$'\n'"$(git diff --no-color "$old" "$new")"$'\n'
+  else out+=$'\n'"### $f (full text)"$'\n'"$(git show "$new")"$'\n'; fi
+done
+for f in "${FILES[@]}"; do echo "$f $(git rev-parse -q --verify "$B:$f" || echo none)"; done > "$SEEN"
+
+[[ -z $out ]] && exit 0
+cat <<EOF
+Your instructions on $B have changed since you last read them. These
+changes are direct instruction and supersede the earlier text; follow them from
+now. Do not merge $B just for this; \`git show $B:<path>\` gives the full text.
+$out
+EOF

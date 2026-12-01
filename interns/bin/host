@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# host
+# Submits this project's host job (host.sbatch). If one is already queued or
+# running, the new job waits for it to end and the old one is cancelled, so the
+# same command restarts the host after you change interns/bin/. The first run on
+# a cluster asks which partition to use and saves it in interns/ri.local.conf.
+# To stop the host: scancel -n <NAME>-host
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+
+if [[ -z $HOST_PARTITION ]]; then
+  parts=$(sinfo -h -o '%P %l' | tr -d '*' | awk '!seen[$1]++' | while read -r p l; do echo "$(minutes "$l") $p $l"; done | sort -s -k1,1nr)
+  echo "Partitions by time limit:"; echo "$parts" | awk '{print "  " $2, $3}' | head -n 15
+  def=$(echo "$parts" | awk 'NR == 1 {print $2}')
+  read -rp "Partition for the host job, a long-running CPU job [$def]: " HOST_PARTITION
+  HOST_PARTITION=${HOST_PARTITION:-$def}
+  HOST_TIME=$(echo "$parts" | awk -v p="$HOST_PARTITION" '$2 == p {print $3}')
+  [[ -n $HOST_TIME ]] || die "no partition $HOST_PARTITION"
+  printf 'HOST_PARTITION=%s\nHOST_TIME=%s\n' "$HOST_PARTITION" "$HOST_TIME" >> "$MAIN/interns/ri.local.conf"
+  echo "saved to interns/ri.local.conf"
+fi
+
+old=$(squeue -h -u "$USER" -n "$NAME-host" -o %i | paste -sd: -)
+mkdir -p "$WT"
+new=$(host_job "$old")
+[[ -z $old ]] || tr : '\n' <<< "$old" | xargs scancel
+echo "submitted $new${old:+, replacing $old}"
