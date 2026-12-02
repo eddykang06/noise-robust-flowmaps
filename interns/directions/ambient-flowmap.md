@@ -28,6 +28,36 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Next experiment: unknown σ, separate estimator (2026-12-01)
+
+**Question.** If each noisy sample's σ is unknown, does ambient iMF trained on σ
+estimated by a separate network come close to ambient iMF with the true σ?
+
+**Setup.** The current spiral toy unchanged (D = 64, n = 100k, 75% clean, Gaussian
+noise, iMF settings as in the note), except each noisy point draws its own σ with
+σ² ~ U[0, 1] (`uniform_var`, `src/corrupt.py`). The true σ of noisy points is used
+only by the oracle arm and to score σ̂.
+
+**Estimator.** A small MLP g(y) → (μ, log s), μ = predicted log σ, trained on the
+clean training points only (hold out 10% for checks), fresh noise every step:
+σ ~ log-uniform[0.01, 2], y = x + σ·η, loss (log σ − μ)²/(2s²) + log s. Adam
+1e-3, 20k steps, batch 1024. Then label each noisy sample once with σ̂ = e^μ (keep s
+for later). Before any generator run, report on held-out clean points with fresh
+noise: RMS error of log σ̂ against σ, and the fraction with σ < σ̂·e^{2s}.
+
+**Arms** (100k updates, seeds 42–44, W2 in 64-D at 1, 2 and 8 steps):
+1. ambient iMF, true σ (oracle)
+2. ambient iMF, σ̂ (plug-in; the current loss with σ := σ̂)
+3. ambient iMF, σ_max = 1 for every noisy point (upper bound)
+4. iMF treating noisy points as clean (naive)
+
+**Kill criterion** (proposed by the lead; confirm with the human before the first
+run): the estimator idea is dead if arm 2 is not within 2 SE of arm 1 in W2 at
+2 steps, or not below arm 3 by more than 2 SE.
+
+**Out of scope for now.** EM refinement, the confidence window, a time head on the
+generator, other D, uniform noise.
+
 ## Paths
 
 This direction predates `interns/`. Its note stays at
