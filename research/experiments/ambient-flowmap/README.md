@@ -129,6 +129,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-02: framing (human): a general plug-in for any teacher-free flow map (ambient target on the
+  velocity/diagonal term; self-consistency terms unchanged); MeanFlow/iMF is the instance we run.
 - 2026-12-02: next (brief, eddy 110e79f): σ-estimator robustness, then 50% clean (100k updates, evaluated every
   10k, W2 plus in-plane precision/recall at r = 0.05), seed 42 only; three arms, no clean-only (human). A
   clean-count sweep follows only if the oracle recovers the spiral.
