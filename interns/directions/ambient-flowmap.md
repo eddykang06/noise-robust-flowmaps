@@ -68,6 +68,29 @@ Save it under `research/experiments/ambient-flowmap/figures/` and name it in you
 **Out of scope for now.** An upper-bound arm (human, 2026-12-01), EM refinement, the confidence window, a time head on the
 generator, other D, uniform noise.
 
+## Next: σ-estimator robustness, then 50% clean (human, 2026-12-02)
+
+The quick pass (25% clean, 50k) is done: plug-in ≈ oracle, but no arm learned the
+spiral. Seed 42 only for everything below. Estimator, arms, sampling and figure as in
+the quick pass unless stated. Add to every generator evaluation, in the spiral's plane:
+**precision** (fraction of samples within r = 0.05 of the nearest clean reference
+point) and **recall** (fraction of reference points with a sample within r), beside W2.
+
+**1. Estimator robustness (first; minutes per fit, one job).** Train and score the σ
+estimator, on σ² ~ U[0, 1] corruption, for: D ∈ {2, 8, 64} (50k clean points);
+clean points ∈ {1k, 5k, 25k, 50k} (D = 64); and uniform instead of Gaussian noise
+(D = 64, 50k clean). For each: RMS error of log σ̂ on the noisy points against their
+true σ, overall and in σ bins, and coverage of σ < σ̂·e^{2s}. Prediction: RMS error
+≈ 1/√(2(D − 2)), so ≈ 0.09 / 0.29 / large at D = 64 / 8 / 2.
+
+**2. 50% clean, 100k updates** (D = 64, n = 100k, evaluated every 10k). Arms: oracle,
+plug-in, naive, and **clean-only** (iMF on the clean points only, noisy points
+dropped). Same W2 table (5 sampling seeds) and sample grid, plus precision/recall.
+
+**3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
+points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in,
+clean-only. Question: where does ambient beat clean-only?
+
 ## Paths
 
 This direction predates `interns/`. Its note stays at
