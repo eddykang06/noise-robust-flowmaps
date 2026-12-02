@@ -103,7 +103,8 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"sigma_hat": sigma_hat, "s": s}, out)
 
-    record = {"run_id": f"sigma-est-s{cfg.seed}", "slug": cfg.slug, **git_state(), "seed": cfg.seed,
+    run_id = f"sigma-est-c{round(100 * cfg.corruption['clean_frac'])}-d{cfg.data['dim']}-s{cfg.seed}"
+    record = {"run_id": run_id, "slug": cfg.slug, **git_state(), "seed": cfg.seed,
               "step": STEPS, "metrics": {"held_out": held, "noisy_train": on_noisy,
                                          "n_fit": n_fit, "n_hold": n_hold},
               "config": {"estimator": {"steps": STEPS, "batch": BATCH, "lr": LR,

@@ -286,8 +286,8 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 Report the estimator robustness from 61500675 (RMS log-σ error overall and per σ bin, coverage)
-against the prediction ≈ 1/√(2(D − 2)); then the 50%-clean W2 and precision/recall table and figure from
-61500676. Start the clean-count sweep only if the oracle there recovers the spiral. Report the ImageNet
+against the prediction ≈ 1/√(2(D − 2)); then the 50%-clean table and figure from 61500676, with in-plane
+precision/recall beside W2 in 64-D and off-plane RMS: P/R ignore off-plane error, so alone they flatter naive. Start the clean-count sweep only if the oracle there recovers the spiral. Report the ImageNet
 throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
 
 ## Blocked on
