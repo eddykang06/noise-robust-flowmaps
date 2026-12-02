@@ -13,6 +13,8 @@ data:
   n: 100000               # toy: fixed training-set size
   dim: 64                 # observed dimension D (src/embed.py); model.dim must match
   keep_noisy: true        # false drops corrupted samples (clean-only training)
+                          # sigma_hat: <labels.pt> trains noisy points on estimated sigma
+                          # (scripts/estimate_sigma.py); unset = true sigma
 
 corruption:
   name: none              # gaussian / uniform: noise of std `sigma` on all but a `clean_frac`
@@ -59,3 +61,11 @@ train:
   precision: fp32
   log_every: 1000
   eval_every: 10000
+
+sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
+  steps: 20000
+  batch: 1024
+  lr: 1.0e-3
+  sigma_min: 0.01         # training noise: sigma ~ log-uniform[sigma_min, sigma_max]
+  sigma_max: 2.0
+  uncertainty: false      # true: also predict s, Gaussian likelihood in log sigma

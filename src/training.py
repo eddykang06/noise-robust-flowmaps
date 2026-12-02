@@ -12,7 +12,7 @@ import json
 import os
 import subprocess
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import partial
 from pathlib import Path
 
@@ -32,10 +32,17 @@ DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16}
 
 
 def build_dataset(cfg: Config) -> Batch:
-    """The fixed training set: depends only on the data, corruption and seed."""
+    """The fixed training set: depends only on the data, corruption and seed. With
+    `data.sigma_hat` (a labels file from scripts/estimate_sigma.py), noisy points take their
+    estimated sigma in place of the true one; clean points keep 0."""
     gen = torch.Generator().manual_seed(cfg.seed)
     corrupt = partial(CORRUPTIONS[cfg.corruption["name"]], gen=gen, **kwargs(cfg.corruption))
     data = DATASETS[cfg.data["name"]].build(cfg, corrupt, gen)
+    if cfg.data.get("sigma_hat"):
+        sigma_hat = torch.load(cfg.data["sigma_hat"])["sigma_hat"]
+        if len(sigma_hat) != len(data) or not torch.equal(sigma_hat > 0, data.sigma > 0):
+            raise ValueError(f"{cfg.data['sigma_hat']} does not label this training set")
+        data = replace(data, sigma=sigma_hat.to(data.sigma))
     return data if cfg.data["keep_noisy"] else data[data.sigma == 0]
 
 
