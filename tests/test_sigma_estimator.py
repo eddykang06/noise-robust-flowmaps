@@ -7,7 +7,7 @@ from src.config import load
 from src.sigma_estimator import fit, label
 from src.training import build_dataset
 
-SMALL = ["data.n=2000", "data.dim=16", "model.dim=16",
+SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
          "corruption={name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"]
 
 
