@@ -200,7 +200,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61495250 | five-seed rescoring of all three arms + `figures/sigma-quick-samples.png` (afterany:61494968, afterok:61495249) | `sigma-figure.sbatch` | 2G / 0:45 | 15 min, peak 0.77 GB |
 | 61499659 | redraw of the figure with readable row labels (`--partition=short`) | `redraw-figure.sbatch` | 1G / 0:10 | done |
 | 61500675 | σ-estimator robustness: D ∈ {2, 8, 64}, 1k–50k clean, uniform noise (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=2`) | `sigma-robust.sbatch` | 2G / 1:30 | 5 min |
-| 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | running |
+| 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | 2 h 01 min, peak 3.46 GB |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (start estimate now Dec 3 07:10) |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -208,6 +208,25 @@ Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or 
 60846066 (out of memory, rerun as 60846098).
 
 ## Results
+
+**50% clean (61500676; D = 64, n = 100k, σ² ~ U[0, 1], seed 42, 100k updates).** Estimator: RMS log-σ
+error 0.094 on the noisy points, coverage 98.0%. At 100k, mean ± SE over five sampling seeds (one
+training seed; SE is sampling spread only), at 1 / 2 / 4 / 8 steps. In-plane precision/recall
+(r = 0.05) ignore off-plane error, so read them beside W2 in 64-D and the off-plane RMS:
+
+| arm | W2, 64-D | off-plane RMS | W2, plane | precision | recall |
+|---|---|---|---|---|---|
+| oracle | 1.211 / 0.636 / 0.454 / 0.430 | 0.151 / 0.077 / 0.053 / 0.051 | 0.247 / 0.190 / 0.174 / 0.160 | 0.27 / 0.29 / 0.37 / 0.45 | 0.84 / 0.88 / 0.92 / 0.96 |
+| plug-in | 1.157 / 0.600 / 0.461 / 0.439 | 0.143 / 0.073 / 0.054 / 0.051 | 0.250 / 0.174 / 0.183 / 0.169 | 0.25 / 0.34 / 0.42 / 0.54 | 0.78 / 0.93 / 0.93 / 0.96 |
+| naive | 1.584 / 2.104 / 2.700 / 2.982 | 0.195 / 0.265 / 0.340 / 0.376 | 0.398 / 0.275 / 0.340 / 0.378 | 0.25 / 0.24 / 0.25 / 0.24 | 0.66 / 0.87 / 0.92 / 0.91 |
+
+(SE ≤ 0.023 for W2, ≤ 0.011 for precision/recall.) Plug-in minus oracle in 64-D W2, paired by
+sampling seed: −0.055 / −0.035 / +0.008 / +0.009 (SE ≈ 0.001), so the arms differ by under 6% either
+way and neither is better at every step count. The oracle does not recover the spiral
+(`figures/sigma-half-samples.png`): at 4 and 8 steps both ambient arms show the outer arms of the
+spiral, but the inner turns are filled in and 1–2-step samples are discs; naive is a diffuse blob.
+The 1-step map degrades late (oracle 64-D W2 at 1 step 0.74 at 50k, 1.22 at 100k; plug-in 0.80,
+1.16), as in the Blocked-on item. By the brief, the clean-count sweep does not start.
 
 **σ-estimator robustness (61500675; seed 42, σ² ~ U[0, 1], 50% clean, scored on the ~50k noisy points
 against their true σ).** RMS error of log σ̂, coverage of σ < σ̂·e^{2s}, and the brief's prediction
@@ -305,9 +324,9 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Report the 50%-clean table and figure from 61500676, with in-plane
-precision/recall beside W2 in 64-D and off-plane RMS: P/R ignore off-plane error, so alone they flatter naive. Start the clean-count sweep only if the oracle there recovers the spiral. Report the ImageNet
-throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
+Await the human: the oracle did not recover the spiral at 50% clean, so the clean-count sweep is not
+started (brief, step 3). Report the ImageNet throughput from L40S job 61374089 when it runs, then cancel A100
+job 61368820 (human, 2026-12-01).
 
 ## Blocked on
 
