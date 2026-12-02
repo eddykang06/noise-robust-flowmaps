@@ -104,5 +104,8 @@ is the **Needs you** section). `research/bin/` is gone: submit with
 
 - 2026-12-01: no robotics in this direction. The Push-T proposal is not approved
   and the 2026-11-27 robotics redirect is withdrawn; drop both from the note.
+- 2026-12-02: framing (human): the method is a general plug-in for any teacher-free
+  flow map (ambient target on the velocity/diagonal term; self-consistency terms
+  unchanged); MeanFlow/iMF is the instance we run.
 - 2026-12-01: baselines are optional (`interns/README.md`); compare against the
   arms this brief names.
