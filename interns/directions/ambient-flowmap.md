@@ -91,6 +91,12 @@ points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in
 
 ## Now: σ estimator to main, as a PR (human, 2026-12-02)
 
+**Update (human): speed first.** Replace the checks below with one bare-bones CPU smoke
+job: import everything, fit the estimator for a few hundred steps on a small spiral,
+label, and train ~50 steps with `data.sigma_hat` set and with it unset; no errors is
+the bar. Then open the PR and merge it into main yourself (human-authorized). Note in
+the PR that only the smoke check ran.
+
 Port the σ estimator onto **main** (not this branch's older `src/`) in a PR from a
 new branch off main. The human reviews and merges; do not merge it yourself. No
 Claude attribution in commits or the PR.
