@@ -60,6 +60,11 @@ and a `--time` sized from the earlier runs. Submit it this turn, before other wo
 (and to arm 3) beside the sampling-seed spread (five sampling seeds, as in 60226916). The
 kill criterion (arm 2 not within 2 SE of arm 1 in W2 at 2 steps) applies once seeds 43–44 are run.
 
+**Figure (human, 2026-12-01).** When the job ends, one matplotlib PNG (`figures.py`):
+a grid, rows = clean reference, oracle, plug-in, naive; columns = 1, 2, 4, 8 steps;
+each panel 4096 samples projected onto the spiral's plane, same axes everywhere.
+Save it under `research/experiments/ambient-flowmap/figures/` and name it in your note.
+
 **Out of scope for now.** An upper-bound arm (human, 2026-12-01), EM refinement, the confidence window, a time head on the
 generator, other D, uniform noise.
 
