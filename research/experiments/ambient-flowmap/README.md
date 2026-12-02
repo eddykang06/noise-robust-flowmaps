@@ -129,6 +129,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-02: σ estimator ported to main (brief): PR #4, merged by this agent as the brief authorized
+  (main 0c90585); only a smoke check ran (human: speed first).
 - 2026-12-02: framing (human): a general plug-in for any teacher-free flow map (ambient target on the
   velocity/diagonal term; self-consistency terms unchanged); MeanFlow/iMF is the instance we run.
 - 2026-12-02: next (brief, eddy 110e79f): σ-estimator robustness, then 50% clean (100k updates, evaluated every
@@ -201,6 +203,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61499659 | redraw of the figure with readable row labels (`--partition=short`) | `redraw-figure.sbatch` | 1G / 0:10 | done |
 | 61500675 | σ-estimator robustness: D ∈ {2, 8, 64}, 1k–50k clean, uniform noise (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=2`) | `sigma-robust.sbatch` | 2G / 1:30 | 5 min |
 | 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | 2 h 01 min, peak 3.46 GB |
+| 61590736 | PR #4 smoke check (`--partition=gpu_requeue,gpu_quad,gpu --gres=gpu:1 --cpus-per-task=2`) | `pr-smoke.sbatch` | 2G / 0:10 | failed: new tests lacked `slug` |
+| 61591000 | PR #4 smoke check, rerun | `pr-smoke.sbatch` | 2G / 0:10 | passed: 25 tests, run ids equal main's, estimator both modes, 50 steps with/without `sigma_hat` |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
