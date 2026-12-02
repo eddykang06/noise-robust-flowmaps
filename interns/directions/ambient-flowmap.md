@@ -33,7 +33,7 @@ Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling s
 **Question.** If each noisy sample's σ is unknown, does ambient iMF trained on σ
 estimated by a separate network come close to ambient iMF with the true σ?
 
-**Setup.** The current spiral toy unchanged (D = 64, n = 100k, 75% clean, Gaussian
+**Setup.** The current spiral toy unchanged (D = 64, n = 100k, 25% clean (human, 2026-12-01), Gaussian
 noise, iMF settings as in the note), except each noisy point draws its own σ with
 σ² ~ U[0, 1] (`uniform_var`, `src/corrupt.py`). The true σ of noisy points is used
 only by the oracle arm and to score σ̂.
