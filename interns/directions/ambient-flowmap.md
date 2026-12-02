@@ -45,7 +45,7 @@ clean training points only (hold out 10% for checks), fresh noise every step:
 for later). Before any generator run, report on held-out clean points with fresh
 noise: RMS error of log σ̂ against σ, and the fraction with σ < σ̂·e^{2s}.
 
-**Arms** (100k updates, seed 42 only (human, 2026-12-01), W2 in 64-D at 1, 2 and 8 steps):
+**Arms** (100k updates, seed 42 only (human, 2026-12-01), W2 in 64-D at 1, 2, 4 and 8 steps):
 1. ambient iMF, true σ (oracle)
 2. ambient iMF, σ̂ (plug-in; the current loss with σ := σ̂)
 3. iMF treating noisy points as clean (naive)
