@@ -192,7 +192,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 60845969 | latent cache download (CPU) | `download-latents.sbatch` | 2G / 1:00 | 3 min |
 | 60846098 | cache verification and assembly (CPU) | `verify-latent-cache.sbatch` | 4G / 2:00 | – |
 | 60846467 | real-data GPU check | `imagenet-run-check.sbatch` | 3G / 0:10 | 1 min |
-| 61368820 | ImageNet B/2 throughput, fp32 b32 / bf16 b32 / bf16 b128, A100 80GB (`--partition=gpu_quad --gres=gpu:a100:1 --cpus-per-task=4`) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (A100 start estimate Dec 5) |
+| 61368820 | ImageNet B/2 throughput, fp32 b32 / bf16 b32 / bf16 b128, A100 80GB (`--partition=gpu_quad --gres=gpu:a100:1 --cpus-per-task=4`) | `imagenet-speed.sbatch` | 8G / 1:00 | cancelled once the L40S copy reported (human) |
 | 61494968 | unknown-σ quick pass: σ estimator, then oracle / plug-in / naive arms, 50k each, 5 sampling seeds (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=4 --requeue`) | `sigma-quick.sbatch` | 5G / 3:00 | running; plug-in arm failed at launch (argparse in `sigma_est.py`/`train_plugin.py`, fixed with `parse_intermixed_args`), so the job exits 1 after oracle and naive |
 | 61495189 | first figure job (afterok:61494968, never satisfiable) | `sigma-figure.sbatch` | 2G / 0:30 | cancelled |
 | 61495246 | argparse check of both scripts (`--partition=short`) | `parse-check.sbatch` | 500M / 0:05 | done: both parse correctly |
@@ -201,13 +201,19 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61499659 | redraw of the figure with readable row labels (`--partition=short`) | `redraw-figure.sbatch` | 1G / 0:10 | done |
 | 61500675 | σ-estimator robustness: D ∈ {2, 8, 64}, 1k–50k clean, uniform noise (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=2`) | `sigma-robust.sbatch` | 2G / 1:30 | 5 min |
 | 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | 2 h 01 min, peak 3.46 GB |
-| 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (start estimate now Dec 3 07:10) |
+| 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
 60712569 (not needed); 60841574 (three test bugs), 60841575, 60842116; 60845032 (obsolete);
 60846066 (out of memory, rerun as 60846098).
 
 ## Results
+
+**ImageNet throughput (61374089, one L40S 48 GB; main 1fdefbe, iMF-B/2, 50k training latents, 400 steps,
+timed over steps 100–400).** fp32, batch 32 (the config): 1.01 s/step, 32 images/s, so 240 epochs ≈ 112
+days on one GPU. bf16, batch 32: 0.52 s/step, 62 images/s, ≈ 58 days. bf16, batch 128: out of memory on
+48 GB. A full iMF-B/2 run is out of reach on one GPU; it needs multi-GPU training, a shorter budget, or
+bf16 (fp32 is the approved precision).
 
 **50% clean (61500676; D = 64, n = 100k, σ² ~ U[0, 1], seed 42, 100k updates).** Estimator: RMS log-σ
 error 0.094 on the noisy points, coverage 98.0%. At 100k, mean ± SE over five sampling seeds (one
@@ -325,8 +331,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 Await the human: the oracle did not recover the spiral at 50% clean, so the clean-count sweep is not
-started (brief, step 3). Report the ImageNet throughput from L40S job 61374089 when it runs, then cancel A100
-job 61368820 (human, 2026-12-01).
+started (brief, step 3).
 
 ## Blocked on
 
