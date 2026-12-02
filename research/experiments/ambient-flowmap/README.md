@@ -129,6 +129,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-02: next (brief, eddy 110e79f): σ-estimator robustness, then 50% clean (100k updates, evaluated every
+  10k, W2 plus in-plane precision/recall at r = 0.05), seed 42 only; three arms, no clean-only (human). A
+  clean-count sweep follows only if the oracle recovers the spiral.
 - 2026-12-01: next experiment (brief, eddy 847819b / ac0270e): unknown σ with a separate estimator. Quick
   pass first: D = 64, n = 100k, 25% clean, σ² ~ U[0, 1]; oracle / plug-in σ̂ / naive, seed 42, 50k updates.
 - 2026-12-01: no robotics in this direction (brief); the robotics redirect and Push-T proposal are dropped.
@@ -194,6 +197,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61495249 | plug-in arm rerun: estimator, then ambient iMF with σ̂, 50k (same partitions, `--cpus-per-task=2 --requeue`) | `sigma-plugin.sbatch` | 2G / 1:45 | 46 min |
 | 61495250 | five-seed rescoring of all three arms + `figures/sigma-quick-samples.png` (afterany:61494968, afterok:61495249) | `sigma-figure.sbatch` | 2G / 0:45 | 15 min, peak 0.77 GB |
 | 61499659 | redraw of the figure with readable row labels (`--partition=short`) | `redraw-figure.sbatch` | 1G / 0:10 | done |
+| 61500675 | σ-estimator robustness: D ∈ {2, 8, 64}, 1k–50k clean, uniform noise (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=2`) | `sigma-robust.sbatch` | 2G / 1:30 | queued |
+| 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (start estimate now Dec 3 07:10) |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -280,9 +285,10 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Await the human's call: seeds 43–44 for the kill criterion, or a setting where the oracle learns the
-spiral (more clean data, lower σ, longer training). Report the ImageNet throughput from L40S job 61374089
-when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
+Report the estimator robustness from 61500675 (RMS log-σ error overall and per σ bin, coverage)
+against the prediction ≈ 1/√(2(D − 2)); then the 50%-clean W2 and precision/recall table and figure from
+61500676. Start the clean-count sweep only if the oracle there recovers the spiral. Report the ImageNet
+throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
 
 ## Blocked on
 

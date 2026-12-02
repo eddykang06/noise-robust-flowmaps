@@ -27,4 +27,4 @@ COMMON=(data.n=100000 data.dim=64 model.dim=64 train.steps=50000 train.eval_ever
 nvidia-smi --query-gpu=name --format=csv,noheader
 echo "$(git rev-parse --short HEAD)"
 python $D/sigma_est.py $LABELS --config $D/spiral-ambient.yaml "${COMMON[@]}"
-python $D/train_plugin.py $LABELS --config $D/spiral-ambient.yaml "${COMMON[@]}"
+python $D/train_arm.py --labels $LABELS --config $D/spiral-ambient.yaml "${COMMON[@]}"

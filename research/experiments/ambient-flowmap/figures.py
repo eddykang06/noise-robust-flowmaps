@@ -533,10 +533,11 @@ def fig_n100k_sweep(out, sets, noise, steps=(1, 2, 8), sigmas=("0.1", "0.25", "0
 QUICK = LOGS / "sigma-quick" / "plane-samples.json"  # sigma-figure.sbatch
 
 
-def fig_sigma_quick(out, steps=(1, 2, 4, 8)):
-    """Unknown-sigma quick pass (61494968): rows clean reference / oracle / plug-in / naive,
-    columns sampling steps; 4096 samples in the spiral's plane, same axes in every panel."""
-    samples = json.loads(QUICK.read_text())
+def fig_sigma_quick(out, path=QUICK, name="sigma-quick-samples",
+                    title="Unknown σ, spiral in 64-D, 25% clean, σ² ~ U[0, 1], 50k updates, seed 42", steps=(1, 2, 4, 8)):
+    """Unknown-sigma passes: rows clean reference / oracle / plug-in / naive, columns sampling
+    steps; 4096 samples in the spiral's plane, same axes in every panel."""
+    samples = json.loads(path.read_text())
     rows = [("clean\nreference", None, MUTED), ("oracle\ntrue σ", "oracle", HUES[0]),
             ("plug-in\nestimated σ", "plugin", HUES[1]), ("naive\nnoisy as clean", "naive", HUES[2])]
     fig, axes = plt.subplots(len(rows), len(steps), figsize=(2.2 * len(steps), 2.3 * len(rows)))
@@ -547,13 +548,12 @@ def fig_sigma_quick(out, steps=(1, 2, 4, 8)):
         axes[i, 0].set_ylabel(label, fontsize=9, rotation=0, ha="right", va="center", labelpad=8)
     for j, k in enumerate(steps):
         axes[0, j].set_title(f"{k} step{'s' if k > 1 else ''}", fontsize=10)
-    fig.suptitle("Unknown σ, spiral in 64-D, 25% clean, σ² ~ U[0, 1], 50k updates, seed 42",
-                 x=0.02, ha="left", fontweight="bold")
+    fig.suptitle(title, x=0.02, ha="left", fontweight="bold")
     fig.text(0.02, -0.01, "4096 samples per panel, projected onto the spiral's plane. "
              "The reference row repeats the same clean samples in every column. Oracle and "
              "plug-in: ambient iMF; naive: iMF.", color=MUTED, fontsize=8)
     out.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out / "sigma-quick-samples.png")
+    fig.savefig(out / f"{name}.png")
     plt.close(fig)
 
 

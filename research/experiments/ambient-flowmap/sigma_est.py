@@ -10,6 +10,7 @@ other 10% with fresh noise: RMS error of log sigma_hat and the fraction with sig
 e^{2s}; the same on the noisy training points against their true sigma (used only to score).
 Saves {sigma_hat, s} over the whole training set (0 for clean points) and appends one record to
 the runs file. Skips everything if <out.pt> exists, so a requeued job reuses the labels.
+`fit` and `checks` are shared with sigma_robust.py.
 """
 
 import argparse
@@ -24,6 +25,7 @@ from src.config import load
 from src.training import REPO, build_dataset, git_state
 
 STEPS, BATCH, LR, SIG_MIN, SIG_MAX = 20_000, 1024, 1e-3, 0.01, 2.0
+BINS = [0.0, 0.25, 0.5, 0.75, 1.0]  # sigma bins of the checks on noisy points (sigma <= 1 here)
 
 
 def net(dim: int) -> nn.Module:
@@ -36,12 +38,45 @@ def draw_sigma(n: int, gen: torch.Generator, device) -> torch.Tensor:
     return torch.exp(math.log(SIG_MIN) + u * (math.log(SIG_MAX) - math.log(SIG_MIN)))
 
 
-def checks(g, y, sigma) -> dict:
+def checks(g, y, sigma, bins=False) -> dict:
+    """RMS error of log sigma_hat and coverage of sigma < sigma_hat e^{2s}; with `bins`, also per
+    sigma bin (with its count)."""
     with torch.no_grad():
         mu, log_s = g(y).unbind(1)
-    err = mu - sigma.log()
-    return {"rms_log_err": err.square().mean().sqrt().item(),
-            "covered": (sigma < (mu + 2 * log_s.exp()).exp()).float().mean().item()}
+    err, covered = mu - sigma.log(), (sigma < (mu + 2 * log_s.exp()).exp()).float()
+    out = {"rms_log_err": err.square().mean().sqrt().item(), "covered": covered.mean().item()}
+    if bins:
+        for lo, hi in zip(BINS, BINS[1:]):
+            m = (sigma > lo) & (sigma <= hi)
+            out[f"bin {lo}-{hi}"] = {"n": int(m.sum()), "rms_log_err": err[m].square().mean().sqrt().item(),
+                                     "covered": covered[m].mean().item()}
+    return out
+
+
+def fit(clean: torch.Tensor, seed: int):
+    """Trains g on 90% of `clean` (fresh noise every step); returns g, its checks on the other 10%
+    with fresh noise, and the two split sizes."""
+    device = clean.device
+    perm = torch.randperm(len(clean), generator=torch.Generator().manual_seed(seed)).to(device)
+    n_hold = len(clean) // 10
+    hold, train = clean[perm[:n_hold]], clean[perm[n_hold:]]
+    g = net(clean.shape[1]).to(device)
+    opt = torch.optim.Adam(g.parameters(), lr=LR)
+    gen = torch.Generator(device).manual_seed(seed)
+    for step in range(1, STEPS + 1):
+        x = train[torch.randint(len(train), (BATCH,), generator=gen, device=device)]
+        sigma = draw_sigma(BATCH, gen, device)
+        y = x + sigma[:, None] * torch.randn(x.shape, generator=gen, device=device)
+        mu, log_s = g(y).unbind(1)
+        loss = ((sigma.log() - mu).square() / (2 * (2 * log_s).exp()) + log_s).mean()
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        opt.step()
+        if step % 5000 == 0:
+            print(f"step {step} loss {loss.item():.4f}", flush=True)
+    sigma = draw_sigma(len(hold), gen, device)
+    held = checks(g, hold + sigma[:, None] * torch.randn(hold.shape, generator=gen, device=device), sigma)
+    return g, held, len(train), n_hold
 
 
 def main():
@@ -58,30 +93,9 @@ def main():
     device = "cuda"
     torch.manual_seed(cfg.seed)
     data = build_dataset(cfg).to(device)
-    clean = data.x[data.sigma == 0]
-    perm = torch.randperm(len(clean), generator=torch.Generator().manual_seed(cfg.seed)).to(device)
-    n_hold = len(clean) // 10
-    hold, fit = clean[perm[:n_hold]], clean[perm[n_hold:]]
-
-    g = net(data.x.shape[1]).to(device)
-    opt = torch.optim.Adam(g.parameters(), lr=LR)
-    gen = torch.Generator(device).manual_seed(cfg.seed)
-    for step in range(1, STEPS + 1):
-        x = fit[torch.randint(len(fit), (BATCH,), generator=gen, device=device)]
-        sigma = draw_sigma(BATCH, gen, device)
-        y = x + sigma[:, None] * torch.randn(x.shape, generator=gen, device=device)
-        mu, log_s = g(y).unbind(1)
-        loss = ((sigma.log() - mu).square() / (2 * (2 * log_s).exp()) + log_s).mean()
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        opt.step()
-        if step % 2000 == 0:
-            print(f"step {step} loss {loss.item():.4f}", flush=True)
-
-    sigma = draw_sigma(len(hold), gen, device)
-    held = checks(g, hold + sigma[:, None] * torch.randn(hold.shape, generator=gen, device=device), sigma)
+    g, held, n_fit, n_hold = fit(data.x[data.sigma == 0], cfg.seed)
     noisy = data.sigma > 0
-    on_noisy = checks(g, data.x[noisy], data.sigma[noisy])
+    on_noisy = checks(g, data.x[noisy], data.sigma[noisy], bins=True)
     with torch.no_grad():
         mu, log_s = g(data.x).unbind(1)
     sigma_hat = torch.where(noisy, mu.exp(), torch.zeros_like(mu)).cpu()
@@ -91,7 +105,7 @@ def main():
 
     record = {"run_id": f"sigma-est-s{cfg.seed}", "slug": cfg.slug, **git_state(), "seed": cfg.seed,
               "step": STEPS, "metrics": {"held_out": held, "noisy_train": on_noisy,
-                                         "n_fit": len(fit), "n_hold": n_hold},
+                                         "n_fit": n_fit, "n_hold": n_hold},
               "config": {"estimator": {"steps": STEPS, "batch": BATCH, "lr": LR,
                                        "sigma_range": [SIG_MIN, SIG_MAX]},
                          "data": cfg.data, "corruption": cfg.corruption}}
