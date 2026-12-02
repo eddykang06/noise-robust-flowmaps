@@ -201,6 +201,17 @@ Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or 
 
 ## Results
 
+**Unknown σ quick pass (D = 64, n = 100k, 25% clean, σ² ~ U[0, 1], seed 42; in progress).** Estimator
+(61495249): RMS error of log σ̂ 0.153 on held-out clean points with fresh noise (σ log-uniform in
+[0.01, 2]) and 0.093 on the noisy training points against their true σ; σ < σ̂·e^{2s} for 97.7% and
+97.2% (calibrated: 97.7% expected). W2 in 64-D at 1 / 2 / 4 / 8 steps (one sampling seed; the
+five-seed spread comes from 61495250):
+
+| updates | oracle (61494968) | plug-in σ̂ (61495249) | naive (61494968) |
+|---|---|---|---|
+| 10k | 3.448 / 3.464 / 3.489 / 3.507 | 3.433 / 3.449 / 3.476 / 3.496 | 4.107 / 4.106 / 4.138 / 4.159 |
+| 20k | 1.606 / 1.527 / 1.563 / 1.626 | 1.598 / 1.524 / 1.563 / 1.629 | 2.887 / 3.599 / 4.152 / 4.295 |
+
 All numbers are seed 42 only: signals, not results. $W_2^{64\text{D}}$ at $k = 1\,/\,2\,/\,8$ steps.
 
 **Sweep at $n = 100{,}000$**, 75% clean (60555244–74 and the $\sigma = 1.0$ runs; all 33 re-scored
