@@ -45,15 +45,16 @@ clean training points only (hold out 10% for checks), fresh noise every step:
 for later). Before any generator run, report on held-out clean points with fresh
 noise: RMS error of log σ̂ against σ, and the fraction with σ < σ̂·e^{2s}.
 
-**Arms** (100k updates, seeds 42–44, W2 in 64-D at 1, 2 and 8 steps):
+**Arms** (100k updates, seed 42 only (human, 2026-12-01), W2 in 64-D at 1, 2 and 8 steps):
 1. ambient iMF, true σ (oracle)
 2. ambient iMF, σ̂ (plug-in; the current loss with σ := σ̂)
 3. ambient iMF, σ_max = 1 for every noisy point (upper bound)
 4. iMF treating noisy points as clean (naive)
 
-**Kill criterion** (proposed by the lead; confirm with the human before the first
-run): the estimator idea is dead if arm 2 is not within 2 SE of arm 1 in W2 at
-2 steps, or not below arm 3 by more than 2 SE.
+**Evidence.** One seed gives a signal, not a result: report arm 2's gap to arms 1
+and 3 beside the sampling-seed spread (five sampling seeds, as in 60226916). The
+kill criterion (arm 2 not within 2 SE of arm 1 in W2 at 2 steps, or not below arm 3
+by more than 2 SE) applies once seeds 43–44 are run.
 
 **Out of scope for now.** EM refinement, the confidence window, a time head on the
 generator, other D, uniform noise.
