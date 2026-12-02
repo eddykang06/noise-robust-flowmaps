@@ -197,8 +197,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61495249 | plug-in arm rerun: estimator, then ambient iMF with σ̂, 50k (same partitions, `--cpus-per-task=2 --requeue`) | `sigma-plugin.sbatch` | 2G / 1:45 | 46 min |
 | 61495250 | five-seed rescoring of all three arms + `figures/sigma-quick-samples.png` (afterany:61494968, afterok:61495249) | `sigma-figure.sbatch` | 2G / 0:45 | 15 min, peak 0.77 GB |
 | 61499659 | redraw of the figure with readable row labels (`--partition=short`) | `redraw-figure.sbatch` | 1G / 0:10 | done |
-| 61500675 | σ-estimator robustness: D ∈ {2, 8, 64}, 1k–50k clean, uniform noise (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=2`) | `sigma-robust.sbatch` | 2G / 1:30 | queued |
-| 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | queued |
+| 61500675 | σ-estimator robustness: D ∈ {2, 8, 64}, 1k–50k clean, uniform noise (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=2`) | `sigma-robust.sbatch` | 2G / 1:30 | 5 min |
+| 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | running |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (start estimate now Dec 3 07:10) |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -206,6 +206,24 @@ Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or 
 60846066 (out of memory, rerun as 60846098).
 
 ## Results
+
+**σ-estimator robustness (61500675; seed 42, σ² ~ U[0, 1], 50% clean, scored on the ~50k noisy points
+against their true σ).** RMS error of log σ̂, coverage of σ < σ̂·e^{2s}, and the brief's prediction
+1/√(2(D − 2)):
+
+| setting | RMS log-σ error | coverage | predicted |
+|---|---|---|---|
+| D = 2, 50k clean | 1.149 | 0.921 | (ill-posed) |
+| D = 8, 50k clean | 0.296 | 0.967 | 0.289 |
+| D = 64, 50k clean | 0.093 | 0.973 | 0.090 |
+| D = 64, 25k / 5k / 1k clean | 0.094 / 0.093 / 0.093 | 0.975 / 0.975 / 0.975 | 0.090 |
+| D = 64, uniform noise, 50k clean | 0.063 | 0.997 | — |
+
+The error follows the codimension prediction at D = 8 and 64 and is flat across σ bins there (D = 64:
+0.116 for σ ≤ 0.25, 0.089–0.093 above); at D = 2 it grows with σ (0.84 to 1.28) and coverage falls
+to 0.89 at σ > 0.75. The clean-set size does not matter from 1k to 50k. Uniform noise is estimated
+better than Gaussian (lighter tails make ‖n‖² less variable: about 0.090·√(0.8/2) ≈ 0.057 expected)
+and the Gaussian-trained uncertainty over-covers it.
 
 **Unknown σ quick pass (D = 64, n = 100k, 25% clean, σ² ~ U[0, 1], seed 42, 50k updates).** Estimator
 (61495249): RMS error of log σ̂ 0.153 on held-out clean points with fresh noise (σ log-uniform in
@@ -285,8 +303,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Report the estimator robustness from 61500675 (RMS log-σ error overall and per σ bin, coverage)
-against the prediction ≈ 1/√(2(D − 2)); then the 50%-clean table and figure from 61500676, with in-plane
+Report the 50%-clean table and figure from 61500676, with in-plane
 precision/recall beside W2 in 64-D and off-plane RMS: P/R ignore off-plane error, so alone they flatter naive. Start the clean-count sweep only if the oracle there recovers the spiral. Report the ImageNet
 throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
 
