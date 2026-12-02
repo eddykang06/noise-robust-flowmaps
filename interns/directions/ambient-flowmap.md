@@ -45,7 +45,13 @@ clean training points only (hold out 10% for checks), fresh noise every step:
 for later). Before any generator run, report on held-out clean points with fresh
 noise: RMS error of log σ̂ against σ, and the fraction with σ < σ̂·e^{2s}.
 
-**Arms** (100k updates, seed 42 only (human, 2026-12-01), W2 in 64-D at 1, 2, 4 and 8 steps):
+**Quick pass first (human, 2026-12-01: results as soon as possible).** 40k updates,
+evaluated every 10k: at n = 100k, W2 at 1 and 2 steps was no worse at 40k than at
+100k (60274565, 60291354). Run the estimator and all three arms in one job on one
+GPU, as `sweep.sbatch` runs arms in parallel, with `--partition=gpu_requeue,gpu_quad,gpu`
+and a `--time` sized from the earlier runs. Submit it this turn, before other work.
+
+**Arms** (seed 42 only (human, 2026-12-01), W2 in 64-D at 1, 2, 4 and 8 steps):
 1. ambient iMF, true σ (oracle)
 2. ambient iMF, σ̂ (plug-in; the current loss with σ := σ̂)
 3. iMF treating noisy points as clean (naive)
