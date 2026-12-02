@@ -129,6 +129,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-01: next experiment (brief, eddy 847819b / ac0270e): unknown σ with a separate estimator. Quick
+  pass first: D = 64, n = 100k, 25% clean, σ² ~ U[0, 1]; oracle / plug-in σ̂ / naive, seed 42, 50k updates.
 - 2026-12-01: no robotics in this direction (brief); the robotics redirect and Push-T proposal are dropped.
 - 2026-12-01: the project moved to research-interns: rules in `interns/AGENTS.md` and
   `interns/README.md`, jobs through `interns/bin/submit`, `interns/bin/news` each turn. This
@@ -186,6 +188,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 60846098 | cache verification and assembly (CPU) | `verify-latent-cache.sbatch` | 4G / 2:00 | – |
 | 60846467 | real-data GPU check | `imagenet-run-check.sbatch` | 3G / 0:10 | 1 min |
 | 61368820 | ImageNet B/2 throughput, fp32 b32 / bf16 b32 / bf16 b128, A100 80GB (`--partition=gpu_quad --gres=gpu:a100:1 --cpus-per-task=4`) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (A100 start estimate Dec 5) |
+| 61494968 | unknown-σ quick pass: σ estimator, then oracle / plug-in / naive arms, 50k each, 5 sampling seeds (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=4 --requeue`) | `sigma-quick.sbatch` | 5G / 3:00 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (start estimate now Dec 3 07:10) |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -254,7 +257,8 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Await the human's choice of the next experiment; report the ImageNet
+When 61494968 finishes, report the estimator checks (held-out RMS of log σ̂, coverage) and W2 in
+64-D at 1/2/4/8 steps for the three arms beside the five-sampling-seed spread. Report the ImageNet
 throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
 
 ## Blocked on
