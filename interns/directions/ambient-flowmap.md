@@ -89,6 +89,29 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
+## Now: σ estimator to main, as a PR (human, 2026-12-02)
+
+Port the σ estimator onto **main** (not this branch's older `src/`) in a PR from a
+new branch off main. The human reviews and merges; do not merge it yourself. No
+Claude attribution in commits or the PR.
+
+- **`src/sigma_estimator.py`**: the network, `fit(clean, cfg)` and `label(...)`.
+  Two modes behind one config flag `uncertainty`: off = regress log σ with plain
+  squared error; on = also predict s, Gaussian likelihood in log σ. Default off.
+- **Config block `sigma_estimator:`** with explicit steps (20k), batch (1024), lr
+  (1e-3), σ range [0.01, 2], `uncertainty`.
+- **`data.sigma_hat`** (labels file) read by `build_dataset`: noisy points take σ̂,
+  clean points keep 0, assert the clean/noisy split matches. This replaces the
+  runtime swap in `train_arm.py`.
+- **`scripts/estimate_sigma.py`**: fit on the clean points, label the noisy ones,
+  save the labels, append one runs-file record (unique run id).
+- **Scope**: flat data (MLP) only; image estimators later. Precision/recall and the
+  confidence window are not in this PR.
+- **Checks** (CPU first, then one short GPU job): configs without `sigma_hat`
+  train bitwise as on main (spiral cases, as in earlier consolidations); main's
+  estimator gives the same labels as this branch's for the same seed and config;
+  a short fit at D = 64 reaches RMS log-σ error < 0.15. Put job IDs in the PR.
+
 ## Paths
 
 This direction predates `interns/`. Its note stays at
