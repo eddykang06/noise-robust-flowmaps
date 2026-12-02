@@ -84,12 +84,10 @@ true σ, overall and in σ bins, and coverage of σ < σ̂·e^{2s}. Prediction: 
 ≈ 1/√(2(D − 2)), so ≈ 0.09 / 0.29 / large at D = 64 / 8 / 2.
 
 **2. 50% clean, 100k updates** (D = 64, n = 100k, evaluated every 10k). Arms: oracle,
-plug-in, naive, and **clean-only** (iMF on the clean points only, noisy points
-dropped). Same W2 table (5 sampling seeds) and sample grid, plus precision/recall.
+plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 sampling seeds) and sample grid, plus precision/recall.
 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
-points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in,
-clean-only. Question: where does ambient beat clean-only?
+points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
 ## Paths
 
