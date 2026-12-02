@@ -529,6 +529,33 @@ def fig_n100k_sweep(out, sets, noise, steps=(1, 2, 8), sigmas=("0.1", "0.25", "0
         plt.close(fig)
 
 
+
+QUICK = LOGS / "sigma-quick" / "plane-samples.json"  # sigma-figure.sbatch
+
+
+def fig_sigma_quick(out, steps=(1, 2, 4, 8)):
+    """Unknown-sigma quick pass (61494968): rows clean reference / oracle / plug-in / naive,
+    columns sampling steps; 4096 samples in the spiral's plane, same axes in every panel."""
+    samples = json.loads(QUICK.read_text())
+    rows = [("clean reference", None, MUTED), ("oracle: ambient iMF, true σ", "oracle", HUES[0]),
+            ("plug-in: ambient iMF, estimated σ", "plugin", HUES[1]), ("naive: iMF, noisy as clean", "naive", HUES[2])]
+    fig, axes = plt.subplots(len(rows), len(steps), figsize=(2.2 * len(steps), 2.3 * len(rows)))
+    for i, (label, arm, color) in enumerate(rows):
+        for j, k in enumerate(steps):
+            x = samples["true"] if arm is None else samples[arm][str(k)]
+            scatter(axes[i, j], x, color, lim=2.6, size=0.8)
+        axes[i, 0].set_ylabel(label, fontsize=9)
+    for j, k in enumerate(steps):
+        axes[0, j].set_title(f"{k} step{'s' if k > 1 else ''}", fontsize=10)
+    fig.suptitle("Unknown σ, spiral in 64-D, 25% clean, σ² ~ U[0, 1], 50k updates, seed 42",
+                 x=0.02, ha="left", fontweight="bold")
+    fig.text(0.02, -0.01, "4096 samples per panel, projected onto the spiral's plane. "
+             "The reference row repeats the same clean samples in every column.", color=MUTED, fontsize=8)
+    out.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out / "sigma-quick-samples.png")
+    plt.close(fig)
+
+
 def main(out):
     out.mkdir(parents=True, exist_ok=True)
     for name, spec in SETS.items():
@@ -568,6 +595,9 @@ def main(out):
         for noise in ("gaussian", "uniform"):
             fig_n100k_sweep(out, sets, noise)
         print("wrote n100k-gaussian-sigma*.png, n100k-uniform-sigma*.png")
+    if QUICK.exists():
+        fig_sigma_quick(out)
+        print("wrote sigma-quick-samples.png")
 
 
 if __name__ == "__main__":

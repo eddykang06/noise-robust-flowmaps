@@ -189,6 +189,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 60846467 | real-data GPU check | `imagenet-run-check.sbatch` | 3G / 0:10 | 1 min |
 | 61368820 | ImageNet B/2 throughput, fp32 b32 / bf16 b32 / bf16 b128, A100 80GB (`--partition=gpu_quad --gres=gpu:a100:1 --cpus-per-task=4`) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (A100 start estimate Dec 5) |
 | 61494968 | unknown-σ quick pass: σ estimator, then oracle / plug-in / naive arms, 50k each, 5 sampling seeds (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=4 --requeue`) | `sigma-quick.sbatch` | 5G / 3:00 | queued |
+| 61495189 | quick-pass figure: samples the three arms at seed 42, draws `figures/sigma-quick-samples.png` (afterok:61494968; same partitions, `--cpus-per-task=2 --requeue`) | `sigma-figure.sbatch` | 2G / 0:30 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | queued (start estimate now Dec 3 07:10) |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -258,7 +259,9 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 When 61494968 finishes, report the estimator checks (held-out RMS of log σ̂, coverage) and W2 in
-64-D at 1/2/4/8 steps for the three arms beside the five-sampling-seed spread. Report the ImageNet
+64-D at 1/2/4/8 steps for the three arms beside the five-sampling-seed spread, and commit the figure
+`figures/sigma-quick-samples.png` (rows reference / oracle / plug-in / naive, columns 1/2/4/8 steps; brief,
+eddy 2ec1266) from job 61495189. Report the ImageNet
 throughput from L40S job 61374089 when it runs, then cancel A100 job 61368820 (human, 2026-12-01).
 
 ## Blocked on
