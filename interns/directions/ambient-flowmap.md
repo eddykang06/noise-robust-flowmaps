@@ -111,6 +111,9 @@ Claude attribution in commits or the PR.
   train bitwise as on main (spiral cases, as in earlier consolidations); main's
   estimator gives the same labels as this branch's for the same seed and config;
   a short fit at D = 64 reaches RMS log-σ error < 0.15. Put job IDs in the PR.
+- **Pitfalls you flagged**: keep `sigma_estimator` out of the run-id hash (like the
+  path fields), so existing run ids do not change; apply `data.sigma_hat` before the
+  `keep_noisy` filter. The agent opens the PR (human, 2026-12-02).
 
 ## Paths
 
