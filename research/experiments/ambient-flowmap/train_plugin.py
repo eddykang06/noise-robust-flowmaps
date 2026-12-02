@@ -17,7 +17,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("labels")
 parser.add_argument("--config", required=True)
 parser.add_argument("overrides", nargs="*")
-args = parser.parse_args()
+args = parser.parse_intermixed_args()
 
 sigma_hat = torch.load(args.labels)["sigma_hat"]
 build = training.build_dataset

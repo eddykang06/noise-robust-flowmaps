@@ -49,7 +49,7 @@ def main():
     parser.add_argument("out")
     parser.add_argument("--config", required=True)
     parser.add_argument("overrides", nargs="*")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     out = Path(args.out)
     if out.exists():
         print(f"{out} exists; reusing it")
