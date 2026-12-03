@@ -133,6 +133,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
   analyses first, sent to the lead; lead reviews before merge. One PR per dataset is fine (lead).
   FMD 50-frame averages are clean, σ = 0 by default; calibrated σ_raw/√50 as a data option (human).
   M4Raw: reconstruct only the acquired PE lines, then crop (e.g. centre 192×192), no padding (lead).
+- 2026-12-03: one general corruption pipeline (brief): build returns clean data, build_dataset corrupts;
+  clean_frac + ordered ops (`additive`, `blur`); Batch flag for non-Gaussian ops; after PR A. Asked the lead
+  how real-noise datasets (FMD, M4Raw) fit "build returns clean data".
 - 2026-12-03: nearest-neighbour similarity (`nn_similarity`, DINOv2 / raw features, cosine, exact search)
   is the PR after PR A merges; order stays PR A, FMD, M4Raw, then this (brief).
 - 2026-12-03: general final evaluation, ImageNet to iMF's protocol (brief): per-dataset `final_eval:` config,
@@ -398,7 +401,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 Four PRs in flight, in this order: final-eval PR A (branch `final-eval`; parity jobs above), FMD and
-M4Raw data pipelines (analyses first, to the lead), and the model-agnostic nn-similarity PR (branch
+M4Raw data pipelines (analyses first, to the lead), the model-agnostic nn-similarity PR, then the general corruption pipeline (branch
 `nn-similarity`, code b8ce495; open it once its CPU tests and GPU check pass). M4Raw finding so far:
 each repetition differs by a per-slice, per-coil complex scale (|s| 0.73–0.85, phase up to 171°), so
 repetitions must be aligned before averaging; noise is estimated from the background, not repetition
