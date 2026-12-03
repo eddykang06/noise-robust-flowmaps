@@ -213,6 +213,7 @@ def test_imagenet_nn_features_are_cached_once_and_picked_by_row(tmp_path, monkey
     monkeypatch.setenv("NRFM_DATA", str(tmp_path))
     (tmp_path / "imagenet" / "hf" / "data").mkdir(parents=True)
     (tmp_path / "imagenet" / "hf" / "data" / "train-00000-of-00001.parquet").write_bytes(b"x")
+    np.save(tmp_path / "imagenet" / "train_labels.npy", np.zeros(10, dtype=np.int64))   # 10 training rows
     images = torch.arange(10 * 3 * 2 * 2, dtype=torch.uint8).view(10, 3, 2, 2)
     monkeypatch.setattr(imagenet, "real", lambda split, start=0: iter(images.split(4)[start:]))
     observed = Batch(x=torch.zeros(3, 4, 32, 32), sigma=torch.zeros(3), index=torch.tensor([7, 2, 9]))
