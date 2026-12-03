@@ -31,7 +31,7 @@ ADMSHA=$(curl -s https://api.github.com/repos/openai/guided-diffusion/commits/ma
 cd $OUT && curl -sfL -o evaluator.py https://raw.githubusercontent.com/openai/guided-diffusion/$ADMSHA/evaluations/evaluator.py
 ln -sf $DATA/adm/classify_image_graph_def.pb classify_image_graph_def.pb
 echo "guided-diffusion $ADMSHA evaluator.py sha256 $(sha256sum evaluator.py | cut -c1-16)"
-$TF/pip install -q "numpy==1.23.5"   # evaluator.py uses np.bool, removed in numpy 1.24
+$TF/pip install -q "numpy==1.23.5" "scipy==1.11.4"   # evaluator.py uses np.bool (numpy < 1.24); scipy paired
 $TF/python -c "import tensorflow as tf; print('TF', tf.__version__, 'GPUs', tf.config.list_physical_devices('GPU'))"
 $TF/python evaluator.py $REF $SAMPLE | tee adm_sample.txt
 $TF/python evaluator.py $REF $REAL | tee adm_real.txt

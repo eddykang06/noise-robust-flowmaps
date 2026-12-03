@@ -19,8 +19,9 @@ if mode == "ours":
     np.savez(out / "latents.npz", z=z.numpy(), mean=imagenet.MEAN, std=imagenet.STD)
     gpu = imagenet.to_images(z).permute(0, 2, 3, 1).cpu().numpy()
     vae = imagenet.vae().float().cpu()
-    with torch.no_grad():
-        decoded = vae.decode(z * torch.from_numpy(imagenet.STD) + torch.from_numpy(imagenet.MEAN)).sample
+    with torch.no_grad():  # 4 latents per CPU pass: a 64-latent pass needs tens of GB
+        decoded = torch.cat([vae.decode(c * torch.from_numpy(imagenet.STD) + torch.from_numpy(imagenet.MEAN)).sample
+                             for c in z.split(4)])
     cpu = (127.5 * decoded + 128).clamp(0, 255).to(torch.uint8).permute(0, 2, 3, 1).numpy()
     np.savez(out / "ours.npz", gpu=gpu, cpu=cpu, cpu_float=decoded.permute(0, 2, 3, 1).numpy(),
              gpu_name=torch.cuda.get_device_name(), tf32=torch.backends.cudnn.allow_tf32)
