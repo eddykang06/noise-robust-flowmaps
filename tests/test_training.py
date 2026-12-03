@@ -78,8 +78,8 @@ def test_interrupted_run_resumes_bitwise(tmp, reference_run, monkeypatch):
 
 
 COND = ["model.num_classes=2", "objective.guidance=true"]
-GAUSSIAN = "corruption={name: gaussian, sigma: 0.3, clean_frac: 0.75}"
-UNIFORM = "corruption={name: uniform, sigma: 0.3, clean_frac: 0.75}"
+GAUSSIAN = "corruption={clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 0.3}]}"
+UNIFORM = "corruption={clean_frac: 0.75, ops: [{name: additive, noise: uniform, sigma: 0.3}]}"
 
 
 @pytest.mark.parametrize("name, extra, config", [

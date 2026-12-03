@@ -45,8 +45,8 @@ def subset(split: str, n, gen: torch.Generator) -> Batch:
     return Batch(x=x[idx], sigma=torch.zeros(len(idx)), cond=y[idx])
 
 
-def build(cfg: Config, corrupt, gen: torch.Generator) -> Batch:
-    return corrupt(subset("train", cfg.data["n"], gen))
+def build(cfg: Config, gen: torch.Generator) -> Batch:
+    return subset("train", cfg.data["n"], gen)
 
 
 def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:

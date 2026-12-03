@@ -21,7 +21,7 @@ def short(steps, every=None):
 
 
 SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
-         "corruption={name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"]
+         "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}"]
 
 
 MAIN_RUN_IDS = {  # main 0c90585 (and 1fdefbe), slug=test: configs without sigma_hat keep their runs
@@ -105,7 +105,7 @@ def test_labels_from_another_corruption_are_rejected(tmp_path):
     """Same seed and split sizes, other var_max: the fingerprint must catch it."""
     cfg = load("configs/ambient_imf.yaml", SMALL)
     other = load("configs/ambient_imf.yaml", SMALL[:-1] + [
-        "corruption={name: gaussian_uniform_var, var_max: 0.5, clean_frac: 0.5}"])
+        "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 0.5}]}"])
     data = build_dataset(other)
     torch.save({"sigma_hat": data.sigma, "fingerprint": fingerprint(other)}, tmp_path / "other.pt")
     assert torch.equal(data.sigma > 0, build_dataset(cfg).sigma > 0)  # only the fingerprint differs

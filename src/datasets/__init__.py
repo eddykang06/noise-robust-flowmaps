@@ -1,6 +1,7 @@
 """Datasets, selected by `data.name`. Each module provides
 
-    build(cfg, corrupt, gen) -> Batch        the observed training set: clean data, then `corrupt`
+    build(cfg, gen) -> Batch                 the observed training set before corruption: clean
+                                             data (sigma 0), or data with its own noise and sigma
     reference(cfg, n, gen) -> Batch          n fresh clean samples (with labels) for evaluation
     final_reference(cfg) -> dict             the real side of scripts/final_eval.py, from
                                              `final_eval.reference`: `shape` (of one sample),

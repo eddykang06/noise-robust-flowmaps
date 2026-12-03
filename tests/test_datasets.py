@@ -10,7 +10,8 @@ import pytest
 import torch
 
 from src.config import load
-from src.corrupt import gaussian
+from src import corrupt as corrupt_module
+from src.corrupt import corrupt
 from src.data import Batch
 from src.datasets import imagenet, mnist
 from src.metrics import class_score, frechet, precision_recall
@@ -54,7 +55,7 @@ def test_mnist_reference_is_the_seeded_test_split(data_root):
 
 def test_corruption_acts_per_sample_on_images(gen):
     clean = Batch(x=torch.zeros(20_000, 1, 8, 8), sigma=torch.zeros(20_000), cond=torch.arange(20_000))
-    obs = gaussian(clean, gen(0), sigma=0.5, clean_frac=0.25)
+    obs = corrupt(clean, {"clean_frac": 0.25, "ops": [{"name": "additive", "noise": "gaussian", "sigma": 0.5}]}, gen(0))
     noisy = obs.sigma > 0
     assert obs.x.shape == clean.x.shape and torch.equal(obs.cond, clean.cond)
     assert abs(noisy.float().mean() - 0.75) < 0.01 and (obs.x[~noisy] == 0).all()
@@ -67,8 +68,8 @@ def test_imagenet_training_set_is_memory_mapped_and_its_corruption_cached(data_r
     assert torch.equal(clean.x, torch.from_numpy(np.load(data_root / "imagenet" / "train_x.npy")))
     assert torch.equal(clean.x_std, torch.from_numpy(np.load(data_root / "imagenet" / "train_x_std.npy")))
 
-    monkeypatch.setattr(imagenet, "CHUNK", 7)  # several chunks, one generator
-    cfg = load("configs/imagenet.yaml", ["slug=test", "corruption={name: gaussian, sigma: 0.5, clean_frac: 0.5}"])
+    monkeypatch.setattr(corrupt_module, "CHUNK", 7)  # several chunks, one generator
+    cfg = load("configs/imagenet.yaml", ["slug=test", "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, sigma: 0.5}]}"])
     first, cached = build_dataset(cfg), build_dataset(cfg)
     assert len(list((data_root / "imagenet" / "observed").iterdir())) == 1
     assert torch.equal(first.x, cached.x) and torch.equal(first.sigma, cached.sigma)
@@ -111,7 +112,7 @@ def test_mnist_run_trains_and_scores(data_root, tmp_path):
     small = ["model.depth=2", "model.aux_head_depth=1", "model.hidden_size=64", "model.num_heads=4"]
     cfg = load("configs/mnist.yaml", ["slug=test", f"out_root={tmp_path}/runs", f"runs_dir={tmp_path}", *small,
                                       "train.steps=20", "train.eval_every=20", "metric.n_samples=200",
-                                      "corruption={name: gaussian, sigma: 0.5, clean_frac: 0.5}"])
+                                      "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, sigma: 0.5}]}"])
     train(cfg)
     run_dir = tmp_path / "runs" / "test" / cfg.run_id
     record = (tmp_path / "test.jsonl").read_text().splitlines()[-1]
