@@ -46,7 +46,7 @@ def dinov2_features(images: torch.Tensor) -> torch.Tensor:
     for chunk in images.split(256):
         x = chunk.to(DEVICE).float().div(255).expand(-1, 3, -1, -1)
         x = F.interpolate(x, size=(224, 224), mode="bicubic", antialias=True, align_corners=False)
-        out.append(dinov2()((x - mean) / std).float())
+        out.append(dinov2()((x - mean) / std).float().clone())  # the class token is a view of all tokens: copy it
     return torch.cat(out)
 
 
