@@ -12,6 +12,13 @@ sampler step count, against the clean reference:
   `features: mnist` also get the classifier's accuracy on the requested labels (`accuracy`;
   higher is better).
 Generated samples of a class-conditional run carry the reference's labels, in its order.
+
+`FINAL[name](feats, probs, y, ref) -> dict` are scripts/final_eval.py's metrics, on what
+`final_features` returns for the samples (labels `y`, None if unconditional) against the
+dataset's `final_reference(cfg)`. Image metrics follow ADM's evaluator (openai/guided-diffusion,
+evaluations/evaluator.py): FID against the reference's stored statistics, the Inception score
+averaged over splits of `IS_SPLIT`, and precision/recall with k = `PR_K` against the
+reference's features.
 """
 
 from functools import cache
@@ -36,36 +43,55 @@ def wasserstein2(a: torch.Tensor, b: torch.Tensor) -> float:
     return float(cost[rows, cols].mean() ** 0.5)
 
 
-def spiral_scores(cfg, generated: dict, ref) -> dict:
-    name, plane = cfg.metric["name"], frame(ref.x)[:, :2]
-    out = {}
-    for steps, x in generated.items():
-        framed = frame(x)
-        out[f"{name}@{steps}"] = wasserstein2(framed[:, :2], plane)
-        if x.shape[1] > 2:
-            out[f"{name}_full@{steps}"] = wasserstein2(x, ref.x)
-            out[f"off_plane_rms@{steps}"] = framed[:, 2:].square().mean().sqrt().item()
-        if cfg.objective["guidance"]:
-            labels = ref.cond.cpu()
-            nearest = torch.cdist(framed[:, :2].cpu(), plane.cpu()).argmin(1)
-            out[f"arm_accuracy@{steps}"] = (labels[nearest] == labels).float().mean().item()
+def spiral_score(x: torch.Tensor, y, ref) -> dict:
+    """W2 of samples `x` against the reference batch `ref`, in the plane and in all D dimensions,
+    the RMS off the plane and, with requested labels `y`, the arm accuracy."""
+    plane, framed = frame(ref.x)[:, :2], frame(x)
+    out = {"wasserstein2": wasserstein2(framed[:, :2], plane)}
+    if x.shape[1] > 2:
+        out["wasserstein2_full"] = wasserstein2(x, ref.x)
+        out["off_plane_rms"] = framed[:, 2:].square().mean().sqrt().item()
+    if y is not None:
+        nearest = torch.cdist(framed[:, :2].cpu(), plane.cpu()).argmin(1)
+        out["arm_accuracy"] = (ref.cond.cpu()[nearest] == y.cpu()).float().mean().item()
     return out
+
+
+def spiral_scores(cfg, generated: dict, ref) -> dict:
+    y = ref.cond if cfg.objective["guidance"] else None
+    return {f"{k}@{steps}": v for steps, x in generated.items() for k, v in spiral_score(x, y, ref).items()}
+
+
+def mean_cov(feats: torch.Tensor) -> tuple[np.ndarray, np.ndarray]:
+    feats = feats.double().cpu().numpy()
+    return feats.mean(0), np.cov(feats, rowvar=False)
+
+
+def frechet_stats(mu1, sigma1, mu2, sigma2) -> float:
+    """Frechet distance between Gaussians, as ADM's evaluator computes it."""
+    root = linalg.sqrtm(sigma1 @ sigma2)
+    if not np.isfinite(root).all():  # near-singular product: ADM's diagonal offset
+        offset = 1e-6 * np.eye(len(sigma1))
+        root = linalg.sqrtm((sigma1 + offset) @ (sigma2 + offset))
+    diff = mu1 - mu2
+    return float(diff @ diff + np.trace(sigma1) + np.trace(sigma2) - 2 * np.trace(root.real))
 
 
 def frechet(a: torch.Tensor, b: torch.Tensor) -> float:
     """Frechet distance between Gaussians fitted to two feature sets."""
-    a, b = a.double().cpu().numpy(), b.double().cpu().numpy()
-    diff, cov_a, cov_b = a.mean(0) - b.mean(0), np.cov(a, rowvar=False), np.cov(b, rowvar=False)
-    root = linalg.sqrtm(cov_a @ cov_b).real
-    return float(diff @ diff + np.trace(cov_a) + np.trace(cov_b) - 2 * np.trace(root))
+    return frechet_stats(*mean_cov(a), *mean_cov(b))
 
 
-def precision_recall(real: torch.Tensor, fake: torch.Tensor, k: int = 3) -> tuple[float, float]:
+def precision_recall(real: torch.Tensor, fake: torch.Tensor, k: int = 3, batch: int = 10000) -> tuple[float, float]:
     """Share of fake samples inside the real manifold (precision) and of real samples inside
-    the fake one (recall); a manifold is the union of balls reaching each point's k-th neighbour."""
+    the fake one (recall); a manifold is the union of balls reaching each point's k-th neighbour.
+    Distances are computed `batch` rows at a time."""
+    def radii(points):
+        return torch.cat([torch.cdist(b, points).kthvalue(k + 1, dim=1).values for b in points.split(batch)])  # +1: itself
+
     def covered(points, support):
-        radii = torch.cdist(support, support).kthvalue(k + 1, dim=1).values  # +1: itself
-        return (torch.cdist(points, support) <= radii).any(1).float().mean().item()
+        r = radii(support)
+        return torch.cat([(torch.cdist(b, support) <= r).any(1) for b in points.split(batch)]).float().mean().item()
     real, fake = real.float().to(DEVICE), fake.float().to(DEVICE)
     return covered(fake, real), covered(real, fake)
 
@@ -117,3 +143,30 @@ def image_scores(cfg, generated: dict, ref) -> dict:
 
 
 METRICS = {"wasserstein2": spiral_scores, "fid": image_scores}
+
+IS_SPLIT = 5000
+PR_K = 3
+
+
+def final_features(cfg, x: torch.Tensor):
+    """(features, class probabilities) of the images of samples `x` on `metric.features` for image
+    datasets; the samples themselves and None otherwise."""
+    from src.datasets import DATASETS
+    dataset = DATASETS[cfg.data["name"]]
+    if not hasattr(dataset, "to_images"):
+        return x, None
+    return FEATURES[cfg.metric["features"]](dataset.to_images(x))
+
+
+def inception_score(probs: torch.Tensor) -> float:
+    return float(np.mean([class_score(p) for p in probs.split(IS_SPLIT)]))
+
+
+FINAL = {
+    "wasserstein2": lambda feats, probs, y, ref: spiral_score(feats, y, ref["batch"]),
+    "fid": lambda feats, probs, y, ref: {"fid": frechet_stats(*mean_cov(feats), ref["mu"], ref["sigma"])},
+    "is": lambda feats, probs, y, ref: {"is": inception_score(probs)},
+    "precision_recall": lambda feats, probs, y, ref: dict(zip(("precision", "recall"),
+                                                                precision_recall(ref["features"], feats, PR_K))),
+    "accuracy": lambda feats, probs, y, ref: {"accuracy": (probs.argmax(1).cpu() == y.cpu()).float().mean().item()},
+}

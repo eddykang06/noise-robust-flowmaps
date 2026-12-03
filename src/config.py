@@ -4,7 +4,8 @@ Each component section (data, corruption, model, objective, sampler, metric)
 holds a `name`, which selects the implementation, and the keyword arguments
 passed to it. The path fields `out_root` and `runs_dir` may use environment
 variables and `~`; relative paths are taken from the repository root. The optional
-`sigma_estimator` section configures scripts/estimate_sigma.py only.
+`sigma_estimator` and `final_eval` sections configure scripts/estimate_sigma.py and
+scripts/final_eval.py only.
 """
 
 import hashlib
@@ -17,7 +18,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 PATHS = ("out_root", "runs_dir")
-UNHASHED = (*PATHS, "sigma_estimator")  # left out of run_id: training never reads them
+UNHASHED = (*PATHS, "sigma_estimator", "final_eval")  # left out of run_id: training never reads them
 
 
 @dataclass
@@ -34,6 +35,7 @@ class Config:
     out_root: str   # run directories: <out_root>/<slug>/<run_id>/
     runs_dir: str   # evaluation records: <runs_dir>/<slug>.jsonl
     sigma_estimator: dict | None = None  # scripts/estimate_sigma.py; labels reach training via data.sigma_hat
+    final_eval: dict | None = None       # scripts/final_eval.py
 
     @property
     def run_id(self) -> str:
@@ -48,6 +50,14 @@ class Config:
 def load(path: str, overrides: list[str] = ()) -> Config:
     with open(path) as f:
         raw = yaml.safe_load(f)
+    override(raw, overrides)
+    for key in PATHS:
+        raw[key] = expand(raw[key])
+    return Config(**raw)
+
+
+def override(raw: dict, overrides: list[str]) -> dict:
+    """Applies dotted `key=value` overrides (values parsed as YAML) to a config dict in place."""
     for item in overrides:
         key, value = item.split("=", 1)
         *parents, leaf = key.split(".")
@@ -55,9 +65,7 @@ def load(path: str, overrides: list[str] = ()) -> Config:
         for p in parents:
             node = node[p]
         node[leaf] = yaml.safe_load(value)
-    for key in PATHS:
-        raw[key] = expand(raw[key])
-    return Config(**raw)
+    return raw
 
 
 def expand(path: str) -> str:

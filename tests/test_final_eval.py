@@ -1,0 +1,125 @@
+"""scripts/final_eval.py and its metrics, on CPU: an untrained toy network written as a run
+directory, small synthetic reference files under a temporary $NRFM_DATA, fake feature networks."""
+
+import json
+from dataclasses import asdict
+
+import numpy as np
+import pytest
+import torch
+import yaml
+
+from scripts.final_eval import final_eval, labels
+from src.config import kwargs, load
+from src.datasets import imagenet, mnist, sha256
+from src.metrics import (FEATURES, class_score, frechet, frechet_stats, inception_score, mean_cov,
+                         precision_recall)
+from src.models import MODELS
+
+SMALL = ["final_eval.n_samples=96", "final_eval.steps=[1, 2]"]
+
+
+@pytest.fixture
+def run_dir(tmp_path):
+    """A spiral run directory: config and an untrained EMA network at step 7."""
+    cfg = load("configs/imf.yaml", ["slug=test", f"out_root={tmp_path}", f"runs_dir={tmp_path}"])
+    torch.manual_seed(0)
+    net = MODELS[cfg.model["name"]](**kwargs(cfg.model))
+    path = tmp_path / cfg.run_id
+    path.mkdir()
+    (path / "config.yaml").write_text(yaml.safe_dump(asdict(cfg)))
+    torch.save({"ema": net.state_dict(), "step": 7}, path / "ckpt.pt")
+    return path
+
+
+def records(tmp_path, runs: str) -> list[dict]:
+    return [json.loads(line) for line in (tmp_path / runs / "test.jsonl").read_text().splitlines()]
+
+
+def test_one_record_per_setting_with_provenance(run_dir, tmp_path):
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a"])
+    out = records(tmp_path, "a")
+    assert [(r["setting"]["steps"], r["setting"]["omega"]) for r in out] == [(1, 1.0), (2, 1.0)]
+    for r in out:
+        assert r["kind"] == "final_eval" and r["run_id"] == run_dir.name and r["checkpoint_step"] == 7
+        assert r["reference"] == {"seed": 20251203} and r["evaluator"]["metrics"] == ["wasserstein2"]
+        assert r["setting"]["n_samples"] == 96 and set(r["metrics"]) >= {"wasserstein2", "wasserstein2_full"}
+
+
+def test_rerun_appends_nothing_twice(run_dir, tmp_path):
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a"])
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1, 2, 4]"])
+    assert [r["setting"]["steps"] for r in records(tmp_path, "a")] == [1, 2, 4]
+
+
+def test_same_seed_same_scores_and_batch_size_invariant(run_dir, tmp_path):
+    for runs, extra in [("a", []), ("b", []), ("c", ["sampler.batch=10"])]:
+        final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/{runs}", *extra])
+    a, b, c = (records(tmp_path, runs) for runs in "abc")
+    assert [r["metrics"] for r in a] == [r["metrics"] for r in b]
+    for ra, rc in zip(a, c):
+        assert rc["metrics"] == pytest.approx(ra["metrics"], rel=1e-5)
+
+
+def test_class_balance_is_exact():
+    cfg = load("configs/imagenet.yaml", ["slug=test"])
+    assert torch.equal(labels(cfg, 50_000).bincount(), torch.full((1000,), 50))
+    with pytest.raises(AssertionError, match="multiple"):
+        labels(cfg, 50_001)
+    assert labels(load("configs/imf.yaml", ["slug=test"]), 96) is None
+
+
+def test_frechet_from_statistics():
+    gen = torch.Generator().manual_seed(0)
+    a, b = torch.randn(4000, 3, generator=gen), torch.randn(4000, 3, generator=gen) + torch.tensor([1.0, 0, 0])
+    assert frechet_stats(*mean_cov(a), *mean_cov(a)) == pytest.approx(0, abs=1e-9)
+    assert frechet(a, b) == pytest.approx(1.0, abs=0.05)
+    assert frechet(a, b) == frechet_stats(*mean_cov(a), *mean_cov(b))
+
+
+def test_precision_recall_does_not_depend_on_the_batch():
+    gen = torch.Generator().manual_seed(0)
+    real, fake = torch.randn(300, 5, generator=gen), 1.5 * torch.randn(200, 5, generator=gen)
+    assert precision_recall(real, fake, batch=7) == precision_recall(real, fake)
+
+
+def test_inception_score_averages_splits_of_5000():
+    probs = torch.softmax(3 * torch.randn(10_000, 8, generator=torch.Generator().manual_seed(0)), 1)
+    assert inception_score(probs[:5000]) == class_score(probs[:5000])
+    assert inception_score(probs) == pytest.approx((class_score(probs[:5000]) + class_score(probs[5000:])) / 2)
+
+
+@pytest.fixture
+def fake_features(monkeypatch):
+    seen = []
+
+    def features(images):
+        seen.append(images)
+        return images.flatten(1).float()[:, :6], None
+    monkeypatch.setitem(FEATURES, "inception", features)
+    monkeypatch.setitem(FEATURES, "mnist", features)
+    return seen
+
+
+def test_imagenet_reference_is_adm_statistics_and_our_features(tmp_path, monkeypatch, fake_features):
+    monkeypatch.setenv("NRFM_DATA", str(tmp_path))
+    rng = np.random.default_rng(0)
+    (tmp_path / "adm").mkdir()
+    arr = rng.integers(0, 256, (5, 8, 8, 3), dtype=np.uint8)
+    np.savez(tmp_path / "adm" / "ref.npz", arr_0=arr, mu=np.arange(6.0), sigma=np.eye(6))
+    ref = imagenet.final_reference(load("configs/imagenet.yaml", ["slug=test", "final_eval.reference=adm/ref.npz"]))
+    assert np.array_equal(ref["mu"], np.arange(6.0)) and np.array_equal(ref["sigma"], np.eye(6))
+    assert torch.equal(fake_features[0], torch.from_numpy(arr).permute(0, 3, 1, 2))
+    assert ref["shape"] == (4, 32, 32)
+    assert ref["source"] == {"file": "ref.npz", "sha256": sha256(tmp_path / "adm" / "ref.npz")}
+
+
+def test_mnist_reference_is_the_whole_split(tmp_path, monkeypatch, fake_features):
+    monkeypatch.setenv("NRFM_DATA", str(tmp_path))
+    (tmp_path / "mnist").mkdir()
+    rng = np.random.default_rng(0)
+    np.savez(tmp_path / "mnist" / "test.npz", images=rng.integers(0, 256, (30, 28, 28), dtype=np.uint8),
+             labels=rng.integers(0, 10, 30, dtype=np.uint8))
+    ref = mnist.final_reference(load("configs/mnist.yaml", ["slug=test"]))
+    assert len(ref["features"]) == 30 and ref["shape"] == (1, 32, 32)
+    assert np.allclose(ref["mu"], mean_cov(ref["features"])[0])

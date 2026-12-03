@@ -1,0 +1,76 @@
+"""Final evaluation of a run's EMA network, configured by its `final_eval` section.
+
+For every sampler step count in `steps` and guidance scale in `omega`, draws `n_samples` samples
+from the same seeded noise (labels arange(n) % classes if `class_balanced`, else the null class),
+scores them with `metrics` (src/metrics.py: FINAL) against the dataset's `final_reference(cfg)`
+and appends one record (kind final_eval) to the runs file. A record names the checkpoint step,
+the setting, the reference's provenance and the evaluator settings; a setting already recorded
+with all of these is skipped, so a rerun or resumed evaluation appends nothing twice.
+
+    python -m scripts.final_eval <run_dir> [key=value ...]   # overrides of the run's config
+"""
+
+import argparse
+import json
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+import torch
+
+from src.config import REPO, Config, override
+from src.data import DEVICE
+from src.datasets import DATASETS
+from src.metrics import FINAL, IS_SPLIT, PR_K, final_features
+from src.training import draw, git_state, load_run
+
+
+def labels(cfg: Config, n: int):
+    """The same number of samples per class, or None (the null class)."""
+    if not cfg.final_eval["class_balanced"]:
+        return None
+    classes = cfg.model["num_classes"]
+    assert n % classes == 0, f"class-balanced: n_samples must be a multiple of the {classes} classes"
+    return torch.arange(n, device=DEVICE) % classes
+
+
+def final_eval(run_dir: Path, overrides: list[str] = ()):
+    trained, net, step = load_run(run_dir)
+    cfg = Config(**override(asdict(trained), overrides))
+    fe, n = cfg.final_eval, cfg.final_eval["n_samples"]
+    ref = DATASETS[cfg.data["name"]].final_reference(cfg)
+    eps = torch.randn((n, *ref["shape"]), generator=torch.Generator().manual_seed(cfg.seed)).to(DEVICE)
+    y = labels(cfg, n)
+    sampler = {k: v for k, v in cfg.sampler.items() if k not in ("steps", "omega", "batch")}
+    evaluator = {"metrics": fe["metrics"], "features": cfg.metric.get("features"), "is_split": IS_SPLIT, "pr_k": PR_K}
+    runs_file = REPO / cfg.runs_dir / f"{cfg.slug}.jsonl"
+    runs_file.parent.mkdir(parents=True, exist_ok=True)
+    done = [json.loads(line) for line in runs_file.read_text().splitlines()] if runs_file.exists() else []
+    for steps in fe["steps"]:
+        for omega in fe["omega"]:
+            key = {"kind": "final_eval", "run_id": trained.run_id, "checkpoint_step": step,
+                   "setting": {"steps": steps, "omega": omega, "sampler": sampler, "n_samples": n,
+                               "class_balanced": fe["class_balanced"], "seed": cfg.seed},
+                   "reference": ref["source"], "evaluator": evaluator}
+            if any(all(r.get(k) == v for k, v in key.items()) for r in done):
+                print(f"steps {steps} omega {omega}: already recorded, skipped", flush=True)
+                continue
+            start = time.time()
+            feats, probs = final_features(cfg, draw(net, cfg, eps, steps, y, omega))
+            metrics = {}
+            for name in fe["metrics"]:
+                metrics |= FINAL[name](feats, probs, y, ref)
+            record = {**key, "slug": cfg.slug, **git_state(), "wall_clock_s": round(time.time() - start, 1),
+                      "metrics": metrics, "config": asdict(cfg)}
+            with open(runs_file, "a") as f:
+                f.write(json.dumps(record) + "\n")
+            done.append(record)
+            print(f"steps {steps} omega {omega} " + " ".join(f"{k} {v:.5f}" for k, v in metrics.items()), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("run_dir", type=Path)
+    parser.add_argument("overrides", nargs="*")
+    args = parser.parse_args()
+    final_eval(args.run_dir, args.overrides)

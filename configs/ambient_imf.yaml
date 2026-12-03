@@ -51,6 +51,14 @@ metric:
   name: wasserstein2       # exact, by linear assignment: O(n^3) in n_samples
   n_samples: 4096
 
+final_eval:               # scripts/final_eval.py; not part of run_id
+  n_samples: 4096         # W2 by assignment: O(n^3)
+  class_balanced: false   # true: as many samples per arm (class-conditional runs)
+  steps: [1, 2]
+  omega: [1.0]
+  reference: 20251203     # seed of the fresh reference samples, the same for every run
+  metrics: [wasserstein2]
+
 train:
   steps: 100000           # toy: synthetic-experiment budget (human, 2026-11-18; was 50k)
   batch_size: 1024

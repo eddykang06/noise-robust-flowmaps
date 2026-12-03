@@ -21,7 +21,7 @@ import yaml
 
 from src.config import REPO, Config, kwargs
 from src.corrupt import CORRUPTIONS
-from src.data import Batch, batches
+from src.data import DEVICE, Batch, batches
 from src.datasets import DATASETS
 from src.metrics import METRICS
 from src.models import MODELS
@@ -174,9 +174,10 @@ def train(cfg: Config):
                 dataset.figure(cfg, data, ref, generated, run_dir / "true-vs-generated.png")
 
 
-def load_run(run_dir: Path) -> tuple[Config, torch.nn.Module]:
-    """A finished or in-progress run's config and EMA network."""
+def load_run(run_dir: Path) -> tuple[Config, torch.nn.Module, int]:
+    """A finished or in-progress run's config, EMA network and checkpoint step."""
     cfg = Config(**yaml.safe_load((run_dir / "config.yaml").read_text()))
     ema = MODELS[cfg.model["name"]](**kwargs(cfg.model))
-    ema.load_state_dict(torch.load(run_dir / "ckpt.pt", map_location="cpu")["ema"])
-    return cfg, ema.cuda().eval()
+    ckpt = torch.load(run_dir / "ckpt.pt", map_location="cpu")
+    ema.load_state_dict(ckpt["ema"])
+    return cfg, ema.to(DEVICE).eval(), ckpt["step"]

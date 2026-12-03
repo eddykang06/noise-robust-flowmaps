@@ -47,6 +47,14 @@ metric:
   features: inception
   n_samples: 10000        # FID-10k against the val split during training
 
+final_eval:               # scripts/final_eval.py; not part of run_id. iMF's protocol (ADM's evaluator)
+  n_samples: 50000        # FID-50K
+  class_balanced: true    # 50 per class
+  steps: [1, 2]
+  omega: [1.0, 2.0, 4.0, 6.0, 8.0]   # guidance on [sampler.t_min, sampler.t_max]
+  reference: adm/VIRTUAL_imagenet256_labeled.npz   # ADM's reference batch, under the data root
+  metrics: [fid, is, precision_recall]
+
 train:
   steps: 100000
   batch_size: 32          # one fp32 step peaks at 30 GiB (16: 15 GiB): needs a GPU of 40 GB or more
