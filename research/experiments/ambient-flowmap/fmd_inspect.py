@@ -23,7 +23,7 @@ for cfg in sorted(p for p in root.iterdir() if p.is_dir()):
             files = sorted((cfg / lv).glob("*.png"))
             print(f"  {lv}: {len(files)} files, e.g. {[f.name for f in files[:3]]}")
         continue
-    fovs = sorted((cfg / "raw").iterdir(), key=lambda p: int(p.name))
+    fovs = sorted((p for p in (cfg / "raw").iterdir() if p.is_dir()), key=lambda p: int(p.name))
     counts = {lv: Counter(len(list((cfg / lv / f.name).glob("*.png"))) for f in fovs) for lv in levels}
     first = sorted((cfg / "raw" / fovs[0].name).glob("*.png"))
     img = Image.open(first[0])
