@@ -135,7 +135,12 @@ Data pipeline only; the human will specify the evaluation later.
    whitening makes the noise covariance ≈ identity on a noise region); report the
    noise statistics; short GPU smoke run with `ambient_imf`.
 
-One PR for both data pipelines (FMD + M4Raw); lead reviews before merge.
+FMD clean subset (human, 2026-12-03): the 50-frame averages are clean, σ = 0 by
+default; a data option gives them the calibrated σ_raw/√50 for an ablation. M4Raw:
+keep only acquired phase-encode lines, then crop (not pad) to the model size.
+
+PRs for the data pipelines (one per dataset is fine); lead reviews before merge. Pipelines
+only for now; evaluation and experiments come later from the human.
 
 ## Done: general final evaluation, standard for ImageNet: in progress (see below)
 
