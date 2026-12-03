@@ -350,7 +350,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61633315 | PR B: iMF-B-2.pth key mapping (short) | `imf-keys.sbatch` | 4G / 0:15 | 11 s: 186/186 match; missing only our v-head |
 | 61633649 | PR B CPU tests | `pr-cpu.sbatch` | 4G / 0:20 | 134 passed |
 | 61633650 | PR B bar 3: official iMF-B/2, FID-50K, 1 step, ω 8, [0.4, 0.65] (gpu partitions, `--cpus-per-task=4`) | `imf-parity.sbatch` | 12G / 2:00 | failed at 47 min: GPU OOM in decoding (floats kept on device) |
-| 61637491, 61637492 | PR B CPU tests → bar 3 rerun (0a575cc) | `pr-cpu.sbatch`, `imf-parity.sbatch` | 4G; 24G / 2:00 | queued |
+| 61637491, 61637492 | PR B CPU tests → bar 3 rerun (0a575cc; Quadro RTX 8000) | `pr-cpu.sbatch`, `imf-parity.sbatch` | 4G; 24G / 2:00 | 136 passed; rerun sampling done and saved (50k latents), decoding |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
