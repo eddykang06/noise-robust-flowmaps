@@ -127,6 +127,8 @@ that any dataset plugs into through its config, so training and eval code stay g
      a resumed or rerun final_eval appends nothing twice; each record names the
      checkpoint step, reference file hash and evaluator settings.
   Report every number with its job ID in the PR; a failed bar blocks the merge.
+  **Two PRs (human):** first the code with checks 1, 2 and 4; then check 3 (official iMF
+  checkpoint parity) in a follow-up PR.
 
 ## Done: end-to-end check of the σ pipeline on main (human, 2026-12-03)
 
