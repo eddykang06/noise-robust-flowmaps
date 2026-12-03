@@ -129,6 +129,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-02: verify and harden the σ estimator on main (brief): bitwise checks, full-length bars, label
+  fingerprint, config error and README, estimator registry (mlp, cnn); one PR, merged after all bars pass
+  and the lead's review.
 - 2026-12-02: σ estimator ported to main (brief): PR #4, merged by this agent as the brief authorized
   (main 0c90585); only a smoke check ran (human: speed first).
 - 2026-12-02: framing (human): a general plug-in for any teacher-free flow map (ambient target on the
@@ -205,6 +208,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61500676 | 50% clean: σ estimator, oracle / plug-in / naive, 100k each, W2 + precision/recall, 5 sampling seeds, `figures/sigma-half-samples.png` (same partitions, `--cpus-per-task=4 --requeue`) | `sigma-half.sbatch` | 4G / 5:00 | 2 h 01 min, peak 3.46 GB |
 | 61590736 | PR #4 smoke check (`--partition=gpu_requeue,gpu_quad,gpu --gres=gpu:1 --cpus-per-task=2`) | `pr-smoke.sbatch` | 2G / 0:10 | failed: new tests lacked `slug` |
 | 61591000 | PR #4 smoke check, rerun | `pr-smoke.sbatch` | 2G / 0:10 | passed: 25 tests, run ids equal main's, estimator both modes, 50 steps with/without `sigma_hat` |
+| 61601103, 61601486 | hardening CPU tests (`--partition=short`) | `harden-cpu.sbatch` | 4G / 0:20 | 85 and 93 passed |
+| 61601432 | item 1: 2k-step training, 6 cases × trees 1fdefbe / 0c90585 / PR, bitwise (gpu partitions, `--cpus-per-task=4`) | `harden-bitwise.sbatch` | 4G / 1:30 | running |
+| 61601853 | items 2–3: labels main vs branch bitwise; 20k fits D = 64 / 8 × both modes (gpu partitions, `--cpus-per-task=2`) | `harden-estimator.sbatch` | 3G / 0:45 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -334,8 +340,8 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Await the human: the oracle did not recover the spiral at 50% clean, so the clean-count sweep is not
-started (brief, step 3).
+Collect 61601432 and 61601853 against the bars; open the hardening PR (branch sigma-harden) with every job
+ID; merge only after all bars pass and the lead's review.
 
 ## Blocked on
 
