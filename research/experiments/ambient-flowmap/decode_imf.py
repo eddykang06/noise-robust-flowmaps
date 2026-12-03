@@ -14,7 +14,9 @@ d = np.load(out / "latents.npz")
 mean = jnp.array([0.86488, -0.27787343, 0.21616915, 0.3738409]).reshape(1, -1, 1, 1)  # iMF's constants
 std = jnp.array([4.85503674, 5.31922414, 3.93725398, 3.9870003]).reshape(1, -1, 1, 1)
 assert np.allclose(mean.reshape(-1), d["mean"].reshape(-1)) and np.allclose(std.reshape(-1), d["std"].reshape(-1))
-samples = vae.apply({"params": params}, jnp.asarray(d["z"]) * std + mean, method=FlaxAutoencoderKL.decode).sample
+z = jnp.asarray(d["z"]) * std + mean   # 4 latents per CPU pass (a 64-latent pass exceeds the job's memory)
+samples = jnp.concatenate([vae.apply({"params": params}, z[i:i + 4], method=FlaxAutoencoderKL.decode).sample
+                           for i in range(0, len(z), 4)])
 samples = samples.transpose(0, 2, 3, 1)
 images = jnp.clip(127.5 * samples + 128.0, 0, 255).astype(jnp.uint8)
 np.savez(out / "imf.npz", images=np.asarray(images), float=np.asarray(samples))
