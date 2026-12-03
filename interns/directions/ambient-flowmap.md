@@ -89,7 +89,32 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
-## Now: σ estimator to main, as a PR (human, 2026-12-02)
+## Now: verify and harden the σ estimator on main (human, 2026-12-02)
+
+PR #4 is merged (main 0c90585) on a smoke check only. Make it rigorous, in a new PR
+off main. Bars are fixed in advance; report each with its job ID.
+
+1. **Training unchanged.** For `configs/imf.yaml` and `configs/ambient_imf.yaml`
+   (clean, gaussian and uniform corruption, as in the earlier consolidation checks),
+   train 2k steps on main 1fdefbe and on main 0c90585, same GPU type, deterministic:
+   checkpoints and runs-file metrics must be **bitwise identical**.
+2. **Same labels as the branch.** For the 50%-clean, D = 64 config with
+   `uncertainty: true`, main's `scripts/estimate_sigma.py` and the branch's
+   `sigma_est.py` must give **bitwise identical** σ̂ and s. If not, find why.
+3. **Full-length accuracy.** 20k steps, 50% clean, both modes, D = 64 and D = 8:
+   RMS log-σ error on the noisy points ≤ 1.1 × 1/√(2(D − 2)) (0.10 at D = 64, 0.32 at
+   D = 8); with uncertainty, coverage of σ < σ̂·e^{2s} in [96%, 99%].
+4. **Label fingerprint.** Save a hash of (data, corruption, seed) in the labels file;
+   `build_dataset` raises if it does not match the config. Unit test: a labels file
+   from another `var_max` with the same seed must be rejected.
+5. **Configs and docs.** `scripts/estimate_sigma.py` raises a clear error when the
+   config has no `sigma_estimator` section; README section on the two-step workflow
+   (estimate, then train with `data.sigma_hat`).
+
+CPU tests first, then GPU jobs. Open the PR with all results; the lead reviews it;
+merge only after every bar passes and the lead has reviewed (human-authorized).
+
+## Done: σ estimator to main, as a PR (human, 2026-12-02)
 
 **Update (human): speed first.** Replace the checks below with one bare-bones CPU smoke
 job: import everything, fit the estimator for a few hundred steps on a small spiral,
