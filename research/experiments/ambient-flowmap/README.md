@@ -239,7 +239,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61614139 | convergence fits D = 64 / 8, defaults (gpu partitions, `--cpus-per-task=2`) | `conv-fits.sbatch` | 2G / 1:30 | 57 s, 0.2 GB: both stop at 11k (converged); D = 64 val 0.0915, noisy 0.1072 (fixed 50k: 0.0984); D = 8 val 0.2738, noisy 0.2944 |
 | 61614610 | CPU tests, PR #7 head abe6df4 (patience 20) | `harden-cpu.sbatch` | 4G / 0:20 | 105 passed |
 | 61614603 | convergence fits, patience 20 | `conv-fits.sbatch` | 2G / 1:30 | 2 min 17 s, 0.9 GB: D = 64 stop 42k, val 0.0911, noisy 0.1001; D = 8 stop 26k, val 0.2733, noisy 0.2899 |
-| 61619116 | end-to-end on main b87adfe: estimate_sigma defaults, oracle + plug-in 5k each (gpu partitions, `--cpus-per-task=2`) | `e2e.sbatch` | 3G / 0:45 | queued |
+| 61619116 | end-to-end on main b87adfe: estimate_sigma defaults, oracle + plug-in 5k each (gpu partitions, `--cpus-per-task=2`) | `e2e.sbatch` | 3G / 0:45 | PASS, 8 min 10 s, peak 2.2 GB: estimator stop 42k, noisy RMS 0.1001; run ids distinct; W2 64-D oracle 5.404/5.429/5.444/5.452, plug-in within 0.1% (both near init: EMA 0.9999 at 5k) |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -369,7 +369,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Report 61619116 against the end-to-end bar; a bug found there goes in a PR for the lead's review.
+Await the human's next experiment; the σ pipeline on main passed end to end (61619116).
 
 ## Blocked on
 
