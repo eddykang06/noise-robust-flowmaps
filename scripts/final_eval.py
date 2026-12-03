@@ -6,12 +6,15 @@ from the same seeded noise (labels arange(n) % classes if `class_balanced`, else
 scores them with `metrics` (src/metrics.py: FINAL) against the dataset's `final_reference(cfg)`
 and appends one record (kind final_eval) to the runs file. A record names the checkpoint step,
 the setting, the reference's provenance and the evaluator settings; a setting already recorded
-with all of these is skipped, so a rerun or resumed evaluation appends nothing twice.
+with all of these is skipped, so a rerun or resumed evaluation appends nothing twice. Each setting's
+samples are saved under <run_dir>/final_eval/ before scoring and reused, so a failure in scoring
+does not repeat the sampling.
 
     python -m scripts.final_eval <run_dir> [key=value ...]   # overrides of the run's config
 """
 
 import argparse
+import hashlib
 import json
 import time
 from dataclasses import asdict, replace
@@ -59,7 +62,16 @@ def final_eval(run_dir: Path, overrides: list[str] = ()):
                 print(f"steps {steps} omega {omega}: already recorded, skipped", flush=True)
                 continue
             start = time.time()
-            feats, probs = final_features(cfg, draw(net, cfg, eps, steps, y, omega))
+            saved = run_dir / "final_eval" / (hashlib.sha1(json.dumps(key["setting"], sort_keys=True).encode()).hexdigest()[:12] + ".pt")
+            if saved.exists():
+                x = torch.load(saved)
+            else:
+                x = draw(net, cfg, eps, steps, y, omega).cpu()
+                saved.parent.mkdir(exist_ok=True)
+                torch.save(x, saved)
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            feats, probs = final_features(cfg, x)
             metrics = {}
             for name in fe["metrics"]:
                 metrics |= FINAL[name](feats, probs, y, ref)

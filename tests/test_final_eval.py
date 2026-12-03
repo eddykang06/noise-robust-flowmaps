@@ -2,6 +2,7 @@
 directory, small synthetic reference files under a temporary $NRFM_DATA, fake feature networks."""
 
 import json
+from types import SimpleNamespace
 from dataclasses import asdict
 
 import numpy as np
@@ -59,6 +60,29 @@ def test_same_seed_same_scores_and_batch_size_invariant(run_dir, tmp_path):
     assert [r["metrics"] for r in a] == [r["metrics"] for r in b]
     for ra, rc in zip(a, c):
         assert rc["metrics"] == pytest.approx(ra["metrics"], rel=1e-5)
+
+
+def test_samples_are_saved_and_reused(run_dir, tmp_path, monkeypatch):
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]"])
+    saved = list((run_dir / "final_eval").glob("*.pt"))
+    assert len(saved) == 1
+    import scripts.final_eval as script
+    monkeypatch.setattr(script, "draw", lambda *a, **k: pytest.fail("sampled again"))
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/b", "final_eval.steps=[1]"])
+    assert records(tmp_path, "a")[0]["metrics"] == records(tmp_path, "b")[0]["metrics"]
+
+
+def test_imagenet_decoding_chunk_size_does_not_change_images(monkeypatch):
+    class FakeVAE:  # per-sample deterministic, as a decoder in eval mode
+        def decode(self, z):
+            return SimpleNamespace(sample=torch.tanh(z[:, :3].repeat_interleave(8, -1).repeat_interleave(8, -2)))
+    monkeypatch.setattr(imagenet, "vae", FakeVAE)
+    x = torch.randn(37, 4, 32, 32, generator=torch.Generator().manual_seed(0))
+    monkeypatch.setattr(imagenet, "BATCH", 16)
+    a = imagenet.to_images(x)
+    monkeypatch.setattr(imagenet, "BATCH", 5)
+    b = imagenet.to_images(x)
+    assert a.dtype == torch.uint8 and a.device.type == "cpu" and a.shape == (37, 3, 256, 256) and torch.equal(a, b)
 
 
 def test_class_balance_is_exact():
