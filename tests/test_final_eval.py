@@ -85,6 +85,12 @@ def test_imagenet_decoding_chunk_size_does_not_change_images(monkeypatch):
     monkeypatch.setattr(imagenet, "BATCH", 5)
     b = imagenet.to_images(x)
     assert a.dtype == torch.uint8 and a.device.type == "cpu" and a.shape == (37, 3, 256, 256) and torch.equal(a, b)
+def test_clear_errors_without_a_final_eval_section_or_reference(run_dir, tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="no final_eval section"):
+        final_eval(run_dir, [f"runs_dir={tmp_path}/a", "final_eval=null"])
+    monkeypatch.delattr(spiral, "final_reference")   # as FMD: no protocol specified yet
+    with pytest.raises(ValueError, match="spiral final evaluation not specified yet"):
+        final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a"])
 
 
 def test_class_balance_is_exact():

@@ -66,6 +66,10 @@ def nn_references(cfg: Config, features: str) -> dict:
 def final_eval(run_dir: Path, overrides: list[str] = ()):
     trained, net, step = load_run(run_dir)
     cfg = Config(**override(asdict(trained), overrides))
+    if cfg.final_eval is None:
+        raise ValueError(f"{run_dir} has no final_eval section; copy one from configs/ or pass final_eval={{...}}")
+    if not hasattr(DATASETS[cfg.data["name"]], "final_reference"):
+        raise ValueError(f"{cfg.data['name']} final evaluation not specified yet: its dataset module has no final_reference")
     t_min, t_max = cfg.final_eval["interval"]
     cfg = replace(cfg, sampler={**cfg.sampler, "t_min": t_min, "t_max": t_max})
     fe, n = cfg.final_eval, cfg.final_eval["n_samples"]
