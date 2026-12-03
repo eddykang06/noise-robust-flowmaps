@@ -89,7 +89,30 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
-## Now: end-to-end check of the σ pipeline on main (human, 2026-12-03)
+## Now: general final evaluation, standard for ImageNet (human, 2026-12-03)
+
+One PR off main. Training-time monitoring stays as is; add a separate final evaluation
+that any dataset plugs into through its config, so training and eval code stay general.
+- **`final_eval:` config section** (per dataset): `n_samples`, `class_balanced`,
+  `steps` (sampler step counts), `omega` (list of guidance scales), `reference`
+  (where the real statistics come from), `metrics`. Defaults per config; nothing
+  dataset-specific in the eval code itself.
+- **Reference statistics** through the dataset module (`final_reference(cfg)`), not
+  the eval script: the dataset returns real features or precomputed statistics.
+- **`scripts/final_eval.py <run_dir>`**: loads the checkpoint (EMA), samples
+  `n_samples` (class-balanced if set) for every `steps` × `omega`, scores with the
+  config's metrics, appends one runs-file record per setting (kind: final_eval).
+- **ImageNet 256 = iMF's protocol**: FID-50K (50 per class) against the ADM reference
+  batch `VIRTUAL_imagenet256_labeled.npz` (ImageNet train statistics), plus Inception
+  score and precision/recall as ADM's evaluator reports them; 1 and 2 steps; ω sweep.
+  Check what the npz contains before relying on it.
+- **Checks**: (1) our Inception features reproduce ADM's reference statistics, e.g.
+  FID ≈ 0 between our statistics of the reference batch's own images and its stored
+  statistics; (2) FID of real ImageNet images against the reference is small (report
+  it); (3) spiral and MNIST run `final_eval.py` end to end; CPU unit tests; run-id pins
+  unchanged. Lead reviews; merge only after the review.
+
+## Done: end-to-end check of the σ pipeline on main (human, 2026-12-03)
 
 On main (b87adfe or later), no code changes unless a bug turns up. One short GPU job:
 spiral D = 64, n = 100k, 50% clean, σ² ~ U[0, 1], seed 42.
