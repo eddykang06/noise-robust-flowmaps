@@ -111,6 +111,22 @@ that any dataset plugs into through its config, so training and eval code stay g
   statistics; (2) FID of real ImageNet images against the reference is small (report
   it); (3) spiral and MNIST run `final_eval.py` end to end; CPU unit tests; run-id pins
   unchanged. Lead reviews; merge only after the review.
+- **Rigorous parity with iMF (human): bars fixed in advance.**
+  1. *Evaluator parity:* on the same 50k sample batch, ADM's official evaluator
+     (TensorFlow, `evaluator.py` from openai/guided-diffusion) and ours agree: FID within
+     0.1 absolute, IS within 1%, precision/recall within 0.01.
+  2. *Decoding parity:* our latent → image path (SD-VAE ft-MSE, iMF's normalization
+     undone, uint8, size) matches iMF's on a fixed latent batch, pixel-exact or report
+     the max difference and why.
+  3. *End-to-end parity, if iMF released checkpoints:* load an official iMF-B/2
+     checkpoint into our model (tests/reference already ports iMF) and reproduce its
+     published 1-step FID-50K within 2% relative. If no checkpoint exists, say so and
+     skip.
+  4. *Robustness:* same seed → identical samples and scores; sampling batch size does
+     not change results (beyond floating point); class balance exact (50 per class);
+     a resumed or rerun final_eval appends nothing twice; each record names the
+     checkpoint step, reference file hash and evaluator settings.
+  Report every number with its job ID in the PR; a failed bar blocks the merge.
 
 ## Done: end-to-end check of the σ pipeline on main (human, 2026-12-03)
 
