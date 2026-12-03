@@ -118,6 +118,25 @@ parallel with the final-eval PRs. One PR off main; lead reviews before merge.
    correlation (report, don't gate); a short GPU training smoke run with
    `ambient_imf`. Send me the analysis as soon as it is written.
 
+**M4Raw low-field MRI (human, 2026-12-03), same PR as FMD ("data pipelines").**
+Data pipeline only; the human will specify the evaluation later.
+1. **Analysis first** (in your note, sent to the lead): layout (0.3 T, subjects,
+   coils, slices, contrasts T1w/T2w/FLAIR, repetitions per protocol), file format
+   (fastMRI-style HDF5 k-space), any noise prescan or background region, official
+   splits, license.
+2. **Mapping:** work in complex, coil-whitened, coil-combined image space, where the
+   noise is additive Gaussian (magnitude images are not; use them only for figures).
+   Single repetitions are noisy; the repetition average is the cleaner reference.
+   Per-scan σ from the coil noise covariance. Split by subject (no subject in both).
+3. **`src/datasets/m4raw.py`** in `DATASETS`, same interface as fmd/mnist: `Batch` with
+   2 channels (real, imaginary), per-sample `sigma`; `to_images` gives magnitude for
+   figures and metrics. `prepare_data.py` entry, `configs/m4raw.yaml`, run-id pin.
+4. **Checks:** CPU unit tests (subject-disjoint splits, σ only on noisy samples,
+   whitening makes the noise covariance ≈ identity on a noise region); report the
+   noise statistics; short GPU smoke run with `ambient_imf`.
+
+One PR for both data pipelines (FMD + M4Raw); lead reviews before merge.
+
 ## Done: general final evaluation, standard for ImageNet: in progress (see below)
 
 ## Now: general final evaluation, standard for ImageNet (human, 2026-12-03)
