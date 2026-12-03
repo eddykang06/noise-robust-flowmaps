@@ -153,6 +153,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-03: M4Raw / MRI on hold (human): analysis stays in the note; no M4Raw code, jobs or PR until the
+  human decides. Continue PR A, FMD, nn-similarity, corruption pipeline.
 - 2026-12-03: the human merges every PR (standing rule): open PRs and send the lead the links; never merge,
   even where an older brief section allowed it.
 - 2026-12-03: reporting scope (human): toy (with theory), ImageNet, FMD, M4Raw; MNIST stays in code, not
@@ -433,8 +435,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Four PRs in flight, in this order: final-eval PR A (branch `final-eval`; parity jobs above), FMD and
-M4Raw data pipelines (analyses first, to the lead), the model-agnostic nn-similarity PR, then the general corruption pipeline (branch
+Four PRs in flight, in this order: final-eval PR A (branch `final-eval`; parity jobs above), the FMD data pipeline (M4Raw on hold), the model-agnostic nn-similarity PR, then the general corruption pipeline (branch
 `nn-similarity`, code b8ce495; open it once its CPU tests and GPU check pass). M4Raw finding so far:
 each repetition differs by a per-slice, per-coil complex scale (|s| 0.73–0.85, phase up to 171°), so
 repetitions must be aligned before averaging; noise is estimated from the background, not repetition
