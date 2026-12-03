@@ -10,9 +10,15 @@ from src.config import load
 from src.data import Batch
 from src.objectives.imf import sample_tr
 from src.path import noise_level
-from src.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, label, loss, predict
+from src.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, label, loss, predict, validate
 from src.training import build_dataset
 from tests.test_datasets import data_root  # noqa: F401  (synthetic MNIST and ImageNet files)
+
+def short(steps, every=None):
+    """Overrides for a fit of `steps` steps, scored every `every` (default: once, at the end)."""
+    return [f"sigma_estimator.max_steps={steps}", f"sigma_estimator.eval_every={every or steps}",
+            "sigma_estimator.min_steps=0"]
+
 
 SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
          "corruption={name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"]
@@ -32,7 +38,7 @@ def test_every_config_keeps_mains_run_id():
 def test_estimator_settings_stay_out_of_the_run_id():
     cfg = load("configs/ambient_imf.yaml", SMALL)
     assert cfg.run_id == replace(cfg, sigma_estimator=None).run_id
-    assert cfg.run_id == replace(cfg, sigma_estimator={**cfg.sigma_estimator, "steps": 1}).run_id
+    assert cfg.run_id == replace(cfg, sigma_estimator={**cfg.sigma_estimator, "max_steps": 1}).run_id
 
 
 @pytest.mark.parametrize("name,shape", [("mlp", (16,)), ("cnn", (1, 32, 32)), ("cnn", (4, 32, 32))])
@@ -46,11 +52,11 @@ def fit_and_label(cfg):
     torch.manual_seed(cfg.seed)
     data = build_dataset(cfg)
     noisy = data.sigma > 0
-    g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cpu")
+    g, val, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cpu")
     mu, s = predict(g, data, torch.arange(len(data)), cfg.sigma_estimator, "cpu")
     labels = label(mu, s, noisy)
     assert n_fit + n_hold == int((~noisy).sum()) and torch.equal(labels["sigma_hat"] > 0, noisy)
-    return held, labels
+    return val, labels
 
 
 def test_default_prior_draws_the_objectives_times():
@@ -66,16 +72,16 @@ def test_default_prior_draws_the_objectives_times():
 @pytest.mark.parametrize("prior", sorted(PRIORS))
 @pytest.mark.parametrize("uncertainty", [False, True])
 def test_fit_and_label(prior, uncertainty):
-    held, labels = fit_and_label(load("configs/ambient_imf.yaml", SMALL + [
-        "sigma_estimator.steps=20", "sigma_estimator.batch=64", f"sigma_estimator.prior={prior}",
+    val, labels = fit_and_label(load("configs/ambient_imf.yaml", SMALL + short(20) + [
+        "sigma_estimator.batch=64", f"sigma_estimator.prior={prior}",
         f"sigma_estimator.uncertainty={uncertainty}"]))
-    assert ("covered" in held) == uncertainty and ("s" in labels) == uncertainty
+    assert ("covered" in val) == uncertainty and ("s" in labels) == uncertainty
 
 
 @pytest.mark.parametrize("config", ["configs/mnist.yaml", "configs/imagenet.yaml"])
 def test_short_cnn_fit_on_images(data_root, config):  # noqa: F811
     """ImageNet's latents carry a posterior: the estimator trains and labels on fresh draws."""
-    fit_and_label(load(config, ["slug=test", SMALL[-1], "sigma_estimator.steps=3", "sigma_estimator.batch=8",
+    fit_and_label(load(config, ["slug=test", SMALL[-1], *short(3), "sigma_estimator.batch=8",
                                 "sigma_estimator.eval_batch=16"]))
 
 
@@ -127,7 +133,7 @@ def test_likelihood_stays_finite_when_s_is_pushed_to_zero():
 
 def test_labels_come_from_the_ema_weights():
     """With decay 1 the EMA never moves, so the returned network is g at initialization."""
-    cfg = load("configs/ambient_imf.yaml", SMALL + ["sigma_estimator.steps=5", "sigma_estimator.batch=64",
+    cfg = load("configs/ambient_imf.yaml", SMALL + short(5) + ["sigma_estimator.batch=64",
                                                     "sigma_estimator.ema=1.0"])
     torch.manual_seed(cfg.seed)
     data = build_dataset(cfg)
@@ -136,3 +142,37 @@ def test_labels_come_from_the_ema_weights():
     torch.manual_seed(cfg.seed)
     g = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cpu")[0]
     assert all(torch.equal(v, g.state_dict()[k]) for k, v in init.items())
+
+
+def fit_small(*overrides):
+    cfg = load("configs/ambient_imf.yaml", SMALL + ["sigma_estimator.batch=64", *overrides])
+    torch.manual_seed(cfg.seed)
+    data = build_dataset(cfg)
+    return fit(data, torch.nonzero(data.sigma == 0).squeeze(1), cfg, "cpu")[1]
+
+
+def test_validation_is_fixed_and_leaves_the_rng_alone():
+    cfg = load("configs/ambient_imf.yaml", SMALL)
+    data = build_dataset(cfg)
+    g, hold = ESTIMATORS["mlp"]((16,), True), torch.arange(100)
+    state = torch.get_rng_state()
+    first = validate(g, data, hold, cfg, "cpu")
+    assert torch.equal(torch.get_rng_state(), state) and validate(g, data, hold, cfg, "cpu") == first
+
+
+def test_stops_on_a_plateau():
+    """lr 0: the error never improves, so it stops `patience` evaluations after the first, once past min_steps."""
+    val = fit_small("sigma_estimator.lr=0.0", "sigma_estimator.max_steps=100", "sigma_estimator.eval_every=2",
+                    "sigma_estimator.patience=3", "sigma_estimator.min_steps=4")
+    assert val["stop_step"] == 8 and not val["hit_max"] and len(set(val["evals"])) == 1
+
+
+def test_hits_max_steps_when_it_never_converges():
+    val = fit_small("sigma_estimator.max_steps=6", "sigma_estimator.eval_every=2", "sigma_estimator.patience=1000")
+    assert val["stop_step"] == 6 and val["hit_max"] and len(val["evals"]) == 3
+
+
+def test_keeps_the_best_weights():
+    val = fit_small("sigma_estimator.lr=0.05", "sigma_estimator.ema=0.0", "sigma_estimator.max_steps=20",
+                    "sigma_estimator.eval_every=2", "sigma_estimator.patience=1000")
+    assert val["rms_log_err"] == min(val["evals"]) and len(set(val["evals"])) > 1
