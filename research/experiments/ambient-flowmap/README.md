@@ -487,18 +487,12 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Merged by the human: FMD #8, final eval #9, nn-similarity #10 (main c75dc10). In flight:
-- **PR B #12 open** (https://github.com/eddykang06/noise-robust-flowmaps/pull/12): bar 3 PASS: official iMF-B/2,
-  1 step, ω 8, [0.4, 0.65], FID-50K 3.398 vs iMF's statistics (published 3.39 / 3.37), 3.517 vs ADM's, P/R
-  0.793/0.533. IS 268.0 vs 255.3/256.0 unexplained: iMF's IS convention (output bias, 10 splits) raises IS
-  by 5.1% on ADM's samples (61643663), so it widens the gap; asked the lead whether to run iMF's JAX Inception.
-- **Corruption pipeline PR #11 open** (https://github.com/eddykang06/noise-robust-flowmaps/pull/11, 0ce48d2):
-  CPU 141 passed; noise z std 0.9998–1.0000 on spiral/MNIST/ImageNet; spiral draws change (same distribution);
-  uniform spiral noise now a box in observed coordinates. After the lead's review (5abbc85, CPU 61637526: 142
-  passed): datasets declare PIXELS and blur refuses non-pixel data (ImageNet latents); the off-device cache is
-  keyed by the labels' fingerprint, so plug-in and clean-only runs reuse it.
-- **Next (approved):** nn_similarity in final_eval for our checkpoints, once #11 merges.
-M4Raw on hold.
+Merged by the human: #8 FMD, #9 final eval, #10 nn-similarity, #11 corruption, #12 iMF-B/2 parity (main
+0adf283; CPU 61664729: 146 passed, pins equal). In flight: **nn_similarity in final_eval** (branch
+`nn-final-eval`, 8aac6ed; references: clean training rows, and the noisy rows' pre-corruption signals under
+synthetic corruption; ImageNet via a one-time DINOv2 cache of the raw train images; per-sample arrays saved;
+`scripts/nn_plot.py`), also carrying the #9 clear-error fix and #10 DEVICE nit that the merges missed.
+CPU 61665763 → GPU check 61665765. Open the PR when it reports. #12's IS gap and M4Raw stay with the human.
 
 ## Blocked on
 
