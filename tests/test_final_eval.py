@@ -221,3 +221,11 @@ def test_imagenet_nn_features_are_cached_once_and_picked_by_row(tmp_path, monkey
     monkeypatch.setattr(imagenet, "real", lambda split: pytest.fail("features recomputed"))
     assert torch.equal(imagenet.nn_features(cfg, observed, "raw"), feats)
     assert len(list((tmp_path / "imagenet" / "nn").glob("raw-*.npy"))) == 1
+
+
+def test_run_dirs_from_before_the_corruption_pipeline_are_refused(run_dir):
+    cfg = yaml.safe_load((run_dir / "config.yaml").read_text())
+    cfg["corruption"] = {"name": "none"}                       # the schema before #11
+    (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ValueError, match="predates the corruption pipeline"):
+        final_eval(run_dir, SMALL)

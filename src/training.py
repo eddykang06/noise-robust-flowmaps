@@ -180,6 +180,8 @@ def train(cfg: Config):
 def load_run(run_dir: Path) -> tuple[Config, torch.nn.Module, int]:
     """A finished or in-progress run's config, EMA network and checkpoint step."""
     cfg = Config(**yaml.safe_load((run_dir / "config.yaml").read_text()))
+    if "ops" not in cfg.corruption:
+        raise ValueError(f"{run_dir}: config predates the corruption pipeline (#11): re-create the run dir")
     ema = MODELS[cfg.model["name"]](**kwargs(cfg.model))
     ckpt = torch.load(run_dir / "ckpt.pt", map_location="cpu")
     ema.load_state_dict(ckpt["ema"])
