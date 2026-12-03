@@ -346,10 +346,11 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61623736, 61626338 | nn-similarity GPU check | `nn-check.sbatch` | 24G / 1:30 | hub rejected commit SHA; then checks pass, 50k run out of GPU memory (class-token view) |
 | 61629089 | nn-similarity GPU check, b7b9dfa | `nn-check.sbatch` | 24G / 1:30 | 29 min, peak 24.0 GB (next: 36G): checks pass; ADM 50k vs ImageNet val median 0.682, p99 0.946, 0.67% > 0.95 |
 | 61632975, 61635743 | corruption PR CPU tests (`PR=…/pr-corrupt`) | `pr-cpu.sbatch` | 4G / 0:20 | 140 passed + pin failure (expected; new ids printed); rerun with updated pins queued |
-| 61635742 | corruption PR noise stats per dataset; spiral old main vs PR (short, 4 CPUs) | `corrupt-stats.sbatch` | 8G / 0:45 | queued |
+| 61635742 | corruption PR noise stats per dataset; spiral old main vs PR (short, 4 CPUs) | `corrupt-stats.sbatch` | 8G / 0:45 | 51 s, peak 1.25 GB: all as expected |
 | 61633315 | PR B: iMF-B-2.pth key mapping (short) | `imf-keys.sbatch` | 4G / 0:15 | 11 s: 186/186 match; missing only our v-head |
 | 61633649 | PR B CPU tests | `pr-cpu.sbatch` | 4G / 0:20 | 134 passed |
-| 61633650 | PR B bar 3: official iMF-B/2, FID-50K, 1 step, ω 8, [0.4, 0.65] (gpu partitions, `--cpus-per-task=4`) | `imf-parity.sbatch` | 12G / 2:00 | running |
+| 61633650 | PR B bar 3: official iMF-B/2, FID-50K, 1 step, ω 8, [0.4, 0.65] (gpu partitions, `--cpus-per-task=4`) | `imf-parity.sbatch` | 12G / 2:00 | failed at 47 min: GPU OOM in decoding (floats kept on device) |
+| 61637491, 61637492 | PR B CPU tests → bar 3 rerun (0a575cc) | `pr-cpu.sbatch`, `imf-parity.sbatch` | 4G; 24G / 2:00 | queued |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
@@ -482,11 +483,12 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 Merged by the human: FMD #8, final eval #9, nn-similarity #10 (main c75dc10). In flight:
 - **PR B** (branch `imf-parity`): official iMF-B/2 imports cleanly (186/186 tensors; only the training-only
-  auxiliary v-head absent); `scripts/import_imf.py` (54b4f3d, CPU 61633649: 134 passed); bar 3 FID-50K at
-  1 step, ω 8, [0.4, 0.65] running (61633650). Open PR B when it reports.
-- **Corruption pipeline** (branch `corruption`, 0ce48d2): clean_frac + ordered ops (additive, blur), shared step
-  and cache, Batch.nongaussian, TF32 off, torchvision. Run ids changed deliberately (pins updated). Noise stats
-  and spiral old-vs-new 61635742; CPU 61635743. Then open the PR.
+  auxiliary v-head absent); `scripts/import_imf.py`. Bar 3 run 61633650 failed after 47 min: decoded float images
+  piled up on the GPU (39 GB at 50k); fixed (0a575cc: uint8 per chunk on the host, samples saved and reused).
+  CPU 61637491 → bar 3 rerun 61637492. Open PR B when it reports.
+- **Corruption pipeline PR #11 open** (https://github.com/eddykang06/noise-robust-flowmaps/pull/11, 0ce48d2):
+  CPU 141 passed; noise z std 0.9998–1.0000 on spiral/MNIST/ImageNet; spiral draws change (same distribution);
+  uniform spiral noise now a box in observed coordinates; blur would accept ImageNet latents (flagged).
 M4Raw on hold.
 
 ## Blocked on
