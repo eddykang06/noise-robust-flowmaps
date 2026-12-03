@@ -360,7 +360,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61664729 | CPU suite on main 0adf283 (#11 + #12) | `pr-cpu.sbatch` | 4G / 0:20 | 146 passed; run ids equal the pins |
 | 61665111, 61665763, 61667332 | nn-in-final_eval CPU tests | `pr-cpu.sbatch` | 4G / 0:20 | 2 failures (cache stream opened on a hit; histogram on identical values), then 151, then 152 passed |
 | 61665765 | nn-in-final_eval GPU check (gpu partitions, 8 CPUs) | `nn-fe-check.sbatch` | 40G / 8:00 | spiral passed (both references); ImageNet failed: imported run dir predated #11 |
-| 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | running; DINOv2 cache of all 1.28M train images written at ~6 h (`imagenet/nn/dinov2-152a1d8814a8.npy`, 5.25 GB, reusable); then decoding the 50k samples (~45 min) and scoring. Fallback if it times out: resumable cache (bf448ff) on an L40S, 12 h |
+| 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | 6 h 56 min, peak 27.8 GB: cache `imagenet/nn/dinov2-152a1d8814a8.npy` (5.25 GB); FID/IS/P/R identical to #12; nn vs train median 0.708, p99 0.946, 0.68% > 0.95 |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
@@ -491,12 +491,11 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Merged by the human: #8 FMD, #9 final eval, #10 nn-similarity, #11 corruption, #12 iMF-B/2 parity (main
-0adf283; CPU 61664729: 146 passed, pins equal). In flight: **nn_similarity in final_eval** (branch
-`nn-final-eval`, 8aac6ed; references: clean training rows, and the noisy rows' pre-corruption signals under
-synthetic corruption; ImageNet via a one-time DINOv2 cache of the raw train images; per-sample arrays saved;
-`scripts/nn_plot.py`), also carrying the #9 clear-error fix and #10 DEVICE nit that the merges missed.
-CPU 61665763 → GPU check 61665765. Open the PR when it reports. #12's IS gap and M4Raw stay with the human.
+Merged by the human: #8 FMD, #9 final eval, #10 nn-similarity, #11 corruption, #12 iMF-B/2 parity (main 0adf283;
+CPU 61664729: 146 passed). **Open: #13 nn_similarity in final_eval**
+(https://github.com/eddykang06/noise-robust-flowmaps/pull/13), carrying the #9/#10 fixes the merges missed.
+iMF-B/2 (1 step, ω 8) vs ImageNet train (DINOv2 cosine): median 0.708, p90 0.892, p99 0.946, 0.68% > 0.95
+(61667333; DINOv2 cache of 1.28M train images now on disk). #12's IS gap and M4Raw stay with the human.
 
 ## Blocked on
 
