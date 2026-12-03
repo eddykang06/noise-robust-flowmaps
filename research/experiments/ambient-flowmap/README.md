@@ -357,6 +357,10 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61633650 | PR B bar 3: official iMF-B/2, FID-50K, 1 step, ω 8, [0.4, 0.65] (gpu partitions, `--cpus-per-task=4`) | `imf-parity.sbatch` | 12G / 2:00 | failed at 47 min: GPU OOM in decoding (floats kept on device) |
 | 61637491, 61637492 | PR B CPU tests → bar 3 rerun (0a575cc; Quadro RTX 8000) | `pr-cpu.sbatch`, `imf-parity.sbatch` | 4G; 24G / 2:00 | 136 passed; 51 min, peak 20.2 GB: FID-50K 3.398 (PASS) |
 | 61643663 | PR B: IS convention gap on ADM's 50k samples | `is-convention.sbatch` | 16G / 0:30 | 2 min 52: ADM convention 215.84 (= ADM evaluator), iMF convention 226.85 (×1.051) |
+| 61664729 | CPU suite on main 0adf283 (#11 + #12) | `pr-cpu.sbatch` | 4G / 0:20 | 146 passed; run ids equal the pins |
+| 61665111, 61665763, 61667332 | nn-in-final_eval CPU tests | `pr-cpu.sbatch` | 4G / 0:20 | 2 failures (cache stream opened on a hit; histogram on identical values), then 151, then 152 passed |
+| 61665765 | nn-in-final_eval GPU check (gpu partitions, 8 CPUs) | `nn-fe-check.sbatch` | 40G / 8:00 | spiral passed (both references); ImageNet failed: imported run dir predated #11 |
+| 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | running |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
