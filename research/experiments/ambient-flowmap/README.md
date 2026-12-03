@@ -34,6 +34,33 @@ one-step map is weak on this toy (Blocked on). The shared code is on main: spira
 ImageNet 256 (as iMF sets it up), class-conditional generation with guidance, FID-type metrics.
 ImageNet is ready for real runs on GPUs with at least 40 GB. The next experiment awaits the human.
 
+### M4Raw analysis (2026-12-03; jobs 61622990, 61624029; one training exam, 2022061003)
+
+- **Data** (huggingface.co/datasets/mylyu/M4Raw_brain v1.6.0, CC-BY-4.0, byte-identical to Zenodo 8056074):
+  0.3 T, one 4-channel head coil, healthy volunteers. Per exam and contrast, R repetitions of 18 axial slices,
+  `kspace` [slice, coil, FE, PE] complex64 on a 256 × 256 grid, `reconstruction_rss`, ISMRMRD XML header.
+  R = 3 (T1w, T2w), 2 (FLAIR) in train/val/motion; 6 / 4 in test. Official subject-disjoint splits: train 128
+  subjects (1,024 files), val 30 (240), test 25 (400), motion 25 (200); `metadata/subjects.tsv` is authoritative.
+- **No noise prescan or noise fields** in the header. Acquired PE lines 30–224 (195; T1w/T2w), 29–226 (198;
+  FLAIR), contiguous and centred on k = 0; the rest are zeros.
+- **Noise** (background outside the head, threshold from the noise floor of FE rows 0–15): coil covariance
+  Ψ diag ≈ [28.3, 20.0, 31.7, 29.1], max coil correlation 0.25, the same in every repetition and contrast.
+  Whitening gives identity covariance, real/imag variance 0.50/0.50. Adjacent-pixel noise correlation along PE:
+  0.28 with zero-filling, 0.006–0.016 reconstructing only the acquired lines (also in the centre 192 × 192 crop);
+  along FE 0.01–0.02.
+- **Not stationary along FE:** noise power rises from ≈ 24 to ≈ 31 across the image (std ±7% over the crop),
+  with a roll-off to 17 in the outermost 16 rows. Proposed: divide by the per-FE-row noise std (measured once
+  from background, pooled over training scans) so noise is uniform; a fixed linear rescaling.
+- **Repetitions differ by more than noise.** Each repetition differs from the first by a per-slice, per-coil
+  complex scale (|s| 0.73–0.85, phase 17°–172°, constant within a slice to ±1.6°), while the noise level is
+  identical, so the scale is a signal change. After aligning that scale, the difference still has 1.5–1.9×
+  the background power inside the brain: not noise-like (residual motion or physiology). So the aligned
+  repetition average is a lower-noise image of a slightly different signal, not the noisy images' clean x.
+- **Mapping as built:** acquired-lines reconstruction, whitening by Ψ (per scan, from background), unit-noise-gain
+  coil combination (weights from the aligned average), FE-profile normalization, centre crop 192 × 192, 2 channels
+  (real, imaginary); per-scan intensity scale c, so σ = 1/(c√2) per real channel for a single repetition and
+  σ/√R for the aligned average.
+
 ### Setup
 
 **Data.** A two-armed spiral of $n$ points, each coordinate of unit variance, arms about 0.67
