@@ -136,7 +136,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-03: one general corruption pipeline (brief): build returns clean data, build_dataset corrupts;
   clean_frac + ordered ops (`additive`, `blur`); Batch flag for non-Gaussian ops; after PR A. Settled (human,
   via lead): build returns the observed Batch (σ = 0 where clean); real-noise datasets require corruption none
-  (assert unless all σ are 0); no torchvision in nrfm: blur golden outputs from a separate env.
+  (assert unless all σ are 0). Reversed (human): torchvision added to nrfm (0.29.1+cu126, paired with torch
+  2.14.1+cu126; job 61624090) and to requirements.txt in the corruption PR; blur tested directly against it.
 - 2026-12-03: M4Raw (lead): align repetitions (per slice/coil complex scale) before averaging or differencing;
   the analysis must show whether the aligned difference is noise-like (zero mean, no structure).
 - 2026-12-03: nearest-neighbour similarity (`nn_similarity`, DINOv2 / raw features, cosine, exact search)
