@@ -106,8 +106,9 @@ def test_build_gives_clean_tiles_and_noisy_frames_with_their_sigma(data_root, cl
 
 def test_noise_must_come_from_the_data(data_root):
     cfg = config()
-    with pytest.raises(AssertionError, match="corruption"):
-        build_dataset(replace(cfg, corruption={"name": "gaussian", "sigma": 0.1, "clean_frac": 0.5}))
+    with pytest.raises(ValueError, match="noise is in the data"):
+        build_dataset(replace(cfg, corruption={"clean_frac": 0.5, "ops": [{"name": "additive", "noise": "gaussian",
+                                                                           "sigma": 0.1}]}))
 
 
 def test_reference_is_validation_tiles(data_root):

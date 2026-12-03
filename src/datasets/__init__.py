@@ -1,6 +1,7 @@
 """Datasets, selected by `data.name`. Each module provides
 
-    build(cfg, corrupt, gen) -> Batch        the observed training set: clean data, then `corrupt`
+    build(cfg, gen) -> Batch                 the observed training set before corruption: clean
+                                             data (sigma 0), or data with its own noise and sigma
     reference(cfg, n, gen) -> Batch          n fresh clean samples (with labels) for evaluation
     final_reference(cfg) -> dict             the real side of scripts/final_eval.py, from
                                              `final_eval.reference`: `shape` (of one sample),
@@ -9,6 +10,7 @@
                                              its metrics need (src/metrics.py: FINAL)
     figure(cfg, data, ref, generated, path)  a figure of true against generated samples
     ON_DEVICE                                whether the training set is moved to the GPU whole
+    PIXELS                                   whether x are pixel-space images (pixel-only corruptions)
 
 and image datasets `to_images(x) -> uint8 [B, 3, H, W]` for the image metrics, and
 `real(split)`, the split's real images as uint8 [B, 3, H, W] chunks (scripts/nn_similarity.py). Prepared files

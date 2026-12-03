@@ -10,15 +10,13 @@ The posteriors come precomputed from ChocolateDave/imagenet-256-sd-vae-latents (
 Flax SD-VAE ft-MSE, ADM crop, unscaled mean and std; ImageNet-derived, so ImageNet's terms of use
 apply). `download()` fetches it and `assemble(split)` writes the memory-mapped files below.
 
-Noise is added to the normalized posterior mean, once per sample, and cached under
-<root>/imagenet/observed/, so each noisy sample is a fresh latent plus its own fixed noise.
+Corruption (src/corrupt.py) acts on the normalized posterior mean, once per sample, and is cached
+under <root>/imagenet/observed/, so each noisy sample is a fresh latent plus its own fixed noise.
 `data.n` takes the first n of a seeded permutation (held in memory); null for all. The reference
 for metrics is class-balanced posterior means of the validation split.
 """
 
-import hashlib
 import io
-import json
 from dataclasses import replace
 from functools import cache
 
@@ -31,13 +29,13 @@ from src.data import DEVICE, Batch
 from src.datasets import root, sha256
 from src.plots import image_grid
 
+PIXELS = False  # SD-VAE latents, not pixels
 ON_DEVICE = False
 VAE = "stabilityai/sd-vae-ft-mse"
 CACHE = "ChocolateDave/imagenet-256-sd-vae-latents"
 SPLITS = {"train": "train", "val": "validation"}
 MEAN = np.array([0.86488, -0.27787343, 0.21616915, 0.3738409], np.float32).reshape(4, 1, 1)  # iMF's
 STD = np.array([4.85503674, 5.31922414, 3.93725398, 3.9870003], np.float32).reshape(4, 1, 1)
-CHUNK = 4096   # samples per chunk when caching a corrupted training set
 BATCH = 16     # latents per VAE decoder pass
 
 
@@ -83,26 +81,11 @@ def load(split: str) -> Batch:
     return Batch(x=x, sigma=torch.zeros(len(y)), cond=y, x_std=x_std)
 
 
-def build(cfg: Config, corrupt, gen: torch.Generator) -> Batch:
+def build(cfg: Config, gen: torch.Generator) -> Batch:
     clean = load("train")
     if cfg.data["n"] is not None:
         clean = clean[torch.randperm(len(clean), generator=gen)[:cfg.data["n"]]]
-    if cfg.corruption["name"] == "none":
-        return clean
-    key = hashlib.sha1(json.dumps([cfg.seed, cfg.data, cfg.corruption], sort_keys=True).encode()).hexdigest()[:12]
-    path = root() / "imagenet" / "observed" / key
-    if not (path / "sigma.npy").exists():
-        path.mkdir(parents=True, exist_ok=True)
-        x = np.lib.format.open_memmap(path / "x.npy", "w+", np.float32, tuple(clean.x.shape))
-        sigma = []
-        for i in range(0, len(clean), CHUNK):
-            observed = corrupt(Batch(x=clean.x[i:i + CHUNK], sigma=clean.sigma[i:i + CHUNK]))
-            x[i:i + len(observed)] = observed.x.numpy()
-            sigma.append(observed.sigma)
-        x.flush()
-        np.save(path / "sigma.npy", torch.cat(sigma).numpy())  # written last: marks the cache complete
-    x = torch.from_numpy(np.load(path / "x.npy", mmap_mode="c"))
-    return replace(clean, x=x, sigma=torch.from_numpy(np.load(path / "sigma.npy")))
+    return clean
 
 
 def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:

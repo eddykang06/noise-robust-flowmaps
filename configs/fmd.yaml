@@ -15,7 +15,8 @@ data:
   keep_noisy: true        # false drops noisy samples (clean-only training)
 
 corruption:
-  name: none              # the noise is in the data
+  clean_frac: 1.0
+  ops: []                 # the noise is in the data
 
 model:
   name: imfDiT_B_2

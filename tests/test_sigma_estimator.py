@@ -21,13 +21,13 @@ def short(steps, every=None):
 
 
 SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
-         "corruption={name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"]
+         "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}"]
 
 
-MAIN_RUN_IDS = {  # main 0c90585 (and 1fdefbe), slug=test: configs without sigma_hat keep their runs
-    "configs/ambient_imf.yaml": "ambient_imf-s42-256db459", "configs/imagenet.yaml": "imf-s42-ec8f9933",
-    "configs/imf.yaml": "imf-s42-27b12102", "configs/mnist.yaml": "imf-s42-2e83713d",
-    "configs/fmd.yaml": "ambient_imf-s42-37b9f49f"}  # new with FMD (no earlier run)
+MAIN_RUN_IDS = {  # slug=test; changed deliberately by the corruption pipeline (new `corruption` section format)
+    "configs/ambient_imf.yaml": "ambient_imf-s42-1ad94d6b", "configs/imagenet.yaml": "imf-s42-f3a3d75c",
+    "configs/imf.yaml": "imf-s42-84122166", "configs/mnist.yaml": "imf-s42-f1f00261",
+    "configs/fmd.yaml": "ambient_imf-s42-751226d4"}  # new with FMD (no earlier run)
 
 
 def test_every_config_keeps_mains_run_id():
@@ -105,7 +105,7 @@ def test_labels_from_another_corruption_are_rejected(tmp_path):
     """Same seed and split sizes, other var_max: the fingerprint must catch it."""
     cfg = load("configs/ambient_imf.yaml", SMALL)
     other = load("configs/ambient_imf.yaml", SMALL[:-1] + [
-        "corruption={name: gaussian_uniform_var, var_max: 0.5, clean_frac: 0.5}"])
+        "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 0.5}]}"])
     data = build_dataset(other)
     torch.save({"sigma_hat": data.sigma, "fingerprint": fingerprint(other)}, tmp_path / "other.pt")
     assert torch.equal(data.sigma > 0, build_dataset(cfg).sigma > 0)  # only the fingerprint differs

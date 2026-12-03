@@ -4,7 +4,8 @@ A `Batch` carries any data modality: `x` is `[B, ...]` (toys `[B, 2]`, images
 `[B, C, H, W]`, proteins `[B, L, 3]`), `mask` marks real entries in padded
 data with 1 and padding with 0, over a leading part of `x`'s shape (proteins
 `[B, L]`: one entry per residue), `sigma` is each sample's observation-noise
-level (0 for clean) and `cond` is optional conditioning. `x_std`, if set, is the per-element std
+level (0 for clean) and `cond` is optional conditioning. `nongaussian` marks samples a
+non-Gaussian corruption touched (src/corrupt.py: blur). `x_std`, if set, is the per-element std
 of a posterior around `x` (ImageNet's VAE posterior): training draws x + x_std * eps afresh each
 step (`resample`).
 """
@@ -15,6 +16,10 @@ import torch
 from torch import Tensor
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"  # for data preparation and metrics; training needs CUDA
+# fp32 everywhere (human, 2026-12-03): no TF32, which PyTorch enables by default for cuDNN convolutions.
+# Set once here, where training, the sigma estimator and evaluation all import from.
+torch.backends.cuda.matmul.allow_tf32 = False
+torch.backends.cudnn.allow_tf32 = False
 
 
 @dataclass
@@ -24,6 +29,7 @@ class Batch:
     mask: Tensor | None = None
     cond: Tensor | None = None
     x_std: Tensor | None = None
+    nongaussian: Tensor | None = None
 
     def map(self, fn) -> "Batch":
         """Apply `fn` to every tensor field that is set."""

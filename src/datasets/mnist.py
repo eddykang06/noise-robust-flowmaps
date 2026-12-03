@@ -18,6 +18,7 @@ from src.data import DEVICE, Batch
 from src.datasets import root, sha256
 from src.plots import image_grid
 
+PIXELS = True  # pixel images
 ON_DEVICE = True
 URL = "https://ossci-datasets.s3.amazonaws.com/mnist/{}-ubyte.gz"  # the torchvision mirror
 FILES = {"train": ("train-images-idx3", "train-labels-idx1"), "test": ("t10k-images-idx3", "t10k-labels-idx1")}
@@ -45,8 +46,8 @@ def subset(split: str, n, gen: torch.Generator) -> Batch:
     return Batch(x=x[idx], sigma=torch.zeros(len(idx)), cond=y[idx])
 
 
-def build(cfg: Config, corrupt, gen: torch.Generator) -> Batch:
-    return corrupt(subset("train", cfg.data["n"], gen))
+def build(cfg: Config, gen: torch.Generator) -> Batch:
+    return subset("train", cfg.data["n"], gen)
 
 
 def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:

@@ -14,9 +14,10 @@ data:
   dim: 64                 # observed dimension D (src/embed.py); model.dim must match
   keep_noisy: true        # false drops corrupted samples (clean-only training)
 
-corruption:
-  name: none              # gaussian / uniform: noise of std `sigma` on all but a `clean_frac`
-                          # fraction (src/corrupt.py)
+corruption:               # src/corrupt.py: `ops` in order on all but a `clean_frac` share; [] = none
+  clean_frac: 1.0
+  ops: []                 # e.g. [{name: additive, noise: gaussian, sigma: 0.3}] or var_max: 1.0 in place
+                          # of sigma; [{name: blur, sigma_px: [0.5, 2.0]}] (images; not Gaussian noise)
 
 model:
   name: mlp               # toy analogue of imfDiT (src/models/)

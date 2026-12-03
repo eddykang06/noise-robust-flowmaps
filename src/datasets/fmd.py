@@ -1,5 +1,5 @@
 """FMD fluorescence microscopy (Zhang et al., CVPR 2019, arXiv 1812.10366): real Poisson-Gaussian
-noise, so the noise is in the data: `corruption.name` must be none and `build` returns the observed
+noise, so the noise is in the data: `corruption.ops` must be empty and `build` returns the observed
 images with each sample's sigma.
 
 Each setup (`data.setups`; its index is the class label) has 20 fields of view, each 50 raw 8-bit
@@ -29,6 +29,7 @@ from src.data import Batch
 from src.datasets import root
 from src.plots import image_grid
 
+PIXELS = True  # pixel images (after the variance-stabilizing transform)
 ON_DEVICE = False
 DRIVE = "https://drive.usercontent.google.com/download?id={}&export=download&confirm=t"
 IDS = {  # the authors' Google Drive (yinhaoz/denoising-fluorescence, download_dataset.sh); wide-field excluded
@@ -125,8 +126,7 @@ def split(cfg: Config, gen: torch.Generator) -> tuple[list, list]:
     return sorted(order[:k]), sorted(order[k:])
 
 
-def build(cfg: Config, corrupt, gen: torch.Generator) -> Batch:
-    assert cfg.corruption["name"] == "none", "FMD's noise is in the data: set corruption.name to none"
+def build(cfg: Config, gen: torch.Generator) -> Batch:
     crop, out = cfg.data["crop"], []
     for label, setup in enumerate(cfg.data["setups"]):
         raw, gt, meta = load(setup)

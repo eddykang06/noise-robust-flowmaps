@@ -2,6 +2,7 @@
 # The CUDA 12.6 torch build is required: it includes V100 (sm_70) kernels, which cu130 builds lack.
 --extra-index-url https://download.pytorch.org/whl/cu126
 torch==2.14.1+cu126
+torchvision==0.29.1+cu126  # paired with torch 2.14.1; Gaussian blur reference in tests
 numpy==2.4.6
 pyyaml==6.0.3
 scipy==1.17.1

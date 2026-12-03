@@ -15,6 +15,7 @@ from src.embed import frame, observe, pad
 from src.metrics import wasserstein2
 from src.plots import save
 
+PIXELS = False  # points, not images
 ON_DEVICE = True
 
 
@@ -33,8 +34,8 @@ def sample_clean(n: int, gen: torch.Generator) -> Batch:
     return Batch(x=x, sigma=torch.zeros(n), cond=arm)
 
 
-def build(cfg: Config, corrupt, gen: torch.Generator) -> Batch:
-    return observe(corrupt(pad(sample_clean(cfg.data["n"], gen), cfg.data["dim"])))
+def build(cfg: Config, gen: torch.Generator) -> Batch:
+    return observe(pad(sample_clean(cfg.data["n"], gen), cfg.data["dim"]))
 
 
 def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
