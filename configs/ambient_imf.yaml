@@ -69,7 +69,7 @@ sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.
   max_steps: 200000       # train until the validation error plateaus (src/sigma_estimator.fit):
   min_steps: 5000
   eval_every: 1000        # score the EMA weights on the held-out 10% every eval_every steps;
-  patience: 5             # stop after patience evaluations without a relative improvement
+  patience: 20            # stop after patience evaluations without a relative improvement
   min_delta: 0.01         # above min_delta, and keep the best weights
   batch: 1024
   lr: 1.0e-3
