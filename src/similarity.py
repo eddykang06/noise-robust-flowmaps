@@ -88,20 +88,22 @@ def nn_similarity(samples: torch.Tensor, reference, features: str, batch: int = 
 
 
 def cached_features(chunks, features: str, path: Path) -> np.ndarray:
-    """`features` of an iterable of chunks, computed once and kept at `path` (.npy, float32)."""
+    """`features` of the chunks that `chunks()` yields, computed once and kept at `path` (.npy, float32)."""
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp.npy")
-        np.save(tmp, torch.cat([NN_FEATURES[features](c).cpu() for c in chunks]).numpy())
+        np.save(tmp, torch.cat([NN_FEATURES[features](c).cpu() for c in chunks()]).numpy())
         tmp.rename(path)   # complete files only
     return np.load(path, mmap_mode="r")
 
 
 def histogram(similarities: dict, threshold: float, features: str, path: Path):
-    """One histogram of several named similarity arrays, overlaid, with the threshold marked."""
+    """One histogram of several named similarity arrays, overlaid on shared bins, threshold marked."""
+    lo = min(threshold, *(float(np.min(s)) for s in similarities.values())) - 1e-3
+    bins = np.linspace(lo, 1 + 1e-3, 101)
     fig, ax = plt.subplots(figsize=(5, 3.2))
     for name, s in similarities.items():
-        ax.hist(np.asarray(s), bins=100, histtype="step", density=True, label=name)
+        ax.hist(np.asarray(s), bins=bins, histtype="step", density=True, label=name)
     ax.axvline(threshold, color="gray", linestyle="--", linewidth=1)
     ax.set(xlabel=f"max cosine similarity to reference ({features})", ylabel="density")
     ax.legend(frameon=False)

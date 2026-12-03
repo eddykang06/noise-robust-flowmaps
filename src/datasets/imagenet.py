@@ -171,7 +171,7 @@ def nn_features(cfg: Config, observed: Batch, features: str) -> torch.Tensor:
     from src.similarity import DINOV2, cached_features
     key = json.dumps([[f.name, f.stat().st_size] for f in shards("train")] + [features, DINOV2])
     path = root() / "imagenet" / "nn" / f"{features}-{hashlib.sha1(key.encode()).hexdigest()[:12]}.npy"
-    return torch.from_numpy(np.asarray(cached_features(real("train"), features, path)[observed.index.numpy()]))
+    return torch.from_numpy(np.asarray(cached_features(lambda: real("train"), features, path)[observed.index.numpy()]))
 
 
 def figure(cfg: Config, data: Batch, ref: Batch, generated: dict, path):
