@@ -6,7 +6,7 @@ is trained on clean points corrupted with a known sigma drawn from a prior in `P
 (`sigma_estimator.prior`) to predict mu = logit t = log sigma by squared error. The default prior,
 `flow_schedule`, draws t as the objective does (sigma = `src.path.noise_level(t)`); `log_uniform`
 and `uniform_t`, on [`sigma_min`, `sigma_max`], are ablations. With `uncertainty`, g also predicts
-log s and is trained by the Gaussian likelihood in log sigma. Each noisy point is labelled once
+s >= S_MIN and is trained by the Gaussian likelihood in log sigma. Each noisy point is labelled once
 with sigma_hat = e^mu = t_hat / (1 - t_hat); training reads the labels via `data.sigma_hat`.
 
 The estimator sees what the generator sees: with a posterior (`Batch.x_std`, ImageNet latents)
@@ -74,17 +74,20 @@ def uniform_t(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
 PRIORS = {"flow_schedule": flow_schedule, "log_uniform": log_uniform, "uniform_t": uniform_t}
 
 
+S_MIN = 0.01  # floor of s, in log sigma: 1% of sigma; keeps 1 / s^2 bounded so the likelihood cannot blow up
+
+
 def split(out: torch.Tensor):
-    """mu = predicted log sigma, and log s (None without uncertainty)."""
-    return (out[:, 0], out[:, 1]) if out.shape[1] == 2 else (out[:, 0], None)
+    """mu = predicted log sigma, and s = softplus(.) + S_MIN (None without uncertainty)."""
+    return (out[:, 0], nn.functional.softplus(out[:, 1]) + S_MIN) if out.shape[1] == 2 else (out[:, 0], None)
 
 
 def loss(g: nn.Module, y: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
-    mu, log_s = split(g(y))
+    mu, s = split(g(y))
     err = sigma.log() - mu
-    if log_s is None:
+    if s is None:
         return err.square().mean()
-    return (err.square() / (2 * (2 * log_s).exp()) + log_s).mean()
+    return (err.square() / (2 * s.square()) + s.log()).mean()
 
 
 @torch.no_grad()
@@ -94,9 +97,9 @@ def predict(g: nn.Module, data: Batch, idx: torch.Tensor, est: dict, device, noi
     mus, ss = [], []
     for i in range(0, len(idx), est["eval_batch"]):
         x = data[idx[i:i + est["eval_batch"]]].to(device).resample().x
-        mu, log_s = split(g(x if noise is None else noise(x, i)))
+        mu, s = split(g(x if noise is None else noise(x, i)))
         mus.append(mu)
-        ss.append(None if log_s is None else log_s.exp())
+        ss.append(s)
     return torch.cat(mus), None if ss[0] is None else torch.cat(ss)
 
 

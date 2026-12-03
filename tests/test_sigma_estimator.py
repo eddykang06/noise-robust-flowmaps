@@ -6,9 +6,10 @@ import pytest
 import torch
 
 from src.config import load
+from src.data import Batch
 from src.objectives.imf import sample_tr
 from src.path import noise_level
-from src.sigma_estimator import ESTIMATORS, PRIORS, fingerprint, fit, label, predict
+from src.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, label, loss, predict
 from src.training import build_dataset
 from tests.test_datasets import data_root  # noqa: F401  (synthetic MNIST and ImageNet files)
 
@@ -100,3 +101,13 @@ def test_estimate_sigma_needs_a_sigma_estimator_section(tmp_path):
     out = subprocess.run([sys.executable, "-m", "scripts.estimate_sigma", str(tmp_path / "x.pt"),
                           "--config", "configs/imf.yaml", "slug=test"], capture_output=True, text=True)
     assert out.returncode != 0 and "no sigma_estimator section" in out.stderr
+
+
+def test_likelihood_stays_finite_when_s_is_pushed_to_zero():
+    g = torch.nn.Linear(4, 2)
+    with torch.no_grad():  # s at its floor S_MIN, error log 10
+        g.weight.zero_()
+        g.bias.copy_(torch.tensor([0.0, -1e4]))
+    assert torch.isfinite(loss(g, torch.randn(8, 4), torch.full((8,), 10.0)))
+    assert torch.allclose(predict(g, Batch(x=torch.randn(8, 4), sigma=torch.zeros(8)), torch.arange(8),
+                                  {"eval_batch": 8}, "cpu")[1], torch.full((8,), S_MIN))
