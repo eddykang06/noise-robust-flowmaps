@@ -35,7 +35,7 @@ torch.manual_seed(cfg.seed)
 data = build_dataset(cfg)
 data = data.to("cuda") if DATASETS[cfg.data["name"]].ON_DEVICE else data
 noisy = data.sigma > 0
-g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), est, cfg.seed, "cuda")
+g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cuda")
 mu, s = predict(g, data, torch.arange(len(data), device=data.x.device), est, "cuda")
 noisy, sigma = noisy.to(mu.device), data.sigma.to(mu.device)
 out = Path(args.labels)

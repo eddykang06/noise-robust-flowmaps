@@ -6,7 +6,9 @@ import pytest
 import torch
 
 from src.config import load
-from src.sigma_estimator import ESTIMATORS, fingerprint, fit, label, predict
+from src.objectives.imf import sample_tr
+from src.path import noise_level
+from src.sigma_estimator import ESTIMATORS, PRIORS, fingerprint, fit, label, predict
 from src.training import build_dataset
 from tests.test_datasets import data_root  # noqa: F401  (synthetic MNIST and ImageNet files)
 
@@ -31,17 +33,29 @@ def fit_and_label(cfg):
     torch.manual_seed(cfg.seed)
     data = build_dataset(cfg)
     noisy = data.sigma > 0
-    g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg.sigma_estimator, cfg.seed, "cpu")
+    g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cpu")
     mu, s = predict(g, data, torch.arange(len(data)), cfg.sigma_estimator, "cpu")
     labels = label(mu, s, noisy)
     assert n_fit + n_hold == int((~noisy).sum()) and torch.equal(labels["sigma_hat"] > 0, noisy)
     return held, labels
 
 
+def test_default_prior_draws_the_objectives_times():
+    cfg = load("configs/ambient_imf.yaml", SMALL)
+    o = cfg.objective
+    torch.manual_seed(0)
+    sigma = PRIORS[cfg.sigma_estimator["prior"]](1000, cfg, None, "cpu")
+    torch.manual_seed(0)
+    t = sample_tr(1000, o["P_mean"], o["P_std"], o["data_proportion"], "cpu")[0]
+    assert cfg.sigma_estimator["prior"] == "flow_schedule" and torch.equal(sigma, noise_level(t))
+
+
+@pytest.mark.parametrize("prior", sorted(PRIORS))
 @pytest.mark.parametrize("uncertainty", [False, True])
-def test_fit_and_label(uncertainty):
+def test_fit_and_label(prior, uncertainty):
     held, labels = fit_and_label(load("configs/ambient_imf.yaml", SMALL + [
-        "sigma_estimator.steps=20", "sigma_estimator.batch=64", f"sigma_estimator.uncertainty={uncertainty}"]))
+        "sigma_estimator.steps=20", "sigma_estimator.batch=64", f"sigma_estimator.prior={prior}",
+        f"sigma_estimator.uncertainty={uncertainty}"]))
     assert ("covered" in held) == uncertainty and ("s" in labels) == uncertainty
 
 

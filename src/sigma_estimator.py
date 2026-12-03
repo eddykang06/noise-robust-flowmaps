@@ -1,8 +1,11 @@
 """Per-sample noise-level estimator for corrupted training data with unknown sigma.
 
 A network g(y) from `ESTIMATORS` (`sigma_estimator.name`) is trained on the clean training points
-only, each step corrupting a batch with fresh Gaussian noise of a known level, sigma ~
-log-uniform[`sigma_min`, `sigma_max`]: y = x + sigma * eta. It predicts mu = log sigma; with
+only, each step corrupting a batch with fresh Gaussian noise of a known level drawn from a prior in
+`PRIORS` (`sigma_estimator.prior`): y = x + sigma * eta. The default, `flow_schedule`, draws t as
+the objective does and sets sigma = t / (1 - t) (`src.path.noise_level`), so the estimator trains on
+the noise levels the flow map trains on; `log_uniform` (on [`sigma_min`, `sigma_max`]) and `uniform_t`
+are ablations. Nothing downstream depends on the prior. It predicts mu = log sigma; with
 `uncertainty` it also predicts log s and is trained by the Gaussian likelihood in log sigma,
 (log sigma - mu)^2 / (2 s^2) + log s, otherwise by plain squared error. Each noisy training
 point is then labelled once with sigma_hat = e^mu; training reads the labels through
@@ -11,8 +14,9 @@ error of log sigma_hat is about 1 / sqrt(2 (D - k)).
 
 The estimator sees what the generator sees: with a posterior (`Batch.x_std`, ImageNet latents)
 every input is a fresh draw x + x_std * eps, so posterior noise is not read as sigma. The config
-section `sigma_estimator` holds `name`, `steps`, `batch`, `lr`, `sigma_min`, `sigma_max`,
-`uncertainty` and `eval_batch` (points per forward pass when scoring and labelling).
+section `sigma_estimator` holds `name`, `prior`, `steps`, `batch`, `lr`, `sigma_min`, `sigma_max`
+(`log_uniform` only), `uncertainty` and `eval_batch` (points per forward pass when scoring and
+labelling).
 """
 
 import hashlib
@@ -23,6 +27,8 @@ import torch
 from torch import nn
 
 from src.data import Batch
+from src.objectives.imf import sample_tr
+from src.path import noise_level
 
 BINS = (0.0, 0.25, 0.5, 0.75, 1.0)  # sigma bins of `checks`
 
@@ -53,10 +59,24 @@ def fingerprint(cfg) -> str:
     return hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
-def draw_sigma(n: int, cfg: dict, gen: torch.Generator, device) -> torch.Tensor:
+def flow_schedule(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
+    """t exactly as the objective draws it (its global-RNG draws), sigma = t / (1 - t)."""
+    o = cfg.objective
+    return noise_level(sample_tr(n, o["P_mean"], o["P_std"], o["data_proportion"], device)[0])
+
+
+def log_uniform(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
     u = torch.rand(n, generator=gen, device=device)
-    lo, hi = math.log(cfg["sigma_min"]), math.log(cfg["sigma_max"])
+    lo, hi = math.log(cfg.sigma_estimator["sigma_min"]), math.log(cfg.sigma_estimator["sigma_max"])
     return torch.exp(lo + u * (hi - lo))
+
+
+def uniform_t(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
+    t = torch.rand(n, generator=gen, device=device).clamp(1e-6, 1 - 1e-6)  # log sigma finite at both ends
+    return noise_level(t)
+
+
+PRIORS = {"flow_schedule": flow_schedule, "log_uniform": log_uniform, "uniform_t": uniform_t}
 
 
 def per_sample(v: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
@@ -110,28 +130,29 @@ def checks(mu: torch.Tensor, s, sigma: torch.Tensor, bins: bool = False) -> dict
     return out
 
 
-def fit(data: Batch, clean: torch.Tensor, cfg: dict, seed: int, device) -> tuple[nn.Module, dict, int, int]:
-    """Trains g on 90% of the clean points (indices `clean` into `data`, which may stay off
-    `device`: it is indexed where it lives); returns g, its checks on the other 10% with fresh
-    noise, and the two split sizes. Seed the global RNG first: it initializes g (and draws
-    posterior samples)."""
+def fit(data: Batch, clean: torch.Tensor, cfg, device) -> tuple[nn.Module, dict, int, int]:
+    """Trains g (section `cfg.sigma_estimator`) on 90% of the clean points (indices `clean` into
+    `data`, which may stay off `device`: it is indexed where it lives); returns g, its checks on
+    the other 10% with fresh noise, and the two split sizes. Seed the global RNG first: it
+    initializes g (and draws posterior samples and `flow_schedule`'s times)."""
+    est, seed, draw = cfg.sigma_estimator, cfg.seed, PRIORS[cfg.sigma_estimator["prior"]]
     perm = torch.randperm(len(clean), generator=torch.Generator().manual_seed(seed)).to(clean.device)
     n_hold = len(clean) // 10
     hold, train = clean[perm[:n_hold]], clean[perm[n_hold:]]
-    g = ESTIMATORS[cfg["name"]](tuple(data.x.shape[1:]), cfg["uncertainty"]).to(device)
-    opt = torch.optim.Adam(g.parameters(), lr=cfg["lr"])
+    g = ESTIMATORS[est["name"]](tuple(data.x.shape[1:]), est["uncertainty"]).to(device)
+    opt = torch.optim.Adam(g.parameters(), lr=est["lr"])
     gen = torch.Generator(device).manual_seed(seed)
-    for _ in range(cfg["steps"]):
-        idx = torch.randint(len(train), (cfg["batch"],), generator=gen, device=device)
+    for _ in range(est["steps"]):
+        idx = torch.randint(len(train), (est["batch"],), generator=gen, device=device)
         x = data[train[idx.to(train.device)]].to(device).resample().x
-        sigma = draw_sigma(cfg["batch"], cfg, gen, device)
+        sigma = draw(est["batch"], cfg, gen, device)
         y = x + per_sample(sigma, x) * torch.randn(x.shape, generator=gen, device=device)
         opt.zero_grad(set_to_none=True)
         loss(g, y, sigma).backward()
         opt.step()
-    sigma = draw_sigma(len(hold), cfg, gen, device)
+    sigma = draw(len(hold), cfg, gen, device)
     noise = lambda x, i: x + per_sample(sigma[i:i + len(x)], x) * torch.randn(x.shape, generator=gen, device=device)
-    held = checks(*predict(g, data, hold, cfg, device, noise), sigma)
+    held = checks(*predict(g, data, hold, est, device, noise), sigma)
     return g, held, len(train), n_hold
 
 
