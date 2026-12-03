@@ -48,7 +48,7 @@ metric:
   n_samples: 10000        # FID-10k against the val split during training
 
 train:
-  steps: 50000
+  steps: 100000
   batch_size: 32          # one fp32 step peaks at 30 GiB (16: 15 GiB): needs a GPU of 40 GB or more
   lr: 1.0e-4
   adam_b2: 0.95
@@ -62,7 +62,7 @@ sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.
   name: cnn               # images [B, C, H, W]
   prior: flow_schedule     # training noise levels: t as the objective draws it, sigma = t/(1-t);
                           # or log_uniform / uniform_t on [sigma_min, sigma_max]
-  steps: 100000
+  steps: 50000
   batch: 256
   lr: 1.0e-3
   ema: 0.999              # EMA decay of the weights; the EMA weights score and label
