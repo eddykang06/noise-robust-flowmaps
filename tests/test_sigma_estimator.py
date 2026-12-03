@@ -111,3 +111,16 @@ def test_likelihood_stays_finite_when_s_is_pushed_to_zero():
     assert torch.isfinite(loss(g, torch.randn(8, 4), torch.full((8,), 10.0)))
     assert torch.allclose(predict(g, Batch(x=torch.randn(8, 4), sigma=torch.zeros(8)), torch.arange(8),
                                   {"eval_batch": 8}, "cpu")[1], torch.full((8,), S_MIN))
+
+
+def test_labels_come_from_the_ema_weights():
+    """With decay 1 the EMA never moves, so the returned network is g at initialization."""
+    cfg = load("configs/ambient_imf.yaml", SMALL + ["sigma_estimator.steps=5", "sigma_estimator.batch=64",
+                                                    "sigma_estimator.ema=1.0"])
+    torch.manual_seed(cfg.seed)
+    data = build_dataset(cfg)
+    noisy = data.sigma > 0
+    init = ESTIMATORS["mlp"]((16,), False).state_dict()
+    torch.manual_seed(cfg.seed)
+    g = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cpu")[0]
+    assert all(torch.equal(v, g.state_dict()[k]) for k, v in init.items())

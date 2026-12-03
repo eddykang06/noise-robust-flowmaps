@@ -48,7 +48,7 @@ metric:
   n_samples: 10000        # FID-10k against the val split during training
 
 train:
-  steps: 100000
+  steps: 50000
   batch_size: 32          # one fp32 step peaks at 30 GiB (16: 15 GiB): needs a GPU of 40 GB or more
   lr: 1.0e-4
   adam_b2: 0.95
@@ -65,6 +65,7 @@ sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.
   steps: 100000
   batch: 256
   lr: 1.0e-3
+  ema: 0.999              # EMA decay of the weights; the EMA weights score and label
   sigma_min: 0.01         # support of the log_uniform and uniform_t priors
   sigma_max: 2.0
   uncertainty: false      # true: also predict s, Gaussian likelihood in log sigma

@@ -10,10 +10,11 @@ s >= S_MIN and is trained by the Gaussian likelihood in log sigma. Each noisy po
 with sigma_hat = e^mu = t_hat / (1 - t_hat); training reads the labels via `data.sigma_hat`.
 
 The estimator sees what the generator sees: with a posterior (`Batch.x_std`, ImageNet latents)
-every input is a fresh draw x + x_std * eps. `eval_batch` is the points per forward pass when
-scoring and labelling.
+every input is a fresh draw x + x_std * eps. Checks and labels use an EMA of g's weights (`ema`);
+`eval_batch` is the points per forward pass when scoring and labelling.
 """
 
+import copy
 import hashlib
 import json
 import math
@@ -113,14 +114,16 @@ def checks(mu: torch.Tensor, s, sigma: torch.Tensor) -> dict:
 
 def fit(data: Batch, clean: torch.Tensor, cfg, device) -> tuple[nn.Module, dict, int, int]:
     """Trains g (section `cfg.sigma_estimator`) on 90% of the clean points (indices `clean` into
-    `data`, which may stay off `device`: it is indexed where it lives); returns g, its checks on
-    the other 10% with fresh noise, and the two split sizes. Seed the global RNG first: it
-    initializes g (and draws posterior samples and `flow_schedule`'s times)."""
+    `data`, which may stay off `device`: it is indexed where it lives); returns the EMA of g's
+    weights (decay `ema`), its checks on the other 10% with fresh noise, and the two split sizes.
+    Seed the global RNG first: it initializes g (and draws posterior samples and `flow_schedule`'s
+    times)."""
     est, seed, draw = cfg.sigma_estimator, cfg.seed, PRIORS[cfg.sigma_estimator["prior"]]
     perm = torch.randperm(len(clean), generator=torch.Generator().manual_seed(seed)).to(clean.device)
     n_hold = len(clean) // 10
     hold, train = clean[perm[:n_hold]], clean[perm[n_hold:]]
     g = ESTIMATORS[est["name"]](tuple(data.x.shape[1:]), est["uncertainty"]).to(device)
+    ema = copy.deepcopy(g).requires_grad_(False)
     opt = torch.optim.Adam(g.parameters(), lr=est["lr"])
     gen = torch.Generator(device).manual_seed(seed)
     for _ in range(est["steps"]):
@@ -131,10 +134,13 @@ def fit(data: Batch, clean: torch.Tensor, cfg, device) -> tuple[nn.Module, dict,
         opt.zero_grad(set_to_none=True)
         loss(g, y, sigma).backward()
         opt.step()
+        with torch.no_grad():
+            for e, p in zip(ema.parameters(), g.parameters()):
+                e.lerp_(p, 1 - est["ema"])
     sigma = draw(len(hold), cfg, gen, device)
-    held = checks(*predict(g, data, hold, est, device, lambda x, i: x + bcast(sigma[i:i + len(x)], x)
+    held = checks(*predict(ema, data, hold, est, device, lambda x, i: x + bcast(sigma[i:i + len(x)], x)
                            * torch.randn(x.shape, generator=gen, device=device)), sigma)
-    return g, held, len(train), n_hold
+    return ema, held, len(train), n_hold
 
 
 def label(mu: torch.Tensor, s, noisy: torch.Tensor) -> dict:
