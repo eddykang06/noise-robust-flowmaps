@@ -41,6 +41,9 @@ better number on one benchmark as sufficient progress.
 - Do not silently revise a mathematical claim while reporting on it.
 - Housekeeping authorizes no experiments: do not submit, retry, recover, cancel
   or rerun jobs outside your direction and the human's current request.
+- Precision (human, 2026-12-03): fp32 everywhere: no bf16/fp16 autocast and no TF32
+  (`torch.backends.cuda.matmul.allow_tf32 = False` and `torch.backends.cudnn.allow_tf32 =
+  False`, set explicitly, since PyTorch enables TF32 for cuDNN convolutions by default).
 - No Slurm emails (human, 2026-12-03): never set `--mail-type` in job scripts or on submit.
 - Objective (human, 2026-12-02): adaptive loss weighting stays off everywhere
   (`norm_p: 0`, plain squared error) for every arm, clean baselines included; it
