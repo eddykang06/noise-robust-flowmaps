@@ -10,6 +10,6 @@
 set -euo pipefail
 export PATH="$HOME/.conda/envs/nrfm/bin:$PATH"
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK NRFM_OUT=/tmp
-PR=/n/scratch/users/e/edk005/nrfm/ambient-flowmap/pr-harden
+PR=${PR:-/n/scratch/users/e/edk005/nrfm/ambient-flowmap/pr-harden}
 cd $PR && echo "$(git log -1 --oneline)"
 python -m pytest -q -rs
