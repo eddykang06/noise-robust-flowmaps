@@ -175,6 +175,11 @@ parallel with the final-eval PRs. One PR off main; lead reviews before merge.
    correlation (report, don't gate); a short GPU training smoke run with
    `ambient_imf`. Send me the analysis as soon as it is written.
 
+**ON HOLD (human, 2026-12-03): M4Raw / MRI. Keep the analysis in the note; no further
+code, jobs or PR until the human decides. Open questions: per-row noise normalization;
+repetitions differ in signal (averages are not clean); fastMRI + k-space noise as the
+alternative.**
+
 **M4Raw low-field MRI (human, 2026-12-03), same PR as FMD ("data pipelines").**
 Data pipeline only; the human will specify the evaluation later.
 1. **Analysis first** (in your note, sent to the lead): layout (0.3 T, subjects,
