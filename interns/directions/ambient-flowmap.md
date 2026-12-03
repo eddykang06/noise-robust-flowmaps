@@ -384,5 +384,8 @@ is the **Needs you** section). `research/bin/` is gone: submit with
 - 2026-12-03: every data pipeline interfaces only through the `DATASETS` module
   interface and `Batch` (per-sample `sigma`); no dataset-specific code in training,
   objectives, sampling or evaluation (human).
+- 2026-12-03: the human merges every PR (human). Open PRs and report them to the lead;
+  never merge, even where an older section of this brief authorizes it. The lead reviews
+  and tells the human when a PR is ready.
 - 2026-12-01: baselines are optional (`interns/README.md`); compare against the
   arms this brief names.
