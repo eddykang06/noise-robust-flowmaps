@@ -329,14 +329,22 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61621293 | setup retry: npz headers only | `eval-setup.sbatch` | 4G / 1:00 | failed: private numpy header reader missing |
 | 61621778 | setup retry 2: public npy header readers, envs | `eval-setup.sbatch` | 4G / 1:00 | 21 min: ADM npz = arr_0 10k images + mu/sigma (+ spatial, CLIP stats); sample batch 50k + labels; iMF stats over 1,281,167 train images; B/2 `.pth` 186 `net.*` tensors; TF 2.15.1, jax 0.4.27 / flax 0.8.5 / diffusers 0.29.2 |
 | 61621194 | CPU tests, final-eval branch 9b4a950 (`PR=…/pr-eval`) | `harden-cpu.sbatch` | 4G / 0:20 | 115 passed, 13 skipped (CUDA) |
-| 61621298 | PR A bar 4 + check 3: robustness, spiral/MNIST end to end (gpu partitions, `--cpus-per-task=4`) | `robustness.sbatch` | 16G / 2:00 | running |
-| 61621784 | PR A bar 2: decoding parity vs iMF's Flax VAE (gpu partitions, `--cpus-per-task=4`) | `decode-parity.sbatch` | 12G / 0:45 | queued (61621299 cancelled: dependency on failed setup) |
-| 61621785 | PR A bar 1 + checks 1–2: ADM evaluator parity, real FID (gpu partitions, `--cpus-per-task=8`) | `eval-parity.sbatch` | 32G / 3:00 | queued (61621300 cancelled, same reason) |
-| 61622946 | FMD download (13 Google Drive tars) and analysis (`--partition=short --cpus-per-task=2`) | `fmd-inspect.sbatch` | 4G / 2:00 | running |
-| 61622990 | M4Raw metadata + one exam (2022061003), analysis (short, 2 CPUs) | `m4raw-inspect.sbatch` | 4G / 0:30 | 11 s: no noise data in header; acquired PE 30–224 / 29–226; repetition differences carry signal |
-| 61623394, 61623682, 61624029 | M4Raw noise follow-ups (masks: biased low; contaminated; noise-floor based) | `m4raw-inspect2.sbatch` | 4G / 0:30 | first two superseded (mask errors); third queued |
-| 61623735 | CPU tests, nn-similarity branch b8ce495 (`PR=…/pr-nn`) | `harden-cpu.sbatch` | 4G / 0:20 | queued |
-| 61623736 | nn-similarity: DINOv2 checks + ADM 50k vs ImageNet val (afterok:61623735; gpu partitions, `--cpus-per-task=4`) | `nn-check.sbatch` | 24G / 1:30 | queued |
+| 61621298 | PR A bar 4 + check 3 (gpu partitions, `--cpus-per-task=4`) | `robustness.sbatch` | 16G / 2:00 | 1 h 03; all PASS |
+| 61621784, 61624927 | PR A bar 2 | `decode-parity.sbatch` | 12G / 0:45 | out of memory: CPU torch decode of 64 at once; then CPU JAX decode (peak 12.07 GB) |
+| 61626337 | PR A bar 2, decode in chunks of 4 | `decode-parity.sbatch` | 12G / 0:45 | 4 min 56: max 1 level, 99.994% identical |
+| 61621785 | PR A bar 1 | `eval-parity.sbatch` | 32G / 3:00 | failed: numpy 1.23.5 broke scipy 1.17 in adm-tf |
+| 61624928 | PR A bar 1 | `eval-parity.sbatch` | 32G / 3:00 | ADM evaluator done (peak 6.8 GB); our step failed (NRFM_OUT unset) |
+| 61629088 | PR A bar 1, our side vs 61624928's ADM outputs | `eval-parity.sbatch` | 22G / 3:00 | queued |
+| 61622946, 61624428 | FMD download (8.4 GB), analysis | `fmd-inspect.sbatch` | 4G / 2:00 | done (first analysis crashed on desktop.ini) |
+| 61625561, 61625901 | FMD PR CPU tests (`PR=…/pr-fmd`) | `pr-cpu.sbatch` | 4G / 0:20 | 2 failures (noise-fit bias, missing pin), then 113 passed |
+| 61625594/95 | FMD data + smoke on 94bb009 | | | cancelled (noise fit fixed) |
+| 61625902 | FMD assemble + residual report (short, 2 CPUs) | `fmd-data.sbatch` | 12G / 1:30 | 3 min, peak 0.53 GB (now 1G) |
+| 61625903 | FMD GPU smoke, 300 updates (gpu partitions, `--cpus-per-task=4`) | `fmd-smoke.sbatch` | 12G / 0:45 | 4 min 40, peak 4.8 GB (now 7G) |
+| 61622990, 61623394, 61623682, 61624029 | M4Raw analysis and noise follow-ups | `m4raw-inspect*.sbatch` | 4G / 0:30 | done (M4Raw on hold) |
+| 61623735 | nn-similarity CPU tests | `harden-cpu.sbatch` | 4G / 0:20 | 112 passed |
+| 61623736, 61626338 | nn-similarity GPU check | `nn-check.sbatch` | 24G / 1:30 | hub rejected commit SHA; then checks pass, 50k run out of GPU memory (class-token view) |
+| 61629089 | nn-similarity GPU check, b7b9dfa | `nn-check.sbatch` | 24G / 1:30 | queued |
+| 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -466,11 +474,13 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Four PRs in flight, in this order: final-eval PR A (branch `final-eval`; parity jobs above), the FMD data pipeline (M4Raw on hold), the model-agnostic nn-similarity PR, then the general corruption pipeline (branch
-`nn-similarity`, code b8ce495; open it once its CPU tests and GPU check pass). M4Raw finding so far:
-each repetition differs by a per-slice, per-coil complex scale (|s| 0.73–0.85, phase up to 171°), so
-repetitions must be aligned before averaging; noise is estimated from the background, not repetition
-differences.
+- **FMD PR #8 open** (https://github.com/eddykang06/noise-robust-flowmaps/pull/8; human merges). Residual
+  variance after the GAT 0.20–0.93 vs 0.98 expected, low in dark regions: a scalar σ overstates dark-region noise.
+- **PR A (final eval):** bar 2 not pixel-exact (max 1 level, 99.994% identical; 0.008 levels before quantization);
+  bar 4 PASS (61621298); ADM evaluator ran (sample batch FID 3.94 / IS 215.8 / P 0.826 / R 0.531; real val FID 1.68);
+  our side rerun 61629088. Then open PR A with all numbers.
+- **nn-similarity:** DINOv2 checks pass; 50k end-to-end rerun 61629089 after the class-token copy fix; then open PR.
+- Then the corruption pipeline (with torchvision, TF32 off). M4Raw on hold.
 
 ## Blocked on
 

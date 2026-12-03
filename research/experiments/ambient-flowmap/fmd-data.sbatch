@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # FMD PR (brief, 2026-12-03): assemble the cached layout for the confocal and two-photon setups from the
 # downloaded release (prepare_data fmd; downloads skipped where present), then the residual-Gaussianity
-# report (fmd_residuals.py). CPU; memory is an estimate (one setup's frames in float64 for the noise fit).
+# report (fmd_residuals.py). CPU; memory from 61625902 (peak 0.53 GB).
 #   PR=<pr tree> DESC=... interns/bin/submit <this>
 #SBATCH --partition=short
 #SBATCH --cpus-per-task=2
-#SBATCH --mem=12G
+#SBATCH --mem=1G
 #SBATCH --time=01:30:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # FMD PR GPU smoke (brief, 2026-12-03): ambient iMF on configs/fmd.yaml (placeholder data options),
 # 300 updates at batch 8, evaluated once at 300 (FID placeholder on the 48 validation tiles), figure.
-# Memory is an estimate: the pooled training tiles (~2.4 GB float32) plus model.
+# Memory from 61625903 (peak 4.8 GB).
 #   PR=<pr tree> DESC=... interns/bin/submit <this>
 #SBATCH --partition=gpu_requeue,gpu_quad,gpu
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=12G
+#SBATCH --mem=7G
 #SBATCH --time=00:45:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
