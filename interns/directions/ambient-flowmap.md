@@ -208,5 +208,8 @@ is the **Needs you** section). `research/bin/` is gone: submit with
   depends on which one is used.
 - 2026-12-02: adaptive weighting off project-wide (human; interns/README.md): plain
   squared error, `norm_p: 0`, in every arm.
+- 2026-12-03: the σ estimator is infrastructure (human): defaults (plateau stop, patience
+  20, EMA 0.999) and no further tuning unless a dataset's reported error is poor. Focus
+  returns to the theory and flow-map training.
 - 2026-12-01: baselines are optional (`interns/README.md`); compare against the
   arms this brief names.
