@@ -61,11 +61,11 @@ train:
 sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
   name: cnn               # images [B, C, H, W]
   prior: flow_schedule     # training noise levels: t as the objective draws it, sigma = t/(1-t);
-                          # or log_uniform (sigma_min, sigma_max) or uniform_t
+                          # or log_uniform / uniform_t on [sigma_min, sigma_max]
   steps: 20000
   batch: 256
   lr: 1.0e-3
-  sigma_min: 0.01         # log_uniform prior only: sigma ~ log-uniform[sigma_min, sigma_max]
+  sigma_min: 0.01         # support of the log_uniform and uniform_t priors
   sigma_max: 2.0
   uncertainty: false      # true: also predict s, Gaussian likelihood in log sigma
   eval_batch: 4096        # points per forward pass when scoring and labelling

@@ -4,8 +4,8 @@ A network g(y) from `ESTIMATORS` (`sigma_estimator.name`) is trained on the clea
 only, each step corrupting a batch with fresh Gaussian noise of a known level drawn from a prior in
 `PRIORS` (`sigma_estimator.prior`): y = x + sigma * eta. The default, `flow_schedule`, draws t as
 the objective does and sets sigma = t / (1 - t) (`src.path.noise_level`), so the estimator trains on
-the noise levels the flow map trains on; `log_uniform` (on [`sigma_min`, `sigma_max`]) and `uniform_t`
-are ablations. Nothing downstream depends on the prior. It predicts mu = log sigma; with
+the noise levels the flow map trains on; `log_uniform` and `uniform_t` (log-uniform in sigma or
+uniform in t, both on [`sigma_min`, `sigma_max`]) are ablations. Nothing downstream depends on the prior. It predicts mu = log sigma; with
 `uncertainty` it also predicts log s and is trained by the Gaussian likelihood in log sigma,
 (log sigma - mu)^2 / (2 s^2) + log s, otherwise by plain squared error. Each noisy training
 point is then labelled once with sigma_hat = e^mu; training reads the labels through
@@ -15,7 +15,7 @@ error of log sigma_hat is about 1 / sqrt(2 (D - k)).
 The estimator sees what the generator sees: with a posterior (`Batch.x_std`, ImageNet latents)
 every input is a fresh draw x + x_std * eps, so posterior noise is not read as sigma. The config
 section `sigma_estimator` holds `name`, `prior`, `steps`, `batch`, `lr`, `sigma_min`, `sigma_max`
-(`log_uniform` only), `uncertainty` and `eval_batch` (points per forward pass when scoring and
+(the ablation priors' support), `uncertainty` and `eval_batch` (points per forward pass when scoring and
 labelling).
 """
 
@@ -72,8 +72,10 @@ def log_uniform(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
 
 
 def uniform_t(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
-    t = torch.rand(n, generator=gen, device=device).clamp(1e-6, 1 - 1e-6)  # log sigma finite at both ends
-    return noise_level(t)
+    """t uniform between the times of `sigma_min` and `sigma_max`: the ablations share their
+    support and differ only in shape (unbounded uniform t would draw sigma up to ~1e6)."""
+    lo, hi = (s / (1 + s) for s in (cfg.sigma_estimator["sigma_min"], cfg.sigma_estimator["sigma_max"]))
+    return noise_level(lo + torch.rand(n, generator=gen, device=device) * (hi - lo))
 
 
 PRIORS = {"flow_schedule": flow_schedule, "log_uniform": log_uniform, "uniform_t": uniform_t}
