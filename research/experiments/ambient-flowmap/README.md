@@ -222,8 +222,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61608042 | item 1 on f17aeb7 | `harden-bitwise.sbatch` | 4G / 1:30 | all identical |
 | 61611940 | hardening CPU tests, head 2b30325 | `harden-cpu.sbatch` | 4G / 0:20 | passed |
 | 61611942 | final 100k-step fits, D = 64 / 8 × both modes (afterok:61611940; gpu partitions, `--cpus-per-task=2`) | `harden-fits.sbatch` | 3G / 1:00 | cancelled (human: superseded by the EMA version) |
-| 61612375 | hardening CPU tests, head 6d04e27 (EMA) | `harden-cpu.sbatch` | 4G / 0:20 | queued |
-| 61612376 | final fits, 50k steps + EMA, D = 64 / 8 × both modes (afterok:61612375) | `harden-fits.sbatch` | 3G / 1:00 | queued |
+| 61612375 | hardening CPU tests, head 6d04e27 (EMA) | `harden-cpu.sbatch` | 4G / 0:20 | 100 passed |
+| 61612376 | final fits, 50k steps + EMA, D = 64 / 8 × both modes (afterok:61612375) | `harden-fits.sbatch` | 3G / 1:00 | 7 min 41 s, peak 0.9 GB: D = 64 RMS 0.098 / 0.098 (theory 0.090), D = 8 0.289 / 0.290 (0.289), coverage 0.98 / 0.99 |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -353,8 +353,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-When 61612375 and 61612376 finish, push sigma-harden and open the PR to main with every job ID; the lead
-reviews; merge after the review.
+PR #5 (sigma-harden, head 6d04e27) is open for the lead's review; merge after it (human-authorized).
 
 ## Blocked on
 
