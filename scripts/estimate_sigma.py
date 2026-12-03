@@ -17,7 +17,8 @@ from pathlib import Path
 import torch
 
 from src.config import REPO, load
-from src.sigma_estimator import checks, fingerprint, fit, label
+from src.datasets import DATASETS
+from src.sigma_estimator import checks, fingerprint, fit, label, predict
 from src.training import build_dataset, git_state
 
 parser = argparse.ArgumentParser()
@@ -31,17 +32,20 @@ if est is None:
     parser.error(f"{args.config} has no sigma_estimator section; copy the one in configs/ambient_imf.yaml")
 
 torch.manual_seed(cfg.seed)
-data = build_dataset(cfg).to("cuda")
+data = build_dataset(cfg)
+data = data.to("cuda") if DATASETS[cfg.data["name"]].ON_DEVICE else data
 noisy = data.sigma > 0
-g, held, n_fit, n_hold = fit(data.x[~noisy], est, cfg.seed)
+g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), est, cfg.seed, "cuda")
+mu, s = predict(g, data, torch.arange(len(data), device=data.x.device), est, "cuda")
+noisy, sigma = noisy.to(mu.device), data.sigma.to(mu.device)
 out = Path(args.labels)
 out.parent.mkdir(parents=True, exist_ok=True)
-torch.save({**label(g, data.x, noisy), "fingerprint": fingerprint(cfg)}, out)
+torch.save({**label(mu, s, noisy), "fingerprint": fingerprint(cfg)}, out)
 
 content = {"seed": cfg.seed, "data": cfg.data, "corruption": cfg.corruption, "sigma_estimator": est}
 digest = hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()[:8]
-metrics = {"noisy": checks(g, data.x[noisy], data.sigma[noisy], bins=True), "held_out": held,
-           "n_fit": n_fit, "n_hold": n_hold, "n_noisy": int(noisy.sum())}
+metrics = {"noisy": checks(mu[noisy], None if s is None else s[noisy], sigma[noisy], bins=True),
+           "held_out": held, "n_fit": n_fit, "n_hold": n_hold, "n_noisy": int(noisy.sum())}
 record = {"run_id": f"sigma-est-s{cfg.seed}-{digest}", "slug": cfg.slug, **git_state(), "seed": cfg.seed,
           "step": est["steps"], "labels": str(out), "metrics": metrics, "config": content}
 runs_file = REPO / cfg.runs_dir / f"{cfg.slug}.jsonl"

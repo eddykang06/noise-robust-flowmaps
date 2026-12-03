@@ -1,15 +1,18 @@
 """Per-sample noise-level estimator for corrupted training data with unknown sigma.
 
-A small MLP g(y) is trained on the clean training points only, each step corrupting a batch
-with fresh Gaussian noise of a known level, sigma ~ log-uniform[`sigma_min`, `sigma_max`]:
-y = x + sigma * eta. It predicts mu = log sigma; with `uncertainty` it also predicts log s and is
-trained by the Gaussian likelihood in log sigma, (log sigma - mu)^2 / (2 s^2) + log s, otherwise
-by plain squared error. Each noisy training point is then labelled once with sigma_hat = e^mu;
-training reads the labels through `data.sigma_hat` (src/training.py). In D dimensions with data
-near a k-dimensional set, the RMS error of log sigma_hat is about 1 / sqrt(2 (D - k)).
+A network g(y) from `ESTIMATORS` (`sigma_estimator.name`) is trained on the clean training points
+only, each step corrupting a batch with fresh Gaussian noise of a known level, sigma ~
+log-uniform[`sigma_min`, `sigma_max`]: y = x + sigma * eta. It predicts mu = log sigma; with
+`uncertainty` it also predicts log s and is trained by the Gaussian likelihood in log sigma,
+(log sigma - mu)^2 / (2 s^2) + log s, otherwise by plain squared error. Each noisy training
+point is then labelled once with sigma_hat = e^mu; training reads the labels through
+`data.sigma_hat` (src/training.py). In D dimensions with data near a k-dimensional set, the RMS
+error of log sigma_hat is about 1 / sqrt(2 (D - k)).
 
-Flat data (the spiral) only for now. The section `sigma_estimator` of the config holds `steps`,
-`batch`, `lr`, `sigma_min`, `sigma_max` and `uncertainty`.
+The estimator sees what the generator sees: with a posterior (`Batch.x_std`, ImageNet latents)
+every input is a fresh draw x + x_std * eps, so posterior noise is not read as sigma. The config
+section `sigma_estimator` holds `name`, `steps`, `batch`, `lr`, `sigma_min`, `sigma_max`,
+`uncertainty` and `eval_batch` (points per forward pass when scoring and labelling).
 """
 
 import hashlib
@@ -19,7 +22,27 @@ import math
 import torch
 from torch import nn
 
+from src.data import Batch
+
 BINS = (0.0, 0.25, 0.5, 0.75, 1.0)  # sigma bins of `checks`
+
+
+def mlp(shape: tuple, uncertainty: bool) -> nn.Module:
+    """For flat data [B, D]."""
+    return nn.Sequential(nn.Linear(shape[0], 256), nn.SiLU(), nn.Linear(256, 256), nn.SiLU(),
+                         nn.Linear(256, 256), nn.SiLU(), nn.Linear(256, 2 if uncertainty else 1))
+
+
+def cnn(shape: tuple, uncertainty: bool) -> nn.Module:
+    """For images [B, C, H, W]: 3x3 convolutions, global average pooling, a linear head."""
+    return nn.Sequential(nn.Conv2d(shape[0], 64, 3, padding=1), nn.SiLU(),
+                         nn.Conv2d(64, 64, 3, stride=2, padding=1), nn.SiLU(),
+                         nn.Conv2d(64, 128, 3, stride=2, padding=1), nn.SiLU(),
+                         nn.Conv2d(128, 128, 3, padding=1), nn.SiLU(),
+                         nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(128, 2 if uncertainty else 1))
+
+
+ESTIMATORS = {"mlp": mlp, "cnn": cnn}
 
 
 def fingerprint(cfg) -> str:
@@ -30,37 +53,46 @@ def fingerprint(cfg) -> str:
     return hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
-def net(dim: int, uncertainty: bool) -> nn.Module:
-    return nn.Sequential(nn.Linear(dim, 256), nn.SiLU(), nn.Linear(256, 256), nn.SiLU(),
-                         nn.Linear(256, 256), nn.SiLU(), nn.Linear(256, 2 if uncertainty else 1))
-
-
 def draw_sigma(n: int, cfg: dict, gen: torch.Generator, device) -> torch.Tensor:
     u = torch.rand(n, generator=gen, device=device)
     lo, hi = math.log(cfg["sigma_min"]), math.log(cfg["sigma_max"])
     return torch.exp(lo + u * (hi - lo))
 
 
-def predict(g: nn.Module, y: torch.Tensor):
-    """mu = predicted log sigma, and s (None without uncertainty)."""
-    out = g(y)
-    return (out[:, 0], out[:, 1].exp()) if out.shape[1] == 2 else (out[:, 0], None)
+def per_sample(v: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
+    return v.view(-1, *[1] * (x.dim() - 1))
+
+
+def split(out: torch.Tensor):
+    """mu = predicted log sigma, and log s (None without uncertainty)."""
+    return (out[:, 0], out[:, 1]) if out.shape[1] == 2 else (out[:, 0], None)
 
 
 def loss(g: nn.Module, y: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
-    out = g(y)
-    err = sigma.log() - out[:, 0]
-    if out.shape[1] == 1:
+    mu, log_s = split(g(y))
+    err = sigma.log() - mu
+    if log_s is None:
         return err.square().mean()
-    log_s = out[:, 1]
     return (err.square() / (2 * (2 * log_s).exp()) + log_s).mean()
 
 
 @torch.no_grad()
-def checks(g: nn.Module, y: torch.Tensor, sigma: torch.Tensor, bins: bool = False) -> dict:
+def predict(g: nn.Module, data: Batch, idx: torch.Tensor, cfg: dict, device, noise=None):
+    """mu and s (None without uncertainty) for the points `idx` of `data`, `eval_batch` at a
+    time, on what the generator sees; `noise(x, i)` adds the checks' synthetic noise to the chunk
+    starting at position i."""
+    mus, ss = [], []
+    for i in range(0, len(idx), cfg["eval_batch"]):
+        x = data[idx[i:i + cfg["eval_batch"]]].to(device).resample().x
+        mu, log_s = split(g(x if noise is None else noise(x, i)))
+        mus.append(mu)
+        ss.append(None if log_s is None else log_s.exp())
+    return torch.cat(mus), None if ss[0] is None else torch.cat(ss)
+
+
+def checks(mu: torch.Tensor, s, sigma: torch.Tensor, bins: bool = False) -> dict:
     """RMS error of log sigma_hat and, with uncertainty, the fraction with sigma < sigma_hat e^{2s};
     with `bins`, also per sigma bin with its count."""
-    mu, s = predict(g, y)
     err = mu - sigma.log()
     covered = None if s is None else (sigma < (mu + 2 * s).exp()).float()
 
@@ -78,32 +110,33 @@ def checks(g: nn.Module, y: torch.Tensor, sigma: torch.Tensor, bins: bool = Fals
     return out
 
 
-def fit(clean: torch.Tensor, cfg: dict, seed: int) -> tuple[nn.Module, dict, int, int]:
-    """Trains g on 90% of the clean points (on their device); returns g, its checks on the other
-    10% with fresh noise, and the two split sizes. Seed the global RNG first: it initializes g."""
-    device = clean.device
-    perm = torch.randperm(len(clean), generator=torch.Generator().manual_seed(seed)).to(device)
+def fit(data: Batch, clean: torch.Tensor, cfg: dict, seed: int, device) -> tuple[nn.Module, dict, int, int]:
+    """Trains g on 90% of the clean points (indices `clean` into `data`, which may stay off
+    `device`: it is indexed where it lives); returns g, its checks on the other 10% with fresh
+    noise, and the two split sizes. Seed the global RNG first: it initializes g (and draws
+    posterior samples)."""
+    perm = torch.randperm(len(clean), generator=torch.Generator().manual_seed(seed)).to(clean.device)
     n_hold = len(clean) // 10
     hold, train = clean[perm[:n_hold]], clean[perm[n_hold:]]
-    g = net(clean.shape[1], cfg["uncertainty"]).to(device)
+    g = ESTIMATORS[cfg["name"]](tuple(data.x.shape[1:]), cfg["uncertainty"]).to(device)
     opt = torch.optim.Adam(g.parameters(), lr=cfg["lr"])
     gen = torch.Generator(device).manual_seed(seed)
     for _ in range(cfg["steps"]):
-        x = train[torch.randint(len(train), (cfg["batch"],), generator=gen, device=device)]
+        idx = torch.randint(len(train), (cfg["batch"],), generator=gen, device=device)
+        x = data[train[idx.to(train.device)]].to(device).resample().x
         sigma = draw_sigma(cfg["batch"], cfg, gen, device)
-        y = x + sigma[:, None] * torch.randn(x.shape, generator=gen, device=device)
+        y = x + per_sample(sigma, x) * torch.randn(x.shape, generator=gen, device=device)
         opt.zero_grad(set_to_none=True)
         loss(g, y, sigma).backward()
         opt.step()
     sigma = draw_sigma(len(hold), cfg, gen, device)
-    held = checks(g, hold + sigma[:, None] * torch.randn(hold.shape, generator=gen, device=device), sigma)
+    noise = lambda x, i: x + per_sample(sigma[i:i + len(x)], x) * torch.randn(x.shape, generator=gen, device=device)
+    held = checks(*predict(g, data, hold, cfg, device, noise), sigma)
     return g, held, len(train), n_hold
 
 
-@torch.no_grad()
-def label(g: nn.Module, x: torch.Tensor, noisy: torch.Tensor) -> dict:
-    """sigma_hat (and s, with uncertainty) for every point: the estimate where `noisy`, 0 elsewhere."""
-    mu, s = predict(g, x)
+def label(mu: torch.Tensor, s, noisy: torch.Tensor) -> dict:
+    """sigma_hat (and s, with uncertainty) for every point: e^mu where `noisy`, 0 elsewhere."""
     zero = torch.zeros_like(mu)
     out = {"sigma_hat": torch.where(noisy, mu.exp(), zero).cpu()}
     if s is not None:

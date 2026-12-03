@@ -57,3 +57,13 @@ train:
   precision: fp32
   log_every: 1000
   eval_every: 20000
+
+sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
+  name: cnn               # images [B, C, H, W]
+  steps: 20000
+  batch: 256
+  lr: 1.0e-3
+  sigma_min: 0.01         # training noise: sigma ~ log-uniform[sigma_min, sigma_max]
+  sigma_max: 2.0
+  uncertainty: false      # true: also predict s, Gaussian likelihood in log sigma
+  eval_batch: 4096        # points per forward pass when scoring and labelling
