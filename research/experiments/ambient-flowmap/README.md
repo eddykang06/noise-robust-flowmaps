@@ -345,6 +345,11 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61623735 | nn-similarity CPU tests | `harden-cpu.sbatch` | 4G / 0:20 | 112 passed |
 | 61623736, 61626338 | nn-similarity GPU check | `nn-check.sbatch` | 24G / 1:30 | hub rejected commit SHA; then checks pass, 50k run out of GPU memory (class-token view) |
 | 61629089 | nn-similarity GPU check, b7b9dfa | `nn-check.sbatch` | 24G / 1:30 | 29 min, peak 24.0 GB (next: 36G): checks pass; ADM 50k vs ImageNet val median 0.682, p99 0.946, 0.67% > 0.95 |
+| 61632975, 61635743 | corruption PR CPU tests (`PR=…/pr-corrupt`) | `pr-cpu.sbatch` | 4G / 0:20 | 140 passed + pin failure (expected; new ids printed); rerun with updated pins queued |
+| 61635742 | corruption PR noise stats per dataset; spiral old main vs PR (short, 4 CPUs) | `corrupt-stats.sbatch` | 8G / 0:45 | queued |
+| 61633315 | PR B: iMF-B-2.pth key mapping (short) | `imf-keys.sbatch` | 4G / 0:15 | 11 s: 186/186 match; missing only our v-head |
+| 61633649 | PR B CPU tests | `pr-cpu.sbatch` | 4G / 0:20 | 134 passed |
+| 61633650 | PR B bar 3: official iMF-B/2, FID-50K, 1 step, ω 8, [0.4, 0.65] (gpu partitions, `--cpus-per-task=4`) | `imf-parity.sbatch` | 12G / 2:00 | running |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
@@ -475,10 +480,14 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Open PRs (the human merges): FMD #8 (merged into main a20e88e), final eval PR A #9 (f7ef53b; bars 1, 2, 4; clear errors without final_eval / final_reference;
-iMF statistics primary, ADM beside), nn-similarity #10 (27e4cc9); both reviewed by the lead. Next: the general corruption pipeline
-(torchvision in requirements, TF32 off in one shared place); then PR B (official iMF-B/2 parity) after #9
-merges. M4Raw on hold.
+Merged by the human: FMD #8, final eval #9, nn-similarity #10 (main c75dc10). In flight:
+- **PR B** (branch `imf-parity`): official iMF-B/2 imports cleanly (186/186 tensors; only the training-only
+  auxiliary v-head absent); `scripts/import_imf.py` (54b4f3d, CPU 61633649: 134 passed); bar 3 FID-50K at
+  1 step, ω 8, [0.4, 0.65] running (61633650). Open PR B when it reports.
+- **Corruption pipeline** (branch `corruption`, 0ce48d2): clean_frac + ordered ops (additive, blur), shared step
+  and cache, Batch.nongaussian, TF32 off, torchvision. Run ids changed deliberately (pins updated). Noise stats
+  and spiral old-vs-new 61635742; CPU 61635743. Then open the PR.
+M4Raw on hold.
 
 ## Blocked on
 
