@@ -129,6 +129,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-02: estimator defaults to 100k steps; no strict accuracy bar for now, push the setup (human).
+  Uncertainty mode stabilized (s = softplus + 0.01; it diverged to NaN on an RTX 8000).
 - 2026-12-02: project framing adopted (human; `framing.md`, verbatim): ambient training in σ; unknown σ is
   exact posterior sampling; estimated in t = σ/(1+σ) (categorical posterior + EM for the noise-level
   distribution); nearly free in high D. Draft paper sections in `paper-sigma-sections.tex`, for the lead.
@@ -217,6 +219,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61608040 | hardening CPU tests, final head f17aeb7 | `harden-cpu.sbatch` | 4G / 0:20 | 98 passed |
 | 61608041 | items 2–3 on f17aeb7 (Quadro RTX 8000) | `harden-estimator.sbatch` | 3G / 0:45 | item 2: main and branch both diverge to NaN identically (log_uniform, uncertainty); item 3 D = 64 RMS 0.1057 / 0.1060 > 0.099: fail; D = 8 pass |
 | 61608042 | item 1 on f17aeb7 | `harden-bitwise.sbatch` | 4G / 1:30 | all identical |
+| 61611940 | hardening CPU tests, head 2b30325 | `harden-cpu.sbatch` | 4G / 0:20 | queued |
+| 61611942 | final 100k-step fits, D = 64 / 8 × both modes (afterok:61611940; gpu partitions, `--cpus-per-task=2`) | `harden-fits.sbatch` | 3G / 1:00 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -346,9 +350,8 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Await the human: hardening PR not opened. Item 3 fails at D = 64 (RMS 0.106 vs ≤ 0.099, default prior,
-both modes) and the likelihood mode diverges to NaN on an RTX 8000 (converged on an A100), which leaves
-item 2 inconclusive. Branch sigma-harden (f17aeb7) holds items 1–7.
+When 61611940 and 61611942 finish, push sigma-harden and open the PR to main with every job ID; the lead
+reviews; merge after the review.
 
 ## Blocked on
 
