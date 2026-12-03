@@ -34,6 +34,33 @@ one-step map is weak on this toy (Blocked on). The shared code is on main: spira
 ImageNet 256 (as iMF sets it up), class-conditional generation with guidance, FID-type metrics.
 ImageNet is ready for real runs on GPUs with at least 40 GB. The next experiment awaits the human.
 
+### FMD analysis (2026-12-03; jobs 61622946 download, 61624428 analysis)
+
+- **Data** (Zhang et al., CVPR 2019; authors' Google Drive via yinhaoz/denoising-fluorescence; code MIT, no
+  separate data license found; 8.4 GB): 12 setups (confocal BPAE ×3 stains, zebrafish, mouse brain; two-photon
+  BPAE ×3, mouse brain; wide-field BPAE ×3) × 20 fields of view × 50 raw frames, 512 × 512, 8-bit grayscale PNG.
+  Per field: `raw` (50), `avg2/4/8/16` (50 each, circular averages of consecutive frames, so not independent),
+  `gt/avg50.png` = the rounded mean of the 50 raw frames (checked: within 0.5 levels). `test_mix`: 48 images
+  per level (4 per setup from field 19).
+- **Standard split:** field 19 of every setup is the test field (also all of `test_mix`); fields 1–18, 20 train
+  and validate. Self-supervised work (PN2V; Khademi et al. 2021) reports confocal mouse, confocal zebrafish and
+  two-photon mouse on raw frames, each setup trained separately.
+- **Noise** (per field, temporal mean vs variance of the 50 frames, [0, 1] scale): confocal / two-photon fit
+  Poisson-Gaussian well, a stable across fields (e.g. confocal mouse 0.0201–0.0204, Table 1 0.0194), b < 0 (offset).
+  Wide-field does not (a, b 10–20× Table 1, only 45–82% of pixels unclipped): likely frame-to-frame illumination
+  variance; I would leave wide-field out. Released calibration: Table 1 only (setup averages, including field 19);
+  no per-image values.
+- **Low counts, 8-bit:** confocal mouse ≈ 5 grey levels per photon, mean ≈ 17 levels, so ≈ 3 photons per pixel;
+  the VST is only approximate there (residual Gaussianity report will show where). Saturation ≤ 0.2% of raw
+  pixels per setup (max field 2.7%, zebrafish).
+- **Mapping:** per setup, (a, b) fit on training fields only (never field 19); generalized Anscombe transform
+  f(z) = (2/a)·sqrt(max(a z + 3a²/8 + b, 0)), then a fixed affine scale so data are O(1). Clean = `avg50` of
+  clean fields (σ = 0 by default; σ_raw/√50 as an option). Noisy = raw frames (S = 1, σ_raw) of noisy fields;
+  avgS optional with σ_raw/√S. Fields split clean/noisy by a seeded permutation (`data.clean_fields`), no field
+  in both; field 19 test, field 20 validation. Training uses random 128 × 128 crops of 512 × 512 images.
+- **Data-size caveat:** 19 training fields per setup, so very few distinct clean scenes; any generative
+  metric will be noisy and memorization likely; pooling setups is an option.
+
 ### M4Raw analysis (2026-12-03; jobs 61622990, 61624029; one training exam, 2022061003)
 
 - **Data** (huggingface.co/datasets/mylyu/M4Raw_brain v1.6.0, CC-BY-4.0, byte-identical to Zenodo 8056074):
