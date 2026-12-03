@@ -101,7 +101,9 @@ off main. Bars are fixed in advance; report each with its job ID.
 2. **Same labels as the branch.** For the 50%-clean, D = 64 config with
    `uncertainty: true`, main's `scripts/estimate_sigma.py` and the branch's
    `sigma_est.py` must give **bitwise identical** σ̂ and s. If not, find why.
-3. **Full-length accuracy.** 20k steps, 50% clean, both modes, D = 64 and D = 8:
+3. **Full-length accuracy** (human, 2026-12-02: superseded; estimator defaults to 100k
+   steps, no strict bar for now; report RMS against theory and coverage).
+   Original: 20k steps, 50% clean, both modes, D = 64 and D = 8:
    RMS log-σ error on the noisy points ≤ 1.1 × 1/√(2(D − 2)) (0.10 at D = 64, 0.32 at
    D = 8); with uncertainty, coverage of σ < σ̂·e^{2s} in [96%, 99%].
 4. **Label fingerprint.** Save a hash of (data, corruption, seed) in the labels file;
