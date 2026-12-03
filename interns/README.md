@@ -41,6 +41,9 @@ better number on one benchmark as sufficient progress.
 - Do not silently revise a mathematical claim while reporting on it.
 - Housekeeping authorizes no experiments: do not submit, retry, recover, cancel
   or rerun jobs outside your direction and the human's current request.
+- Objective (human, 2026-12-02): adaptive loss weighting stays off everywhere
+  (`norm_p: 0`, plain squared error) for every arm, clean baselines included; it
+  would bias the ambient target. Loss weights may depend only on (t, r, σ).
 - Invariants agents must preserve: <!-- TODO(human): the time convention (which
   end is data, which is noise), the flow-map parameterization, the corruption
   schedule in src/corrupt.py, precision. -->
