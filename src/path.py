@@ -9,6 +9,11 @@ def bcast(t: Tensor, x: Tensor) -> Tensor:
     return t.view(-1, *[1] * (x.ndim - 1))
 
 
+def noise_level(t: Tensor) -> Tensor:
+    """sigma = beta_t / alpha_t: x + sigma * e, rescaled by 1 / (1 + sigma), is the path at time t."""
+    return t / (1 - t)
+
+
 def interpolate(x: Tensor, e: Tensor, t: Tensor) -> Tensor:
     t = bcast(t, x)
     return (1 - t) * x + t * e

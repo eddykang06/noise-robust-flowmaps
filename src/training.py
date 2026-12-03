@@ -27,6 +27,7 @@ from src.metrics import METRICS
 from src.models import MODELS
 from src.objectives import OBJECTIVES
 from src.sampling import SAMPLERS
+from src.sigma_estimator import fingerprint
 
 DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16}
 
@@ -39,9 +40,12 @@ def build_dataset(cfg: Config) -> Batch:
     corrupt = partial(CORRUPTIONS[cfg.corruption["name"]], gen=gen, **kwargs(cfg.corruption))
     data = DATASETS[cfg.data["name"]].build(cfg, corrupt, gen)
     if cfg.data.get("sigma_hat"):
-        sigma_hat = torch.load(cfg.data["sigma_hat"])["sigma_hat"]
-        if len(sigma_hat) != len(data) or not torch.equal(sigma_hat > 0, data.sigma > 0):
-            raise ValueError(f"{cfg.data['sigma_hat']} does not label this training set")
+        labels = torch.load(cfg.data["sigma_hat"])
+        sigma_hat = labels["sigma_hat"]
+        if (labels.get("fingerprint") != fingerprint(cfg) or len(sigma_hat) != len(data)
+                or not torch.equal(sigma_hat > 0, data.sigma > 0)):
+            raise ValueError(f"{cfg.data['sigma_hat']} does not label this training set: estimate "
+                             "sigma with this config's data, corruption and seed")
         data = replace(data, sigma=sigma_hat.to(data.sigma))
     return data if cfg.data["keep_noisy"] else data[data.sigma == 0]
 

@@ -74,6 +74,24 @@ python -m pytest                                                   # tests; GPU 
   sbatch --export=ALL,CMD="python -m scripts.train --config configs/imf.yaml slug=demo seed=42" scripts/train.sbatch
   ```
 
+## Unknown noise levels
+
+When each corrupted sample's sigma is unknown but the clean samples are known, estimate sigma
+first, then train on the estimates (src/sigma_estimator.py; settings in the config's
+`sigma_estimator` section, which does not enter the run id):
+
+```sh
+python -m scripts.estimate_sigma labels.pt --config configs/ambient_imf.yaml slug=demo seed=42 \
+  corruption="{name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"   # fit, label, score
+python -m scripts.train --config configs/ambient_imf.yaml slug=demo seed=42 \
+  corruption="{name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}" data.sigma_hat=labels.pt
+```
+
+The estimator trains on the clean points only and labels each noisy point once; its scores
+against the true sigma go to the runs file. Training must use the same data, corruption and
+seed as the estimate: the labels file carries a fingerprint of them and `build_dataset` rejects
+a mismatch. `sigma_estimator.uncertainty: true` also predicts each estimate's uncertainty.
+
 ## Layout
 
 ```

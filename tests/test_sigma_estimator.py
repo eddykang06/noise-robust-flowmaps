@@ -1,11 +1,17 @@
+import subprocess
+import sys
 from dataclasses import replace
 
 import pytest
 import torch
 
 from src.config import load
-from src.sigma_estimator import fit, label
+from src.data import Batch
+from src.objectives.imf import sample_tr
+from src.path import noise_level
+from src.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, label, loss, predict
 from src.training import build_dataset
+from tests.test_datasets import data_root  # noqa: F401  (synthetic MNIST and ImageNet files)
 
 SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
          "corruption={name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"]
@@ -17,29 +23,104 @@ def test_estimator_settings_stay_out_of_the_run_id():
     assert cfg.run_id == replace(cfg, sigma_estimator={**cfg.sigma_estimator, "steps": 1}).run_id
 
 
+@pytest.mark.parametrize("name,shape", [("mlp", (16,)), ("cnn", (1, 32, 32)), ("cnn", (4, 32, 32))])
 @pytest.mark.parametrize("uncertainty", [False, True])
-def test_fit_and_label(uncertainty):
-    cfg = load("configs/ambient_imf.yaml", SMALL + ["sigma_estimator.steps=20", "sigma_estimator.batch=64",
-                                                    f"sigma_estimator.uncertainty={uncertainty}"])
+def test_estimators_map_inputs_to_log_sigma(name, shape, uncertainty):
+    g = ESTIMATORS[name](shape, uncertainty)
+    assert g(torch.randn(5, *shape)).shape == (5, 2 if uncertainty else 1)
+
+
+def fit_and_label(cfg):
     torch.manual_seed(cfg.seed)
     data = build_dataset(cfg)
     noisy = data.sigma > 0
-    g, held, n_fit, n_hold = fit(data.x[~noisy], cfg.sigma_estimator, cfg.seed)
-    labels = label(g, data.x, noisy)
-    assert n_fit + n_hold == int((~noisy).sum()) and ("covered" in held) == uncertainty
-    assert torch.equal(labels["sigma_hat"] > 0, noisy) and ("s" in labels) == uncertainty
+    g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cpu")
+    mu, s = predict(g, data, torch.arange(len(data)), cfg.sigma_estimator, "cpu")
+    labels = label(mu, s, noisy)
+    assert n_fit + n_hold == int((~noisy).sum()) and torch.equal(labels["sigma_hat"] > 0, noisy)
+    return held, labels
+
+
+def test_default_prior_draws_the_objectives_times():
+    cfg = load("configs/ambient_imf.yaml", SMALL)
+    o = cfg.objective
+    torch.manual_seed(0)
+    sigma = PRIORS[cfg.sigma_estimator["prior"]](1000, cfg, None, "cpu")
+    torch.manual_seed(0)
+    t = sample_tr(1000, o["P_mean"], o["P_std"], o["data_proportion"], "cpu")[0]
+    assert cfg.sigma_estimator["prior"] == "flow_schedule" and torch.equal(sigma, noise_level(t))
+
+
+@pytest.mark.parametrize("prior", sorted(PRIORS))
+@pytest.mark.parametrize("uncertainty", [False, True])
+def test_fit_and_label(prior, uncertainty):
+    held, labels = fit_and_label(load("configs/ambient_imf.yaml", SMALL + [
+        "sigma_estimator.steps=20", "sigma_estimator.batch=64", f"sigma_estimator.prior={prior}",
+        f"sigma_estimator.uncertainty={uncertainty}"]))
+    assert ("covered" in held) == uncertainty and ("s" in labels) == uncertainty
+
+
+@pytest.mark.parametrize("config", ["configs/mnist.yaml", "configs/imagenet.yaml"])
+def test_short_cnn_fit_on_images(data_root, config):  # noqa: F811
+    """ImageNet's latents carry a posterior: the estimator trains and labels on fresh draws."""
+    fit_and_label(load(config, ["slug=test", SMALL[-1], "sigma_estimator.steps=3", "sigma_estimator.batch=8",
+                                "sigma_estimator.eval_batch=16"]))
 
 
 def test_build_dataset_reads_sigma_hat_before_dropping_noisy(tmp_path):
     cfg = load("configs/ambient_imf.yaml", SMALL)
     data = build_dataset(cfg)
     sigma_hat = torch.where(data.sigma > 0, torch.full_like(data.sigma, 0.3), data.sigma)
-    torch.save({"sigma_hat": sigma_hat}, tmp_path / "labels.pt")
+    torch.save({"sigma_hat": sigma_hat, "fingerprint": fingerprint(cfg)}, tmp_path / "labels.pt")
     with_hat = replace(cfg, data={**cfg.data, "sigma_hat": str(tmp_path / "labels.pt")})
     assert torch.equal(build_dataset(with_hat).sigma, sigma_hat)
     assert torch.equal(build_dataset(with_hat).x, data.x)
     clean_only = replace(with_hat, data={**with_hat.data, "keep_noisy": False})
     assert len(build_dataset(clean_only)) == int((data.sigma == 0).sum())
-    torch.save({"sigma_hat": sigma_hat[:-1]}, tmp_path / "short.pt")
+    torch.save({"sigma_hat": sigma_hat[:-1], "fingerprint": fingerprint(cfg)}, tmp_path / "short.pt")
     with pytest.raises(ValueError):
         build_dataset(replace(cfg, data={**cfg.data, "sigma_hat": str(tmp_path / "short.pt")}))
+
+
+def test_labels_from_another_corruption_are_rejected(tmp_path):
+    """Same seed and split sizes, other var_max: the fingerprint must catch it."""
+    cfg = load("configs/ambient_imf.yaml", SMALL)
+    other = load("configs/ambient_imf.yaml", SMALL[:-1] + [
+        "corruption={name: gaussian_uniform_var, var_max: 0.5, clean_frac: 0.5}"])
+    data = build_dataset(other)
+    torch.save({"sigma_hat": data.sigma, "fingerprint": fingerprint(other)}, tmp_path / "other.pt")
+    assert torch.equal(data.sigma > 0, build_dataset(cfg).sigma > 0)  # only the fingerprint differs
+    with pytest.raises(ValueError, match="does not label this training set"):
+        build_dataset(replace(cfg, data={**cfg.data, "sigma_hat": str(tmp_path / "other.pt")}))
+    torch.save({"sigma_hat": data.sigma}, tmp_path / "unmarked.pt")
+    with pytest.raises(ValueError):
+        build_dataset(replace(cfg, data={**cfg.data, "sigma_hat": str(tmp_path / "unmarked.pt")}))
+
+
+def test_estimate_sigma_needs_a_sigma_estimator_section(tmp_path):
+    out = subprocess.run([sys.executable, "-m", "scripts.estimate_sigma", str(tmp_path / "x.pt"),
+                          "--config", "configs/imf.yaml", "slug=test"], capture_output=True, text=True)
+    assert out.returncode != 0 and "no sigma_estimator section" in out.stderr
+
+
+def test_likelihood_stays_finite_when_s_is_pushed_to_zero():
+    g = torch.nn.Linear(4, 2)
+    with torch.no_grad():  # s at its floor S_MIN, error log 10
+        g.weight.zero_()
+        g.bias.copy_(torch.tensor([0.0, -1e4]))
+    assert torch.isfinite(loss(g, torch.randn(8, 4), torch.full((8,), 10.0)))
+    assert torch.allclose(predict(g, Batch(x=torch.randn(8, 4), sigma=torch.zeros(8)), torch.arange(8),
+                                  {"eval_batch": 8}, "cpu")[1], torch.full((8,), S_MIN))
+
+
+def test_labels_come_from_the_ema_weights():
+    """With decay 1 the EMA never moves, so the returned network is g at initialization."""
+    cfg = load("configs/ambient_imf.yaml", SMALL + ["sigma_estimator.steps=5", "sigma_estimator.batch=64",
+                                                    "sigma_estimator.ema=1.0"])
+    torch.manual_seed(cfg.seed)
+    data = build_dataset(cfg)
+    noisy = data.sigma > 0
+    init = ESTIMATORS["mlp"]((16,), False).state_dict()
+    torch.manual_seed(cfg.seed)
+    g = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cpu")[0]
+    assert all(torch.equal(v, g.state_dict()[k]) for k, v in init.items())
