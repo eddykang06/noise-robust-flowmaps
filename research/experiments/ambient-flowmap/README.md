@@ -360,7 +360,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61664729 | CPU suite on main 0adf283 (#11 + #12) | `pr-cpu.sbatch` | 4G / 0:20 | 146 passed; run ids equal the pins |
 | 61665111, 61665763, 61667332 | nn-in-final_eval CPU tests | `pr-cpu.sbatch` | 4G / 0:20 | 2 failures (cache stream opened on a hit; histogram on identical values), then 151, then 152 passed |
 | 61665765 | nn-in-final_eval GPU check (gpu partitions, 8 CPUs) | `nn-fe-check.sbatch` | 40G / 8:00 | spiral passed (both references); ImageNet failed: imported run dir predated #11 |
-| 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | running; ~60 images/s, GPU-bound (fp32 ViT-L, RTX 8000); ~0.9M of 1.28M at 4h16 (from memory growth); projected 6.8–7 h of 8 h; non-resumable code. Fallback: resumable cache (bf448ff, CPU 61680541: 153 passed) on an L40S, 12 h |
+| 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | running; DINOv2 cache of all 1.28M train images written at ~6 h (`imagenet/nn/dinov2-152a1d8814a8.npy`, 5.25 GB, reusable); then decoding the 50k samples (~45 min) and scoring. Fallback if it times out: resumable cache (bf448ff) on an L40S, 12 h |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
