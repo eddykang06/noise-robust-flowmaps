@@ -257,8 +257,17 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61614603 | convergence fits, patience 20 | `conv-fits.sbatch` | 2G / 1:30 | 2 min 17 s, 0.9 GB: D = 64 stop 42k, val 0.0911, noisy 0.1001; D = 8 stop 26k, val 0.2733, noisy 0.2899 |
 | 61619116 | end-to-end on main b87adfe: estimate_sigma defaults, oracle + plug-in 5k each (gpu partitions, `--cpus-per-task=2`) | `e2e.sbatch` | 3G / 0:45 | PASS, 8 min 10 s, peak 2.2 GB: estimator stop 42k, noisy RMS 0.1001; run ids distinct; W2 64-D oracle 5.404/5.429/5.444/5.452, plug-in within 0.1% (both near init: EMA 0.9999 at 5k) |
 | 61620776 | final-eval setup: ADM ref/sample batches + Inception graph, iMF B/2 `.pth` + FID stats (sha256 in log), TF and JAX envs (`--partition=short --cpus-per-task=2`) | `eval-setup.sbatch` | 4G / 3:00 | downloads done; npz inspection out of memory (npz ignores mmap), envs not built |
-| 61621293 | setup retry: npz headers only, envs | `eval-setup.sbatch` | 4G / 1:00 | queued |
-| 61621194 | CPU tests, final-eval branch 9b4a950 (`PR=…/pr-eval`) | `harden-cpu.sbatch` | 4G / 0:20 | queued |
+| 61621293 | setup retry: npz headers only | `eval-setup.sbatch` | 4G / 1:00 | failed: private numpy header reader missing |
+| 61621778 | setup retry 2: public npy header readers, envs | `eval-setup.sbatch` | 4G / 1:00 | 21 min: ADM npz = arr_0 10k images + mu/sigma (+ spatial, CLIP stats); sample batch 50k + labels; iMF stats over 1,281,167 train images; B/2 `.pth` 186 `net.*` tensors; TF 2.15.1, jax 0.4.27 / flax 0.8.5 / diffusers 0.29.2 |
+| 61621194 | CPU tests, final-eval branch 9b4a950 (`PR=…/pr-eval`) | `harden-cpu.sbatch` | 4G / 0:20 | 115 passed, 13 skipped (CUDA) |
+| 61621298 | PR A bar 4 + check 3: robustness, spiral/MNIST end to end (gpu partitions, `--cpus-per-task=4`) | `robustness.sbatch` | 16G / 2:00 | running |
+| 61621784 | PR A bar 2: decoding parity vs iMF's Flax VAE (gpu partitions, `--cpus-per-task=4`) | `decode-parity.sbatch` | 12G / 0:45 | queued (61621299 cancelled: dependency on failed setup) |
+| 61621785 | PR A bar 1 + checks 1–2: ADM evaluator parity, real FID (gpu partitions, `--cpus-per-task=8`) | `eval-parity.sbatch` | 32G / 3:00 | queued (61621300 cancelled, same reason) |
+| 61622946 | FMD download (13 Google Drive tars) and analysis (`--partition=short --cpus-per-task=2`) | `fmd-inspect.sbatch` | 4G / 2:00 | running |
+| 61622990 | M4Raw metadata + one exam (2022061003), analysis (short, 2 CPUs) | `m4raw-inspect.sbatch` | 4G / 0:30 | 11 s: no noise data in header; acquired PE 30–224 / 29–226; repetition differences carry signal |
+| 61623394, 61623682, 61624029 | M4Raw noise follow-ups (masks: biased low; contaminated; noise-floor based) | `m4raw-inspect2.sbatch` | 4G / 0:30 | first two superseded (mask errors); third queued |
+| 61623735 | CPU tests, nn-similarity branch b8ce495 (`PR=…/pr-nn`) | `harden-cpu.sbatch` | 4G / 0:20 | queued |
+| 61623736 | nn-similarity: DINOv2 checks + ADM 50k vs ImageNet val (afterok:61623735; gpu partitions, `--cpus-per-task=4`) | `nn-check.sbatch` | 24G / 1:30 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -388,9 +397,12 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Final-eval PR A (branch `final-eval`, tree /n/scratch/…/pr-eval): code written; CPU tests and env setup
-queued; then GPU jobs `eval-parity.sbatch` (bar 1, checks 1–2), `decode-parity.sbatch` (bar 2),
-`robustness.sbatch` (bar 4, check 3); open the PR with every number and job ID, send the lead the link.
+Four PRs in flight, in this order: final-eval PR A (branch `final-eval`; parity jobs above), FMD and
+M4Raw data pipelines (analyses first, to the lead), and the model-agnostic nn-similarity PR (branch
+`nn-similarity`, code b8ce495; open it once its CPU tests and GPU check pass). M4Raw finding so far:
+each repetition differs by a per-slice, per-coil complex scale (|s| 0.73–0.85, phase up to 171°), so
+repetitions must be aligned before averaging; noise is estimated from the background, not repetition
+differences.
 
 ## Blocked on
 
