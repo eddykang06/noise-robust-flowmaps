@@ -316,5 +316,11 @@ is the **Needs you** section). `research/bin/` is gone: submit with
 - 2026-12-03: the σ estimator is infrastructure (human): defaults (plateau stop, patience
   20, EMA 0.999) and no further tuning unless a dataset's reported error is poor. Focus
   returns to the theory and flow-map training.
+- 2026-12-03: reporting scope (human): the toy (synthetic tasks, with the theory),
+  ImageNet, and the scientific datasets (FMD, M4Raw). MNIST stays in the code but is not
+  reported.
+- 2026-12-03: every data pipeline interfaces only through the `DATASETS` module
+  interface and `Batch` (per-sample `sigma`); no dataset-specific code in training,
+  objectives, sampling or evaluation (human).
 - 2026-12-01: baselines are optional (`interns/README.md`); compare against the
   arms this brief names.
