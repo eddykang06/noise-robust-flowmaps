@@ -112,12 +112,29 @@ def checks(mu: torch.Tensor, s, sigma: torch.Tensor) -> dict:
     return out
 
 
+@torch.no_grad()
+def validate(g: nn.Module, data: Batch, hold: torch.Tensor, cfg, device) -> dict:
+    """Checks of g on the validation points `hold`, corrupted with the training prior under a fixed
+    seed: the same noisy inputs at every call, and the caller's RNG state is left untouched."""
+    devices = [torch.device(device).index or 0] if torch.device(device).type == "cuda" else []
+    with torch.random.fork_rng(devices=devices):
+        torch.manual_seed(cfg.seed + 1)
+        gen = torch.Generator(device).manual_seed(cfg.seed + 1)
+        sigma = PRIORS[cfg.sigma_estimator["prior"]](len(hold), cfg, gen, device)
+        mu, s = predict(g, data, hold, cfg.sigma_estimator, device, lambda x, i: x + bcast(sigma[i:i + len(x)], x)
+                        * torch.randn(x.shape, generator=gen, device=device))
+    return checks(mu, s, sigma)
+
+
 def fit(data: Batch, clean: torch.Tensor, cfg, device) -> tuple[nn.Module, dict, int, int]:
     """Trains g (section `cfg.sigma_estimator`) on 90% of the clean points (indices `clean` into
-    `data`, which may stay off `device`: it is indexed where it lives); returns the EMA of g's
-    weights (decay `ema`), its checks on the other 10% with fresh noise, and the two split sizes.
-    Seed the global RNG first: it initializes g (and draws posterior samples and `flow_schedule`'s
-    times)."""
+    `data`, which may stay off `device`: it is indexed where it lives) to convergence: every
+    `eval_every` steps the EMA of g's weights (decay `ema`) is scored on the other 10%
+    (`validate`); training stops once the RMS error has not improved by more than `min_delta`
+    (relative) over `patience` evaluations, after `min_steps` and at most `max_steps`. Returns the
+    best EMA weights, their validation checks with the stop step, whether `max_steps` was hit and
+    every evaluation's error, and the two split sizes. Seed the global RNG first: it initializes g
+    (and draws posterior samples and `flow_schedule`'s times)."""
     est, seed, draw = cfg.sigma_estimator, cfg.seed, PRIORS[cfg.sigma_estimator["prior"]]
     perm = torch.randperm(len(clean), generator=torch.Generator().manual_seed(seed)).to(clean.device)
     n_hold = len(clean) // 10
@@ -126,7 +143,8 @@ def fit(data: Batch, clean: torch.Tensor, cfg, device) -> tuple[nn.Module, dict,
     ema = copy.deepcopy(g).requires_grad_(False)
     opt = torch.optim.Adam(g.parameters(), lr=est["lr"])
     gen = torch.Generator(device).manual_seed(seed)
-    for _ in range(est["steps"]):
+    best, ref, since, evals, converged = math.inf, math.inf, 0, [], False
+    for step in range(1, est["max_steps"] + 1):
         idx = torch.randint(len(train), (est["batch"],), generator=gen, device=device)
         x = data[train[idx.to(train.device)]].to(device).resample().x
         sigma = draw(est["batch"], cfg, gen, device)
@@ -137,10 +155,22 @@ def fit(data: Batch, clean: torch.Tensor, cfg, device) -> tuple[nn.Module, dict,
         with torch.no_grad():
             for e, p in zip(ema.parameters(), g.parameters()):
                 e.lerp_(p, 1 - est["ema"])
-    sigma = draw(len(hold), cfg, gen, device)
-    held = checks(*predict(ema, data, hold, est, device, lambda x, i: x + bcast(sigma[i:i + len(x)], x)
-                           * torch.randn(x.shape, generator=gen, device=device)), sigma)
-    return ema, held, len(train), n_hold
+        if step % est["eval_every"]:
+            continue
+        err = validate(ema, data, hold, cfg, device)["rms_log_err"]
+        evals.append(err)
+        if err < best:
+            best, best_state = err, copy.deepcopy(ema.state_dict())
+        if err < ref * (1 - est["min_delta"]):  # improved on the last improvement by more than min_delta
+            ref, since = err, 0
+        else:
+            since += 1
+        if step >= est["min_steps"] and since >= est["patience"]:
+            converged = True
+            break
+    ema.load_state_dict(best_state)
+    info = {**validate(ema, data, hold, cfg, device), "stop_step": step, "hit_max": not converged, "evals": evals}
+    return ema, info, len(train), n_hold
 
 
 def label(mu: torch.Tensor, s, noisy: torch.Tensor) -> dict:

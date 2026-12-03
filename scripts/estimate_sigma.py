@@ -24,7 +24,7 @@ from src.training import build_dataset, git_state
 parser = argparse.ArgumentParser()
 parser.add_argument("labels")
 parser.add_argument("--config", required=True)
-parser.add_argument("overrides", nargs="*", help="dotted key=value, e.g. sigma_estimator.steps=5000")
+parser.add_argument("overrides", nargs="*", help="dotted key=value, e.g. sigma_estimator.max_steps=5000")
 args = parser.parse_intermixed_args()
 cfg = load(args.config, args.overrides)
 est = cfg.sigma_estimator
@@ -35,7 +35,7 @@ torch.manual_seed(cfg.seed)
 data = build_dataset(cfg)
 data = data.to("cuda") if DATASETS[cfg.data["name"]].ON_DEVICE else data
 noisy = data.sigma > 0
-g, held, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cuda")
+g, val, n_fit, n_hold = fit(data, torch.nonzero(~noisy).squeeze(1), cfg, "cuda")
 mu, s = predict(g, data, torch.arange(len(data), device=data.x.device), est, "cuda")
 noisy, sigma = noisy.to(mu.device), data.sigma.to(mu.device)
 out = Path(args.labels)
@@ -45,9 +45,9 @@ torch.save({**label(mu, s, noisy), "fingerprint": fingerprint(cfg)}, out)
 content = {"seed": cfg.seed, "data": cfg.data, "corruption": cfg.corruption, "sigma_estimator": est}
 digest = hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()[:8]
 metrics = {"noisy": checks(mu[noisy], None if s is None else s[noisy], sigma[noisy]),
-           "held_out": held, "n_fit": n_fit, "n_hold": n_hold, "n_noisy": int(noisy.sum())}
+           "validation": val, "n_fit": n_fit, "n_hold": n_hold, "n_noisy": int(noisy.sum())}
 record = {"run_id": f"sigma-est-s{cfg.seed}-{digest}", "slug": cfg.slug, **git_state(), "seed": cfg.seed,
-          "step": est["steps"], "labels": str(out), "metrics": metrics, "config": content}
+          "step": val["stop_step"], "labels": str(out), "metrics": metrics, "config": content}
 runs_file = REPO / cfg.runs_dir / f"{cfg.slug}.jsonl"
 runs_file.parent.mkdir(parents=True, exist_ok=True)
 with open(runs_file, "a") as f:
