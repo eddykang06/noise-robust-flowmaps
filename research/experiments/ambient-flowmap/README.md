@@ -212,8 +212,11 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61590736 | PR #4 smoke check (`--partition=gpu_requeue,gpu_quad,gpu --gres=gpu:1 --cpus-per-task=2`) | `pr-smoke.sbatch` | 2G / 0:10 | failed: new tests lacked `slug` |
 | 61591000 | PR #4 smoke check, rerun | `pr-smoke.sbatch` | 2G / 0:10 | passed: 25 tests, run ids equal main's, estimator both modes, 50 steps with/without `sigma_hat` |
 | 61601103, 61601486 | hardening CPU tests (`--partition=short`) | `harden-cpu.sbatch` | 4G / 0:20 | 85 and 93 passed |
-| 61601432 | item 1: 2k-step training, 6 cases × trees 1fdefbe / 0c90585 / PR, bitwise (gpu partitions, `--cpus-per-task=4`) | `harden-bitwise.sbatch` | 4G / 1:30 | running |
-| 61601853 | items 2–3: labels main vs branch bitwise; 20k fits D = 64 / 8 × both modes (gpu partitions, `--cpus-per-task=2`) | `harden-estimator.sbatch` | 3G / 0:45 | queued |
+| 61601432 | item 1: 2k-step training, 6 cases × trees 1fdefbe / 0c90585 / PR, bitwise (gpu partitions, `--cpus-per-task=4`) | `harden-bitwise.sbatch` | 4G / 1:30 | all identical (PR tree at e86b1fd) |
+| 61601853 | items 2–3: labels main vs branch bitwise; 20k fits D = 64 / 8 × both modes (gpu partitions, `--cpus-per-task=2`) | `harden-estimator.sbatch` | 3G / 0:45 | A100: labels identical; D = 64 plain 0.114 (fail), uncertainty 0.094 |
+| 61608040 | hardening CPU tests, final head f17aeb7 | `harden-cpu.sbatch` | 4G / 0:20 | 98 passed |
+| 61608041 | items 2–3 on f17aeb7 (Quadro RTX 8000) | `harden-estimator.sbatch` | 3G / 0:45 | item 2: main and branch both diverge to NaN identically (log_uniform, uncertainty); item 3 D = 64 RMS 0.1057 / 0.1060 > 0.099: fail; D = 8 pass |
+| 61608042 | item 1 on f17aeb7 | `harden-bitwise.sbatch` | 4G / 1:30 | all identical |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -343,8 +346,9 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Collect 61601432 and 61601853 against the bars; open the hardening PR (branch sigma-harden) with every job
-ID; merge only after all bars pass and the lead's review.
+Await the human: hardening PR not opened. Item 3 fails at D = 64 (RMS 0.106 vs ≤ 0.099, default prior,
+both modes) and the likelihood mode diverges to NaN on an RTX 8000 (converged on an A100), which leaves
+item 2 inconclusive. Branch sigma-harden (f17aeb7) holds items 1–7.
 
 ## Blocked on
 
