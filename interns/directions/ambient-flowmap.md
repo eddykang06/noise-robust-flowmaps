@@ -89,7 +89,24 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
-## Now: verify and harden the σ estimator on main (human, 2026-12-02)
+## Now: σ estimator trains to convergence (human, 2026-12-03)
+
+One PR off main, replacing the fixed step count. The estimator must be trained
+sufficiently on any data, so stop on a held-out plateau:
+- **Validation set**: the 10% held-out clean points, corrupted once with a fixed seed
+  and the training prior; deterministic RMS log-σ error.
+- **Every `eval_every` (1k) steps** score the EMA weights; stop when the best error
+  has not improved by more than `min_delta` (1%, relative) over `patience` (5)
+  evaluations; `min_steps` 5k, `max_steps` 200k; keep the best EMA weights.
+- **Record** the final validation error, the step it stopped at, and whether it hit
+  `max_steps`, in the runs-file record. Config keys in `sigma_estimator:` for all
+  configs; remove the fixed `steps`.
+- **Checks**: CPU unit tests (stops on a plateau; hits max_steps when forced; best
+  weights kept; deterministic validation set); run ids of all configs unchanged; one
+  GPU run of D = 64 and D = 8 reporting stop step and validation error. Lead reviews;
+  merge only after the review.
+
+## Done: verify and harden the σ estimator on main (human, 2026-12-02)
 
 PR #4 is merged (main 0c90585) on a smoke check only. Make it rigorous, in a new PR
 off main. Bars are fixed in advance; report each with its job ID.
