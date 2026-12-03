@@ -111,7 +111,16 @@ off main. Bars are fixed in advance; report each with its job ID.
    config has no `sigma_estimator` section; README section on the two-step workflow
    (estimate, then train with `data.sigma_hat`).
 
-CPU tests first, then GPU jobs. Open the PR with all results; the lead reviews it;
+6. **Estimator registry** (same PR): `ESTIMATORS = {"mlp": ..., "cnn": ...}` selected
+   by `sigma_estimator.name`, as `MODELS` is. Both map y to log σ (and s with
+   `uncertainty`), so `fit`/`label`/`checks` are shared. `cnn`: a few 3×3 conv layers,
+   global average pooling, linear head, for [B, C, H, W] data (MNIST, ImageNet
+   latents). Each dataset's config sets its default. ImageNet latents: train the
+   estimator on exactly what the generator sees (x + x_std·ε resampled, corruption on
+   the normalized mean), or it will read posterior noise as σ. Tests: both networks
+   satisfy the interface; a short `cnn` fit on MNIST runs without error.
+
+**One PR for all of 1–6** (human). CPU tests first, then GPU jobs. Open the PR with all results; the lead reviews it;
 merge only after every bar passes and the lead has reviewed (human-authorized).
 
 ## Done: σ estimator to main, as a PR (human, 2026-12-02)
