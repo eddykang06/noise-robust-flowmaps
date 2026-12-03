@@ -89,6 +89,27 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
+## Now: one general corruption pipeline (human, 2026-12-03)
+
+One PR off main; concise; lead reviews before merge.
+1. **One entry point:** each dataset's `build` returns clean data; `build_dataset`
+   applies the corruption for every dataset. ImageNet's corrupted-latent cache moves into
+   that shared step (same key), out of `imagenet.py`.
+2. **Corruption = `clean_frac` + a list of ops applied in order to the noisy subset**,
+   from a small op registry:
+   - `additive`: `noise: gaussian | uniform`, and either `sigma` (fixed) or `var_max`
+     (σ² ~ U[0, var_max] per sample). Replaces the four wrapper functions. Sets `sigma`.
+   - `blur`: Gaussian blur on images, width `sigma_px` (fixed or a [lo, hi] range per
+     sample); raises a clear error on non-image data. Not used in experiments yet.
+3. **`Batch`:** `sigma` = the additive Gaussian part; a per-sample flag records that a
+   non-Gaussian op (blur) was applied. Ambient objectives raise a clear error if a
+   training batch contains flagged samples, until the human chooses a method for them.
+4. **Checks:** additive Gaussian matches the forward process exactly; blur matches
+   torchvision's `gaussian_blur` on fixed inputs; per-sample levels reproducible from the
+   seed; the noisy samples' noise statistics per dataset (spiral, MNIST, ImageNet);
+   run-id pins updated deliberately (the renamed fields change ids) and listed in the
+   PR; the spiral's noise values change (rotated draws, same distribution): say so.
+
 ## Now: nearest-neighbour similarity, model-agnostic (human, 2026-12-03)
 
 **Supersedes the details below where they differ.** Start now, as its own PR off main,
