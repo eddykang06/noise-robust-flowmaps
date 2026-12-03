@@ -89,6 +89,23 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
+## Now: nearest-neighbour similarity, model-agnostic (human, 2026-12-03)
+
+**Supersedes the details below where they differ.** Start now, as its own PR off main,
+independent of PR A. The metric must work on samples from **any** model, regardless of
+its training data:
+- **Core:** `nn_similarity(samples, reference, features) -> per-sample max cosine
+  similarity` (+ index of the nearest neighbour), on plain tensors. No dependency on our
+  checkpoints, configs, objectives or training data.
+- **Script:** `scripts/nn_similarity.py --samples <file> --reference <file or dataset
+  split> --features <name>`: samples from any model as an image or array file (npz/pt;
+  uint8 images or float vectors); reference as a file or one of our dataset splits
+  through the dataset registry. Writes the per-sample similarities, quantiles,
+  fraction above the threshold, and a histogram.
+- `final_eval` calls the same core function for our own checkpoints; that wiring can
+  land with or after PR A.
+- Exact search, concise code, tests pinning exact values (as below).
+
 ## Next PR after final eval A: nearest-neighbour similarity (human, 2026-12-03)
 
 A diversity / memorization metric for trained checkpoints, as the ambient papers use:
