@@ -14,7 +14,6 @@
 #SBATCH --mem=4G
 #SBATCH --time=05:00:00
 #SBATCH --requeue
-#SBATCH --mail-type=BEGIN,END
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
 export PATH="$HOME/.conda/envs/nrfm/bin:$PATH"

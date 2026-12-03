@@ -153,6 +153,10 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-03: no Slurm emails (human): `--mail-type` removed from every job script here, never set on submit.
+- 2026-12-03: fp32 everywhere, no autocast, no TF32 (human): set `allow_tf32 = False` for cuda matmul and
+  cuDNN once, in one shared place used by training and the σ estimator, in the corruption-refactor PR, with a
+  unit test; the CNN estimator's convolutions change from TF32 to fp32 (note in the PR).
 - 2026-12-03: M4Raw / MRI on hold (human): analysis stays in the note; no M4Raw code, jobs or PR until the
   human decides. Continue PR A, FMD, nn-similarity, corruption pipeline.
 - 2026-12-03: the human merges every PR (standing rule): open PRs and send the lead the links; never merge,
@@ -237,7 +241,7 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 ### Jobs
 
 GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:1
---cpus-per-task=2 --mail-type=BEGIN,END`, plus `--exclude=compute-g-17-168` from 60246613 on
+--cpus-per-task=2` (`--mail-type=BEGIN,END` until 2026-12-03, none since), plus `--exclude=compute-g-17-168` from 60246613 on
 (60246388 hit an uncorrectable ECC error there). CPU jobs: short partition, 4 CPUs.
 
 | job | what | script | `--mem` / `--time` | ran |
