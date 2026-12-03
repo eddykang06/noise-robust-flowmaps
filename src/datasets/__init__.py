@@ -18,6 +18,6 @@ def root() -> Path:
     return Path(os.environ.get("NRFM_DATA", Path(__file__).resolve().parents[2] / "data"))
 
 
-from src.datasets import imagenet, mnist, spiral  # noqa: E402
+from src.datasets import fmd, imagenet, mnist, spiral  # noqa: E402
 
-DATASETS = {"spiral": spiral, "mnist": mnist, "imagenet": imagenet}
+DATASETS = {"spiral": spiral, "mnist": mnist, "imagenet": imagenet, "fmd": fmd}

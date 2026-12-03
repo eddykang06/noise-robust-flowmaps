@@ -1,0 +1,77 @@
+# Ambient iMF on FMD fluorescence microscopy (src/datasets/fmd.py): real Poisson-Gaussian noise, so
+# corruption is none and each sample carries its sigma. `slug` is set per run on the command line.
+# Needs `python -m scripts.prepare_data fmd`. The data options are placeholders until the human sets the
+# mapping (brief, 2026-12-03); sizes and budget are untuned first choices, as configs/mnist.yaml.
+seed: 42
+out_root: $NRFM_OUT       # run directories; scripts/train.sbatch sets NRFM_OUT
+runs_dir: runs            # <slug>.jsonl evaluation records, relative to the repo root
+
+data:
+  name: fmd
+  setups: [Confocal_MICE, Confocal_FISH, TwoPhoton_MICE]   # pooled; index = class label (PN2V's trio)
+  clean_fields: 3         # of fields 1-18 per setup, seeded; the rest give their raw frames (noisy)
+  clean_sigma: zero       # avg50 images: zero, or calibrated (raw sigma / sqrt 50)
+  crop: 128               # non-overlapping tiles of the 512 x 512 images
+  keep_noisy: true        # false drops noisy samples (clean-only training)
+
+corruption:
+  name: none              # the noise is in the data
+
+model:
+  name: imfDiT_B_2
+  patch_size: 8           # 256 tokens
+  input_size: 128
+  in_channels: 1
+  num_classes: 3          # one per setup
+
+objective:
+  name: ambient_imf       # noisy samples train only above their noise level (src/objectives/ambient_imf.py)
+  P_mean: -0.4
+  P_std: 1.0
+  data_proportion: 0.5
+  cfg_beta: 1.0
+  class_dropout_prob: 0.1
+  norm_p: 0.0             # plain squared error: keeps the ambient target unbiased
+  norm_eps: 0.01
+  guidance: true          # conditional on the setup
+  t_margin: 0.05
+
+sampler:
+  name: imf
+  steps: [1, 2]
+  omega: 1.0
+  t_min: 0.0
+  t_max: 1.0
+  batch: 256
+
+metric:
+  name: fid               # placeholder until the human sets FMD's evaluation
+  features: inception
+  n_samples: 48           # all validation-field tiles (16 per setup)
+
+train:
+  steps: 100000
+  batch_size: 32
+  lr: 1.0e-4
+  adam_b2: 0.95
+  warmup_steps: 1000
+  ema: 0.9999
+  precision: fp32
+  log_every: 1000
+  eval_every: 10000
+
+sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
+  name: cnn
+  prior: flow_schedule
+  max_steps: 200000
+  min_steps: 5000
+  eval_every: 1000
+  patience: 20
+  min_delta: 0.01
+  batch: 256
+  lr: 1.0e-3
+  ema: 0.999
+  sigma_min: 0.01
+  sigma_max: 2.0
+  uncertainty: false
+  eval_batch: 512
