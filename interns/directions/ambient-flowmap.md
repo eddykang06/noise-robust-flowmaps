@@ -148,6 +148,14 @@ for each generated sample, the similarity to its nearest neighbour in the traini
 
 ## Now: FMD fluorescence-microscopy data pipeline (human, 2026-12-03)
 
+**Update (human): push the infrastructure now; the exact mapping is decided later.**
+Implement your proposed mapping as config options with placeholder defaults, not fixed
+choices: `data.setups` (list; default the three Confocal_MICE, Confocal_FISH,
+TwoPhoton_MICE, pooled, with the setup as the class label), `data.clean_fields`
+(default 3), `data.clean_sigma` (0 or calibrated), `data.crop` (128), wide-field
+excluded. Field 19 = test (never used in training or selection), field 20 = validation.
+Open the PR once tests and the GPU smoke run pass; the lead reviews; the human merges.
+
 First real-noise application: FMD (Zhang et al., CVPR 2019, arXiv 1812.10366). Runs in
 parallel with the final-eval PRs. One PR off main; lead reviews before merge.
 
