@@ -180,6 +180,11 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-03: nn_similarity in final_eval approved (lead): references (a) clean training subset, (b) pre-corruption
+  signals of noisy points when corruption is synthetic; FMD (a) only; quantiles + fraction above threshold per
+  reference; per-sample arrays saved; separate overlay plot. ImageNet: raw train images via real("train") with a
+  one-time DINOv2 feature cache keyed by the reference's provenance; clean-subset rows by index. Start after #11
+  merges. PR #12's IS note stays until the human decides.
 - 2026-12-03: no Slurm emails (human): `--mail-type` removed from every job script here, never set on submit.
 - 2026-12-03: fp32 everywhere, no autocast, no TF32 (human): set `allow_tf32 = False` for cuda matmul and
   cuDNN once, in one shared place used by training and the σ estimator, in the corruption-refactor PR, with a
@@ -492,8 +497,7 @@ Merged by the human: FMD #8, final eval #9, nn-similarity #10 (main c75dc10). In
   uniform spiral noise now a box in observed coordinates. After the lead's review (5abbc85, CPU 61637526: 142
   passed): datasets declare PIXELS and blur refuses non-pixel data (ImageNet latents); the off-device cache is
   keyed by the labels' fingerprint, so plug-in and clean-only runs reuse it.
-- **Next (proposed to the lead):** nn_similarity in final_eval for our checkpoints (briefed "with or after PR A"),
-  after #11 merges; ImageNet reference scope asked (raw train images streamed, with a one-time DINOv2 feature cache).
+- **Next (approved):** nn_similarity in final_eval for our checkpoints, once #11 merges.
 M4Raw on hold.
 
 ## Blocked on
