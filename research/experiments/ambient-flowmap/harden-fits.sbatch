@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Final estimator fits of the hardening PR (human, 2026-12-02: default 100k steps, push the setup,
+# Final estimator fits of the hardening PR (human, 2026-12-02: 50k steps, EMA 0.999, push the setup,
 # no strict bar): main's scripts.estimate_sigma (PR head, default flow_schedule prior) at D = 64 and
 # D = 8, both modes, 50% clean, sigma^2 ~ U[0, 1], n = 100k, seed 42. Reports RMS log-sigma error on
 # the noisy points (theory 1/sqrt(2(D-2))) and coverage. Sized from 61608041 (five 20k fits, 5 min).
