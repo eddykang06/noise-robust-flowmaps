@@ -492,6 +492,8 @@ Merged by the human: FMD #8, final eval #9, nn-similarity #10 (main c75dc10). In
   uniform spiral noise now a box in observed coordinates. After the lead's review (5abbc85, CPU 61637526: 142
   passed): datasets declare PIXELS and blur refuses non-pixel data (ImageNet latents); the off-device cache is
   keyed by the labels' fingerprint, so plug-in and clean-only runs reuse it.
+- **Next (proposed to the lead):** nn_similarity in final_eval for our checkpoints (briefed "with or after PR A"),
+  after #11 merges; ImageNet reference scope asked (raw train images streamed, with a one-time DINOv2 feature cache).
 M4Raw on hold.
 
 ## Blocked on
