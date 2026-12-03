@@ -89,6 +89,25 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
+## Next PR after final eval A: nearest-neighbour similarity (human, 2026-12-03)
+
+A diversity / memorization metric for trained checkpoints, as the ambient papers use:
+for each generated sample, the similarity to its nearest neighbour in the training data.
+- **General:** one metric `nn_similarity` in the metrics registry, selectable in any
+  config's `final_eval.metrics`; features from a small feature registry chosen per
+  dataset (`final_eval.nn_features`): raw coordinates for flat data (the spiral), DINOv2
+  embeddings for images. Cosine similarity; nearest neighbour by exact search in
+  batches (GPU).
+- **Reference sets:** the clean training subset; for synthetic data, also the clean
+  signals x of the noisy training points (known there).
+- **Outputs:** per sample, the max similarity; recorded quantiles (median, 90th, 99th)
+  and the fraction above `nn_threshold` (default 0.95) in the runs file; the full
+  distribution saved as an array; one matplotlib histogram overlaying the arms.
+- **Checks:** a training sample scores similarity 1 against itself; a fixed test set
+  of known duplicates and non-duplicates scores as expected; deterministic; no
+  dataset-specific code in the eval script. Separate PR, after PR A merges; lead
+  reviews before merge.
+
 ## Now: FMD fluorescence-microscopy data pipeline (human, 2026-12-03)
 
 First real-noise application: FMD (Zhang et al., CVPR 2019, arXiv 1812.10366). Runs in
