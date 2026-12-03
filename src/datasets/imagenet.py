@@ -16,9 +16,13 @@ under <root>/imagenet/observed/, so each noisy sample is a fresh latent plus its
 for metrics is class-balanced posterior means of the validation split.
 """
 
+import hashlib
 import io
+import json
+import os
 from dataclasses import replace
 from functools import cache
+from multiprocessing import Pool
 
 import numpy as np
 import pyarrow.parquet as pq
@@ -78,7 +82,7 @@ def load(split: str) -> Batch:
     d = root() / "imagenet"
     x, x_std = (torch.from_numpy(np.load(d / f"{split}_{name}.npy", mmap_mode="c")) for name in ("x", "x_std"))
     y = torch.from_numpy(np.load(d / f"{split}_labels.npy"))
-    return Batch(x=x, sigma=torch.zeros(len(y)), cond=y, x_std=x_std)
+    return Batch(x=x, sigma=torch.zeros(len(y)), cond=y, x_std=x_std, index=torch.arange(len(y)))
 
 
 def build(cfg: Config, gen: torch.Generator) -> Batch:
@@ -147,11 +151,27 @@ def center_crop(raw: bytes, size: int = 256) -> np.ndarray:
 def real(split: str):
     """The split's raw images (ILSVRC/imagenet-1k Parquet under <root>/imagenet/hf), center-cropped,
     one chunk per shard in shard order."""
+    with Pool(len(os.sched_getaffinity(0))) as pool:
+        for f in shards(split):
+            raw = [r["bytes"] for r in pq.read_table(f, columns=["image"]).column("image").to_pylist()]
+            yield torch.from_numpy(np.stack(pool.map(center_crop, raw, 64))).permute(0, 3, 1, 2)
+
+
+def shards(split: str) -> list:
     files = sorted((root() / "imagenet" / "hf" / "data").glob(f"{SPLITS[split]}-*.parquet"))
     assert files, f"no raw {split} shards under {root() / 'imagenet' / 'hf'}"
-    for f in files:
-        images = pq.read_table(f, columns=["image"]).column("image").to_pylist()
-        yield torch.from_numpy(np.stack([center_crop(r["bytes"]) for r in images])).permute(0, 3, 1, 2)
+    return files
+
+
+def nn_features(cfg: Config, observed: Batch, features: str) -> torch.Tensor:
+    """`features` of the raw training images of `observed`'s rows (`index`), for nearest-neighbour
+    similarity: every training image's features are computed once from the raw shards (`real`) and
+    cached under <root>/imagenet/nn/, keyed by the shards (names, sizes) and the feature extractor;
+    the latent cache's rows follow the same shard order (checked when it was assembled)."""
+    from src.similarity import DINOV2, cached_features
+    key = json.dumps([[f.name, f.stat().st_size] for f in shards("train")] + [features, DINOV2])
+    path = root() / "imagenet" / "nn" / f"{features}-{hashlib.sha1(key.encode()).hexdigest()[:12]}.npy"
+    return torch.from_numpy(np.asarray(cached_features(real("train"), features, path)[observed.index.numpy()]))
 
 
 def figure(cfg: Config, data: Batch, ref: Batch, generated: dict, path):

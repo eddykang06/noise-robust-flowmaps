@@ -11,6 +11,12 @@ embedding of DINOv2 ViT-L/14 (facebookresearch/dinov2 at a pinned commit) for ui
 import urllib.request
 import zipfile
 from functools import cache
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 import numpy as np
 import torch
@@ -54,16 +60,15 @@ NN_FEATURES = {"raw": lambda x: x.flatten(1).float().to(DEVICE), "dinov2": dinov
 
 
 @torch.no_grad()
-def nn_similarity(samples: torch.Tensor, reference, features: str, batch: int = 4096) -> tuple[torch.Tensor, torch.Tensor]:
-    """Per sample, the largest cosine similarity to `reference` and the index of that neighbour.
-    `reference` is a tensor or an iterable of tensors (chunks, indexed in order)."""
-    embed = NN_FEATURES[features]
-    s = F.normalize(embed(samples), dim=1)
+def nearest(s: torch.Tensor, reference, batch: int = 4096) -> tuple[torch.Tensor, torch.Tensor]:
+    """Exact cosine nearest neighbours of feature rows `s` among `reference` (a tensor of features, or
+    an iterable of feature chunks, indexed in order): the largest similarity and its index."""
+    s = F.normalize(s.to(DEVICE).float(), dim=1)
     best = torch.full((len(s),), -float("inf"), device=DEVICE)
     index = torch.zeros(len(s), dtype=torch.long, device=DEVICE)
     offset = 0
     for chunk in [reference] if torch.is_tensor(reference) else reference:
-        r = F.normalize(embed(chunk), dim=1)
+        r = F.normalize(chunk.to(DEVICE).float(), dim=1)
         for i in range(0, len(s), batch):
             sim, j = (s[i:i + batch] @ r.T).max(1)
             better = sim > best[i:i + batch]
@@ -71,6 +76,37 @@ def nn_similarity(samples: torch.Tensor, reference, features: str, batch: int = 
             index[i:i + batch] = torch.where(better, j + offset, index[i:i + batch])
         offset += len(chunk)
     return best.cpu(), index.cpu()
+
+
+def nn_similarity(samples: torch.Tensor, reference, features: str, batch: int = 4096) -> tuple[torch.Tensor, torch.Tensor]:
+    """Per sample, the largest cosine similarity to `reference` on `features` and the index of that
+    neighbour. `reference` is a tensor or an iterable of tensors (chunks, indexed in order)."""
+    embed = NN_FEATURES[features]
+    chunks = [reference] if torch.is_tensor(reference) else reference
+    return nearest(embed(samples), (embed(c) for c in chunks), batch)
+
+
+def cached_features(chunks, features: str, path: Path) -> np.ndarray:
+    """`features` of an iterable of chunks, computed once and kept at `path` (.npy, float32)."""
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp.npy")
+        np.save(tmp, torch.cat([NN_FEATURES[features](c).cpu() for c in chunks]).numpy())
+        tmp.rename(path)   # complete files only
+    return np.load(path, mmap_mode="r")
+
+
+def histogram(similarities: dict, threshold: float, features: str, path: Path):
+    """One histogram of several named similarity arrays, overlaid, with the threshold marked."""
+    fig, ax = plt.subplots(figsize=(5, 3.2))
+    for name, s in similarities.items():
+        ax.hist(np.asarray(s), bins=100, histtype="step", density=True, label=name)
+    ax.axvline(threshold, color="gray", linestyle="--", linewidth=1)
+    ax.set(xlabel=f"max cosine similarity to reference ({features})", ylabel="density")
+    ax.legend(frameon=False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
 
 
 def load_array(path) -> torch.Tensor:

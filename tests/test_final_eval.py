@@ -10,11 +10,13 @@ import pytest
 import torch
 import yaml
 
-from scripts.final_eval import final_eval, labels
+from scripts.final_eval import final_eval, labels, nn_references
 from src.config import kwargs, load
-from src.datasets import imagenet, mnist, sha256
+from src.data import Batch
+from src.datasets import imagenet, mnist, sha256, spiral
 from src.metrics import (FEATURES, class_score, fid_scores, frechet, frechet_stats, inception_score,
-                         mean_cov, precision_recall)
+                         mean_cov, nn_scores, precision_recall)
+from src.training import build_dataset
 from src.models import MODELS
 
 SMALL = ["final_eval.n_samples=96", "final_eval.steps=[1, 2]"]
@@ -43,7 +45,7 @@ def test_one_record_per_setting_with_provenance(run_dir, tmp_path):
     assert [(r["setting"]["steps"], r["setting"]["omega"]) for r in out] == [(1, 1.0), (2, 1.0)]
     for r in out:
         assert r["kind"] == "final_eval" and r["run_id"] == run_dir.name and r["checkpoint_step"] == 7
-        assert r["reference"] == {"seed": 20251203} and r["evaluator"]["metrics"] == ["wasserstein2"]
+        assert r["reference"] == {"seed": 20251203} and r["evaluator"]["metrics"] == ["wasserstein2", "nn_similarity"]
         assert r["setting"]["n_samples"] == 96 and set(r["metrics"]) >= {"wasserstein2", "wasserstein2_full"}
 
 
@@ -165,3 +167,51 @@ def test_mnist_reference_is_the_whole_split(tmp_path, monkeypatch, fake_features
     ref = mnist.final_reference(load("configs/mnist.yaml", ["slug=test"]))
     assert len(ref["features"]) == 30 and ref["shape"] == (1, 32, 32)
     assert np.allclose(ref["stats"]["test"][0], mean_cov(ref["features"])[0])
+
+
+GAUSS = "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}"
+
+
+def test_nn_references_are_the_clean_rows_and_the_noisy_rows_signals():
+    cfg = load("configs/imf.yaml", ["slug=test", "data.n=500", GAUSS])
+    refs = nn_references(cfg, "raw")
+    data = build_dataset(cfg)
+    signals = spiral.build(cfg, torch.Generator().manual_seed(cfg.seed)).x
+    assert torch.equal(refs["clean"], data.x[data.sigma == 0])
+    assert torch.equal(refs["noisy_signals"], signals[data.sigma > 0])
+    assert not torch.equal(refs["noisy_signals"], data.x[data.sigma > 0])          # not the noisy observations
+    assert list(nn_references(load("configs/imf.yaml", ["slug=test", "data.n=500"]), "raw")) == ["clean"]
+
+
+def test_nn_scores_exact_values():
+    ref = torch.tensor([[1.0, 0, 0], [0, 1, 0], [1, 1, 0]])
+    view = torch.tensor([[2.0, 0, 0], [1, 2, 0], [1, 1, 1], [-1, 0, 0.1]])   # cosines 1, 3/sqrt 10, sqrt(2/3), 0
+    out = nn_scores(view, {"features": "raw", "threshold": 0.95, "references": {"train": ref}})
+    sims = torch.tensor([1.0, 3 / 10 ** 0.5, (2 / 3) ** 0.5, 0.0])
+    assert torch.allclose(out["nn_train_similarity"], sims, atol=1e-6) and out["nn_train_index"].tolist() == [0, 2, 2, 1]
+    assert out["nn_train_median"] == pytest.approx(float(np.quantile(sims.double().numpy(), 0.5)), abs=1e-6)
+    assert out["nn_train_above"] == 0.25
+
+
+def test_final_eval_records_nn_summary_and_saves_per_sample_arrays(run_dir, tmp_path):
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]"])
+    r = records(tmp_path, "a")[0]
+    assert {"nn_clean_median", "nn_clean_p90", "nn_clean_p99", "nn_clean_above"} <= set(r["metrics"])
+    arrays = np.load(r["arrays"])
+    assert arrays["nn_clean_similarity"].shape == (96,) and arrays["nn_clean_index"].shape == (96,)
+    assert np.median(arrays["nn_clean_similarity"]) == pytest.approx(r["metrics"]["nn_clean_median"], abs=1e-6)
+
+
+def test_imagenet_nn_features_are_cached_once_and_picked_by_row(tmp_path, monkeypatch):
+    monkeypatch.setenv("NRFM_DATA", str(tmp_path))
+    (tmp_path / "imagenet" / "hf" / "data").mkdir(parents=True)
+    (tmp_path / "imagenet" / "hf" / "data" / "train-00000-of-00001.parquet").write_bytes(b"x")
+    images = torch.arange(10 * 3 * 2 * 2, dtype=torch.uint8).view(10, 3, 2, 2)
+    monkeypatch.setattr(imagenet, "real", lambda split: iter(images.split(4)))
+    observed = Batch(x=torch.zeros(3, 4, 32, 32), sigma=torch.zeros(3), index=torch.tensor([7, 2, 9]))
+    cfg = load("configs/imagenet.yaml", ["slug=test"])
+    feats = imagenet.nn_features(cfg, observed, "raw")
+    assert torch.equal(feats, images[[7, 2, 9]].flatten(1).float())
+    monkeypatch.setattr(imagenet, "real", lambda split: pytest.fail("features recomputed"))
+    assert torch.equal(imagenet.nn_features(cfg, observed, "raw"), feats)
+    assert len(list((tmp_path / "imagenet" / "nn").glob("raw-*.npy"))) == 1
