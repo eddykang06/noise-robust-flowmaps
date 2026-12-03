@@ -10,8 +10,7 @@ def bcast(t: Tensor, x: Tensor) -> Tensor:
 
 
 def noise_level(t: Tensor) -> Tensor:
-    """sigma = beta_t / alpha_t: the noise level of x + sigma * e, which rescaled by 1 / (1 + sigma)
-    is the path's point at time t."""
+    """sigma = beta_t / alpha_t: x + sigma * e, rescaled by 1 / (1 + sigma), is the path at time t."""
     return t / (1 - t)
 
 

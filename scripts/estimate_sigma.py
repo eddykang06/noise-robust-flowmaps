@@ -44,7 +44,7 @@ torch.save({**label(mu, s, noisy), "fingerprint": fingerprint(cfg)}, out)
 
 content = {"seed": cfg.seed, "data": cfg.data, "corruption": cfg.corruption, "sigma_estimator": est}
 digest = hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()[:8]
-metrics = {"noisy": checks(mu[noisy], None if s is None else s[noisy], sigma[noisy], bins=True),
+metrics = {"noisy": checks(mu[noisy], None if s is None else s[noisy], sigma[noisy]),
            "held_out": held, "n_fit": n_fit, "n_hold": n_hold, "n_noisy": int(noisy.sum())}
 record = {"run_id": f"sigma-est-s{cfg.seed}-{digest}", "slug": cfg.slug, **git_state(), "seed": cfg.seed,
           "step": est["steps"], "labels": str(out), "metrics": metrics, "config": content}

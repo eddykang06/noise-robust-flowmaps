@@ -62,8 +62,8 @@ def test_fit_and_label(prior, uncertainty):
 @pytest.mark.parametrize("config", ["configs/mnist.yaml", "configs/imagenet.yaml"])
 def test_short_cnn_fit_on_images(data_root, config):  # noqa: F811
     """ImageNet's latents carry a posterior: the estimator trains and labels on fresh draws."""
-    fit_and_label(load(config, ["slug=test", "corruption={name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}",
-                                "sigma_estimator.steps=3", "sigma_estimator.batch=8", "sigma_estimator.eval_batch=16"]))
+    fit_and_label(load(config, ["slug=test", SMALL[-1], "sigma_estimator.steps=3", "sigma_estimator.batch=8",
+                                "sigma_estimator.eval_batch=16"]))
 
 
 def test_build_dataset_reads_sigma_hat_before_dropping_noisy(tmp_path):

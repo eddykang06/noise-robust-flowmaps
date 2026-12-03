@@ -1,22 +1,17 @@
-"""Per-sample noise-level estimator for corrupted training data with unknown sigma.
+"""Time estimator for noisy training points with unknown sigma (progress.tex, Section 2).
 
-A network g(y) from `ESTIMATORS` (`sigma_estimator.name`) is trained on the clean training points
-only, each step corrupting a batch with fresh Gaussian noise of a known level drawn from a prior in
-`PRIORS` (`sigma_estimator.prior`): y = x + sigma * eta. The default, `flow_schedule`, draws t as
-the objective does and sets sigma = t / (1 - t) (`src.path.noise_level`), so the estimator trains on
-the noise levels the flow map trains on; `log_uniform` and `uniform_t` (log-uniform in sigma or
-uniform in t, both on [`sigma_min`, `sigma_max`]) are ablations. Nothing downstream depends on the prior. It predicts mu = log sigma; with
-`uncertainty` it also predicts log s and is trained by the Gaussian likelihood in log sigma,
-(log sigma - mu)^2 / (2 s^2) + log s, otherwise by plain squared error. Each noisy training
-point is then labelled once with sigma_hat = e^mu; training reads the labels through
-`data.sigma_hat` (src/training.py). In D dimensions with data near a k-dimensional set, the RMS
-error of log sigma_hat is about 1 / sqrt(2 (D - k)).
+A noisy point y = x + sigma * eta lies, rescaled by 1 / (1 + sigma), on the path at time
+t = sigma / (1 + sigma); logit t = log sigma. A network g from `ESTIMATORS` (`sigma_estimator.name`)
+is trained on clean points corrupted with a known sigma drawn from a prior in `PRIORS`
+(`sigma_estimator.prior`) to predict mu = logit t = log sigma by squared error. The default prior,
+`flow_schedule`, draws t as the objective does (sigma = `src.path.noise_level(t)`); `log_uniform`
+and `uniform_t`, on [`sigma_min`, `sigma_max`], are ablations. With `uncertainty`, g also predicts
+log s and is trained by the Gaussian likelihood in log sigma. Each noisy point is labelled once
+with sigma_hat = e^mu = t_hat / (1 - t_hat); training reads the labels via `data.sigma_hat`.
 
 The estimator sees what the generator sees: with a posterior (`Batch.x_std`, ImageNet latents)
-every input is a fresh draw x + x_std * eps, so posterior noise is not read as sigma. The config
-section `sigma_estimator` holds `name`, `prior`, `steps`, `batch`, `lr`, `sigma_min`, `sigma_max`
-(the ablation priors' support), `uncertainty` and `eval_batch` (points per forward pass when scoring and
-labelling).
+every input is a fresh draw x + x_std * eps. `eval_batch` is the points per forward pass when
+scoring and labelling.
 """
 
 import hashlib
@@ -28,9 +23,7 @@ from torch import nn
 
 from src.data import Batch
 from src.objectives.imf import sample_tr
-from src.path import noise_level
-
-BINS = (0.0, 0.25, 0.5, 0.75, 1.0)  # sigma bins of `checks`
+from src.path import bcast, noise_level
 
 
 def mlp(shape: tuple, uncertainty: bool) -> nn.Module:
@@ -72,17 +65,13 @@ def log_uniform(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
 
 
 def uniform_t(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
-    """t uniform between the times of `sigma_min` and `sigma_max`: the ablations share their
-    support and differ only in shape (unbounded uniform t would draw sigma up to ~1e6)."""
+    """t uniform on the times of [`sigma_min`, `sigma_max`]: the ablations share their support and
+    differ only in shape (unbounded uniform t would draw sigma up to ~1e6)."""
     lo, hi = (s / (1 + s) for s in (cfg.sigma_estimator["sigma_min"], cfg.sigma_estimator["sigma_max"]))
     return noise_level(lo + torch.rand(n, generator=gen, device=device) * (hi - lo))
 
 
 PRIORS = {"flow_schedule": flow_schedule, "log_uniform": log_uniform, "uniform_t": uniform_t}
-
-
-def per_sample(v: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
-    return v.view(-1, *[1] * (x.dim() - 1))
 
 
 def split(out: torch.Tensor):
@@ -99,36 +88,23 @@ def loss(g: nn.Module, y: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
 
 
 @torch.no_grad()
-def predict(g: nn.Module, data: Batch, idx: torch.Tensor, cfg: dict, device, noise=None):
-    """mu and s (None without uncertainty) for the points `idx` of `data`, `eval_batch` at a
-    time, on what the generator sees; `noise(x, i)` adds the checks' synthetic noise to the chunk
-    starting at position i."""
+def predict(g: nn.Module, data: Batch, idx: torch.Tensor, est: dict, device, noise=None):
+    """mu and s (None without uncertainty) for the points `idx` of `data`, `eval_batch` at a time,
+    on what the generator sees; `noise(x, i)` adds synthetic noise to the chunk starting at i."""
     mus, ss = [], []
-    for i in range(0, len(idx), cfg["eval_batch"]):
-        x = data[idx[i:i + cfg["eval_batch"]]].to(device).resample().x
+    for i in range(0, len(idx), est["eval_batch"]):
+        x = data[idx[i:i + est["eval_batch"]]].to(device).resample().x
         mu, log_s = split(g(x if noise is None else noise(x, i)))
         mus.append(mu)
         ss.append(None if log_s is None else log_s.exp())
     return torch.cat(mus), None if ss[0] is None else torch.cat(ss)
 
 
-def checks(mu: torch.Tensor, s, sigma: torch.Tensor, bins: bool = False) -> dict:
-    """RMS error of log sigma_hat and, with uncertainty, the fraction with sigma < sigma_hat e^{2s};
-    with `bins`, also per sigma bin with its count."""
-    err = mu - sigma.log()
-    covered = None if s is None else (sigma < (mu + 2 * s).exp()).float()
-
-    def summary(m):
-        out = {"rms_log_err": err[m].square().mean().sqrt().item()}
-        if covered is not None:
-            out["covered"] = covered[m].mean().item()
-        return out
-
-    out = summary(torch.ones_like(err, dtype=torch.bool))
-    if bins:
-        for lo, hi in zip(BINS, BINS[1:]):
-            m = (sigma > lo) & (sigma <= hi)
-            out[f"bin {lo}-{hi}"] = {"n": int(m.sum()), **summary(m)}
+def checks(mu: torch.Tensor, s, sigma: torch.Tensor) -> dict:
+    """RMS error of log sigma_hat and, with uncertainty, the fraction with sigma < sigma_hat e^{2s}."""
+    out = {"rms_log_err": (mu - sigma.log()).square().mean().sqrt().item()}
+    if s is not None:
+        out["covered"] = (sigma < (mu + 2 * s).exp()).float().mean().item()
     return out
 
 
@@ -148,13 +124,13 @@ def fit(data: Batch, clean: torch.Tensor, cfg, device) -> tuple[nn.Module, dict,
         idx = torch.randint(len(train), (est["batch"],), generator=gen, device=device)
         x = data[train[idx.to(train.device)]].to(device).resample().x
         sigma = draw(est["batch"], cfg, gen, device)
-        y = x + per_sample(sigma, x) * torch.randn(x.shape, generator=gen, device=device)
+        y = x + bcast(sigma, x) * torch.randn(x.shape, generator=gen, device=device)
         opt.zero_grad(set_to_none=True)
         loss(g, y, sigma).backward()
         opt.step()
     sigma = draw(len(hold), cfg, gen, device)
-    noise = lambda x, i: x + per_sample(sigma[i:i + len(x)], x) * torch.randn(x.shape, generator=gen, device=device)
-    held = checks(*predict(g, data, hold, est, device, noise), sigma)
+    held = checks(*predict(g, data, hold, est, device, lambda x, i: x + bcast(sigma[i:i + len(x)], x)
+                           * torch.randn(x.shape, generator=gen, device=device)), sigma)
     return g, held, len(train), n_hold
 
 
