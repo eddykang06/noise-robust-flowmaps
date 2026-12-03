@@ -22,7 +22,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+from src.data import DEVICE
+
 DINOV2 = "9c7e3245797cf7be5b5729445a4af1272bd610df"
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
