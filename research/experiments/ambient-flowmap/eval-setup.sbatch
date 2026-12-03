@@ -32,7 +32,8 @@ for f in ["adm/VIRTUAL_imagenet256_labeled.npz", "adm/admnet_guided_upsampled_im
         for name in zf.namelist():  # npy headers only; small arrays loaded for their range
             with zf.open(name) as member:
                 version = np.lib.format.read_magic(member)
-                shape, _, dtype = np.lib.format._read_array_header(member, version)
+                read = np.lib.format.read_array_header_1_0 if version == (1, 0) else np.lib.format.read_array_header_2_0
+                shape, _, dtype = read(member)
             line = f"  {name}: {shape} {dtype}"
             if np.prod(shape) < 2e7:
                 with zf.open(name) as member:
