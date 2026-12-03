@@ -139,11 +139,12 @@ def final_reference(cfg: Config) -> dict:
 
 @torch.no_grad()
 def to_images(x: torch.Tensor) -> torch.Tensor:
-    """Normalized latents -> uint8 images, undoing iMF's normalization before decoding and
-    quantizing as iMF does (utils/sample_util.py: clip(127.5 x + 128, 0, 255), truncated)."""
+    """Normalized latents -> uint8 images on the host, undoing iMF's normalization before decoding
+    and quantizing as iMF does (utils/sample_util.py: clip(127.5 x + 128, 0, 255), truncated), BATCH
+    latents at a time, so device memory holds one chunk (50k decoded float images would take 39 GB)."""
     mean, std = (torch.from_numpy(a).to(DEVICE) for a in (MEAN, STD))
-    images = [vae().decode(z.to(DEVICE).float() * std + mean).sample for z in x.split(BATCH)]
-    return (127.5 * torch.cat(images) + 128).clamp(0, 255).to(torch.uint8)
+    quantize = lambda images: (127.5 * images + 128).clamp(0, 255).to(torch.uint8).cpu()
+    return torch.cat([quantize(vae().decode(z.to(DEVICE).float() * std + mean).sample) for z in x.split(BATCH)])
 
 
 def center_crop(raw: bytes, size: int = 256) -> np.ndarray:
