@@ -55,8 +55,9 @@ for slug, config, train_args, extra, batch in CASES:
     n_settings = len(cfg.final_eval["steps"]) * len(cfg.final_eval["omega"]) if not extra else 2
     check(f"{slug} no duplicates on rerun", len(a) == n_settings, f"({len(a)} records, {n_settings} settings)")
     check(f"{slug} same seed, identical scores", [r["metrics"] for r in a] == [r["metrics"] for r in b])
-    diffs = {k: abs(ra["metrics"][k] - rc["metrics"][k]) for ra, rc in zip(a, c) for k in ra["metrics"]}
-    worst = max(diffs[k] / max(1, abs(a[0]["metrics"][k])) for k in diffs)
+    diffs = {f"{ra['setting']['steps']}_w{ra['setting']['omega']}/{k}": abs(ra["metrics"][k] - rc["metrics"][k])
+             / max(1, abs(ra["metrics"][k])) for ra, rc in zip(a, c) for k in ra["metrics"]}
+    worst = max(diffs.values())
     check(f"{slug} batch-size invariant ({batch})", worst <= 1e-3, f"(max scaled diff {worst:.2e}; {json.dumps(diffs)})")
     check(f"{slug} provenance", all(r["checkpoint_step"] >= 0 and r["reference"] and r["evaluator"]["metrics"]
                                     and r["git"] for r in a), json.dumps({k: a[0][k] for k in ("checkpoint_step", "reference", "evaluator")}))
