@@ -126,6 +126,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-03: the human merges every PR (standing rule): open PRs and send the lead the links; never merge,
+  even where an older brief section allowed it.
 - 2026-12-03: reporting scope (human): toy (with theory), ImageNet, FMD, M4Raw; MNIST stays in code, not
   in reports. Data pipelines interface only through `DATASETS` and `Batch` (per-sample σ); anything that
   does not fit is flagged to the lead, not special-cased.
