@@ -173,5 +173,8 @@ is the **Needs you** section). `research/bin/` is gone: submit with
 - 2026-12-02: framing (human): the method is a general plug-in for any teacher-free
   flow map (ambient target on the velocity/diagonal term; self-consistency terms
   unchanged); MeanFlow/iMF is the instance we run.
+- 2026-12-02: the σ-estimation pipeline stays general (human): any network mapping y to
+  log σ (and s) plugs in through the estimator registry; nothing outside the network
+  depends on which one is used.
 - 2026-12-01: baselines are optional (`interns/README.md`); compare against the
   arms this brief names.
