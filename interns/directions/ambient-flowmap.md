@@ -102,10 +102,11 @@ that any dataset plugs into through its config, so training and eval code stay g
 - **`scripts/final_eval.py <run_dir>`**: loads the checkpoint (EMA), samples
   `n_samples` (class-balanced if set) for every `steps` × `omega`, scores with the
   config's metrics, appends one runs-file record per setting (kind: final_eval).
-- **ImageNet 256 = iMF's protocol**: FID-50K (50 per class) against the ADM reference
-  batch `VIRTUAL_imagenet256_labeled.npz` (ImageNet train statistics), plus Inception
-  score and precision/recall as ADM's evaluator reports them; 1 and 2 steps; ω sweep.
-  Check what the npz contains before relying on it.
+- **ImageNet 256 = iMF's protocol**: FID-50K (50 per class) against **iMF's own
+  ImageNet-train statistics** (`imagenet_256_fid_stats.npz`, Lyy0725/iMF), with iMF's
+  uint8 conversion; report FID against ADM's `VIRTUAL_imagenet256_labeled.npz` beside
+  it. Plus Inception score and precision/recall; 1 and 2 steps; ω sweep, including
+  iMF's published setting (ω = 8.0, guidance interval [0.4, 0.65]).
 - **Checks**: (1) our Inception features reproduce ADM's reference statistics, e.g.
   FID ≈ 0 between our statistics of the reference batch's own images and its stored
   statistics; (2) FID of real ImageNet images against the reference is small (report
@@ -119,8 +120,9 @@ that any dataset plugs into through its config, so training and eval code stay g
      undone, uint8, size) matches iMF's on a fixed latent batch, pixel-exact or report
      the max difference and why.
   3. *End-to-end parity, if iMF released checkpoints:* load an official iMF-B/2
-     checkpoint into our model (tests/reference already ports iMF) and reproduce its
-     published 1-step FID-50K within 2% relative. If no checkpoint exists, say so and
+     checkpoint (`iMF-B-2.pth`) into our model and reproduce its published 1-step
+     FID-50K (3.39 paper / 3.37 repo, ω = 8.0, interval [0.4, 0.65]) within 2% relative,
+     against iMF's statistics. If no checkpoint exists, say so and
      skip.
   4. *Robustness:* same seed → identical samples and scores; sampling batch size does
      not change results (beyond floating point); class balance exact (50 per class);
