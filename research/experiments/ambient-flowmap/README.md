@@ -134,8 +134,11 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
   FMD 50-frame averages are clean, σ = 0 by default; calibrated σ_raw/√50 as a data option (human).
   M4Raw: reconstruct only the acquired PE lines, then crop (e.g. centre 192×192), no padding (lead).
 - 2026-12-03: one general corruption pipeline (brief): build returns clean data, build_dataset corrupts;
-  clean_frac + ordered ops (`additive`, `blur`); Batch flag for non-Gaussian ops; after PR A. Asked the lead
-  how real-noise datasets (FMD, M4Raw) fit "build returns clean data".
+  clean_frac + ordered ops (`additive`, `blur`); Batch flag for non-Gaussian ops; after PR A. Settled (human,
+  via lead): build returns the observed Batch (σ = 0 where clean); real-noise datasets require corruption none
+  (assert unless all σ are 0); no torchvision in nrfm: blur golden outputs from a separate env.
+- 2026-12-03: M4Raw (lead): align repetitions (per slice/coil complex scale) before averaging or differencing;
+  the analysis must show whether the aligned difference is noise-like (zero mean, no structure).
 - 2026-12-03: nearest-neighbour similarity (`nn_similarity`, DINOv2 / raw features, cosine, exact search)
   is the PR after PR A merges; order stays PR A, FMD, M4Raw, then this (brief).
 - 2026-12-03: general final evaluation, ImageNet to iMF's protocol (brief): per-dataset `final_eval:` config,
