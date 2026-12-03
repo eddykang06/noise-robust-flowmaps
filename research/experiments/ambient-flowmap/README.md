@@ -360,7 +360,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61664729 | CPU suite on main 0adf283 (#11 + #12) | `pr-cpu.sbatch` | 4G / 0:20 | 146 passed; run ids equal the pins |
 | 61665111, 61665763, 61667332 | nn-in-final_eval CPU tests | `pr-cpu.sbatch` | 4G / 0:20 | 2 failures (cache stream opened on a hit; histogram on identical values), then 151, then 152 passed |
 | 61665765 | nn-in-final_eval GPU check (gpu partitions, 8 CPUs) | `nn-fe-check.sbatch` | 40G / 8:00 | spiral passed (both references); ImageNet failed: imported run dir predated #11 |
-| 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | running |
+| 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | running; ~60 images/s (fp32 ViT-L on an RTX 8000), so near the 8 h limit; cache made resumable on the branch (bf448ff, CPU 61680541) for a rerun |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
