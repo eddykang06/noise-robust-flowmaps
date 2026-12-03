@@ -17,6 +17,7 @@ for metrics is class-balanced posterior means of the validation split.
 """
 
 import hashlib
+import io
 import json
 from dataclasses import replace
 from functools import cache
@@ -143,6 +144,30 @@ def to_images(x: torch.Tensor) -> torch.Tensor:
     mean, std = (torch.from_numpy(a).to(DEVICE) for a in (MEAN, STD))
     images = [vae().decode(z.to(DEVICE).float() * std + mean).sample for z in x.split(BATCH)]
     return (127.5 * torch.cat(images) + 128).clamp(0, 255).to(torch.uint8)
+
+
+def center_crop(raw: bytes, size: int = 256) -> np.ndarray:
+    """ADM's center_crop_arr (guided-diffusion), as iMF's preparation: halve by box filter while
+    the short side is at least twice `size`, bicubic to `size`, center crop; uint8 HWC."""
+    from PIL import Image
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    while min(*image.size) >= 2 * size:
+        image = image.resize(tuple(x // 2 for x in image.size), resample=Image.BOX)
+    scale = size / min(*image.size)
+    image = image.resize(tuple(round(x * scale) for x in image.size), resample=Image.BICUBIC)
+    arr = np.array(image)
+    top, left = (arr.shape[0] - size) // 2, (arr.shape[1] - size) // 2
+    return arr[top:top + size, left:left + size]
+
+
+def real(split: str):
+    """The split's raw images (ILSVRC/imagenet-1k Parquet under <root>/imagenet/hf), center-cropped,
+    one chunk per shard in shard order."""
+    files = sorted((root() / "imagenet" / "hf" / "data").glob(f"{SPLITS[split]}-*.parquet"))
+    assert files, f"no raw {split} shards under {root() / 'imagenet' / 'hf'}"
+    for f in files:
+        images = pq.read_table(f, columns=["image"]).column("image").to_pylist()
+        yield torch.from_numpy(np.stack([center_crop(r["bytes"]) for r in images])).permute(0, 3, 1, 2)
 
 
 def figure(cfg: Config, data: Batch, ref: Batch, generated: dict, path):
