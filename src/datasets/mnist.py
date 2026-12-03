@@ -57,6 +57,10 @@ def to_images(x: torch.Tensor) -> torch.Tensor:
     return ((x.clamp(-1, 1) + 1) * 127.5).round().to(torch.uint8).expand(-1, 3, -1, -1)
 
 
+def real(split: str):
+    yield to_images(load(split)[0])
+
+
 def figure(cfg: Config, data: Batch, ref: Batch, generated: dict, path):
     image_grid(to_images(ref.x[:8]), {k: to_images(x[:8]) for k, x in generated.items()}, path)
 

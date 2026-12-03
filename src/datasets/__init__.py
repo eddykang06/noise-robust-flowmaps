@@ -5,7 +5,8 @@
     figure(cfg, data, ref, generated, path)  a figure of true against generated samples
     ON_DEVICE                                whether the training set is moved to the GPU whole
 
-and image datasets `to_images(x) -> uint8 [B, 3, H, W]` for the image metrics. Prepared files
+and image datasets `to_images(x) -> uint8 [B, 3, H, W]` for the image metrics, and
+`real(split)`, the split's real images as uint8 [B, 3, H, W] chunks (scripts/nn_similarity.py). Prepared files
 live under `root()`: `$NRFM_DATA`, by default `data/` in the repository (scripts/prepare_data.py).
 A new dataset is one module here plus one entry below.
 """

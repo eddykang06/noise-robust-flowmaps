@@ -1,0 +1,74 @@
+"""Nearest-neighbour similarity, model-agnostic: for each sample, the cosine similarity to its
+nearest neighbour in a reference set (and that neighbour's index), by exact search on features
+from `NN_FEATURES`. It takes plain tensors, so it scores samples from any model against any
+reference (scripts/nn_similarity.py).
+
+Features: `raw`, the flattened values (vectors, or images as pixels); `dinov2`, the class-token
+embedding of DINOv2 ViT-L/14 (facebookresearch/dinov2 at a pinned commit) for uint8 images
+[B, C, H, W], C = 1 or 3, resized to 224 x 224 (bicubic, antialiased) and ImageNet-normalized.
+"""
+
+from functools import cache
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DINOV2 = "9c7e3245797cf7be5b5729445a4af1272bd610df"
+MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
+
+
+@cache
+def dinov2():
+    from src.datasets import root
+    torch.hub.set_dir(root() / "weights" / "hub")
+    return torch.hub.load(f"facebookresearch/dinov2:{DINOV2}", "dinov2_vitl14", trust_repo=True).eval().to(DEVICE)
+
+
+@torch.no_grad()
+def dinov2_features(images: torch.Tensor) -> torch.Tensor:
+    mean, std = (torch.tensor(v, device=DEVICE).view(1, 3, 1, 1) for v in (MEAN, STD))
+    out = []
+    for chunk in images.split(256):
+        x = chunk.to(DEVICE).float().div(255).expand(-1, 3, -1, -1)
+        x = F.interpolate(x, size=(224, 224), mode="bicubic", antialias=True, align_corners=False)
+        out.append(dinov2()((x - mean) / std).float())
+    return torch.cat(out)
+
+
+NN_FEATURES = {"raw": lambda x: x.flatten(1).float().to(DEVICE), "dinov2": dinov2_features}
+
+
+@torch.no_grad()
+def nn_similarity(samples: torch.Tensor, reference, features: str, batch: int = 4096) -> tuple[torch.Tensor, torch.Tensor]:
+    """Per sample, the largest cosine similarity to `reference` and the index of that neighbour.
+    `reference` is a tensor or an iterable of tensors (chunks, indexed in order)."""
+    embed = NN_FEATURES[features]
+    s = F.normalize(embed(samples), dim=1)
+    best = torch.full((len(s),), -float("inf"), device=DEVICE)
+    index = torch.zeros(len(s), dtype=torch.long, device=DEVICE)
+    offset = 0
+    for chunk in [reference] if torch.is_tensor(reference) else reference:
+        r = F.normalize(embed(chunk), dim=1)
+        for i in range(0, len(s), batch):
+            sim, j = (s[i:i + batch] @ r.T).max(1)
+            better = sim > best[i:i + batch]
+            best[i:i + batch] = torch.where(better, sim, best[i:i + batch])
+            index[i:i + batch] = torch.where(better, j + offset, index[i:i + batch])
+        offset += len(chunk)
+    return best.cpu(), index.cpu()
+
+
+def load_array(path) -> torch.Tensor:
+    """An image or vector file: npz (`arr_0`, else its only array) or pt (a tensor, or a dict with
+    `x`). uint8 NHWC images (last axis 1 or 3) are returned as NCHW."""
+    if str(path).endswith(".pt"):
+        obj = torch.load(path, map_location="cpu")
+        x = obj["x"] if isinstance(obj, dict) else obj
+    else:
+        z = np.load(path)
+        x = torch.from_numpy(z["arr_0"] if "arr_0" in z.files else z[z.files[0]])
+    if x.dtype == torch.uint8 and x.ndim == 4 and x.shape[-1] in (1, 3) and x.shape[1] not in (1, 3):
+        x = x.permute(0, 3, 1, 2)
+    return x
