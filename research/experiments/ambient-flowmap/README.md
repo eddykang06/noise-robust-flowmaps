@@ -129,6 +129,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-03: hardening merged: PR #5 (main e8443f1, merged from the human's account before the review fix) and
+  follow-up PR #6 (main 68fec21: ImageNet generator train.steps restored to 100000, estimator 50000; every
+  config's run id pinned to main's), merged by this agent after the lead's review.
 - 2026-12-02: no strict accuracy bar for now, push the setup (human). Estimator: EMA of its weights (0.999)
   scores and labels, 50k steps by default (human, via the lead; replaces the 100k default).
   Uncertainty mode stabilized (s = softplus + 0.01; it diverged to NaN on an RTX 8000).
@@ -224,6 +227,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61611942 | final 100k-step fits, D = 64 / 8 × both modes (afterok:61611940; gpu partitions, `--cpus-per-task=2`) | `harden-fits.sbatch` | 3G / 1:00 | cancelled (human: superseded by the EMA version) |
 | 61612375 | hardening CPU tests, head 6d04e27 (EMA) | `harden-cpu.sbatch` | 4G / 0:20 | 100 passed |
 | 61612376 | final fits, 50k steps + EMA, D = 64 / 8 × both modes (afterok:61612375) | `harden-fits.sbatch` | 3G / 1:00 | 7 min 41 s, peak 0.9 GB: D = 64 RMS 0.098 / 0.098 (theory 0.090), D = 8 0.289 / 0.290 (0.289), coverage 0.98 / 0.99 |
+| 61613156 | run ids of every config, main 0c90585 vs PR (`--partition=short`) | scratchpad | 1G / 0:05 | all equal |
+| 61613295 | CPU tests, PR #6 head 3a4d298 | `harden-cpu.sbatch` | 4G / 0:20 | 101 passed |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -353,7 +358,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-PR #5 (sigma-harden, head 6d04e27) is open for the lead's review; merge after it (human-authorized).
+Await the human's next experiment; the σ estimator is on main (68fec21).
 
 ## Blocked on
 
