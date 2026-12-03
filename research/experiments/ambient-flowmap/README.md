@@ -493,7 +493,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 Merged by the human: #8 FMD, #9 final eval, #10 nn-similarity, #11 corruption, #12 iMF-B/2 parity (main 0adf283;
 CPU 61664729: 146 passed). **Open: #13 nn_similarity in final_eval**
-(https://github.com/eddykang06/noise-robust-flowmaps/pull/13), carrying the #9/#10 fixes the merges missed.
+(https://github.com/eddykang06/noise-robust-flowmaps/pull/13), carrying the #9/#10 fixes the merges missed; review fix: crash-safe resumable cache (1cbb840, CPU 61711370: 154 passed).
 iMF-B/2 (1 step, ω 8) vs ImageNet train (DINOv2 cosine): median 0.708, p90 0.892, p99 0.946, 0.68% > 0.95
 (61667333; DINOv2 cache of 1.28M train images now on disk). #12's IS gap and M4Raw stay with the human.
 
