@@ -133,6 +133,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
   analyses first, sent to the lead; lead reviews before merge. One PR per dataset is fine (lead).
   FMD 50-frame averages are clean, σ = 0 by default; calibrated σ_raw/√50 as a data option (human).
   M4Raw: reconstruct only the acquired PE lines, then crop (e.g. centre 192×192), no padding (lead).
+- 2026-12-03: nearest-neighbour similarity (`nn_similarity`, DINOv2 / raw features, cosine, exact search)
+  is the PR after PR A merges; order stays PR A, FMD, M4Raw, then this (brief).
 - 2026-12-03: general final evaluation, ImageNet to iMF's protocol (brief): per-dataset `final_eval:` config,
   `final_reference(cfg)`, `scripts/final_eval.py`; parity bars fixed in advance (ADM's TF evaluator vs ours:
   FID ±0.1, IS ±1%, P/R ±0.01; decoding vs iMF's; official iMF-B/2 1-step FID-50K within 2%; robustness).
