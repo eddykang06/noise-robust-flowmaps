@@ -475,8 +475,8 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Open PRs (the human merges): FMD #8 (merged into main a20e88e), final eval PR A #9 (a82fa23; bars 1, 2, 4;
-iMF statistics primary, ADM beside), nn-similarity #10 (5b8cfc4). Next: the general corruption pipeline
+Open PRs (the human merges): FMD #8 (merged into main a20e88e), final eval PR A #9 (f7ef53b; bars 1, 2, 4; clear errors without final_eval / final_reference;
+iMF statistics primary, ADM beside), nn-similarity #10 (27e4cc9); both reviewed by the lead. Next: the general corruption pipeline
 (torchvision in requirements, TF32 off in one shared place); then PR B (official iMF-B/2 parity) after #9
 merges. M4Raw on hold.
 
