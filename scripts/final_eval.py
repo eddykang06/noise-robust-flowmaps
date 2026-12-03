@@ -1,6 +1,7 @@
 """Final evaluation of a run's EMA network, configured by its `final_eval` section.
 
-For every sampler step count in `steps` and guidance scale in `omega`, draws `n_samples` samples
+For every sampler step count in `steps` and guidance scale in `omega` (guidance on the interval
+`interval` = [t_min, t_max]), draws `n_samples` samples
 from the same seeded noise (labels arange(n) % classes if `class_balanced`, else the null class),
 scores them with `metrics` (src/metrics.py: FINAL) against the dataset's `final_reference(cfg)`
 and appends one record (kind final_eval) to the runs file. A record names the checkpoint step,
@@ -13,7 +14,7 @@ with all of these is skipped, so a rerun or resumed evaluation appends nothing t
 import argparse
 import json
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import torch
@@ -37,6 +38,8 @@ def labels(cfg: Config, n: int):
 def final_eval(run_dir: Path, overrides: list[str] = ()):
     trained, net, step = load_run(run_dir)
     cfg = Config(**override(asdict(trained), overrides))
+    t_min, t_max = cfg.final_eval["interval"]
+    cfg = replace(cfg, sampler={**cfg.sampler, "t_min": t_min, "t_max": t_max})
     fe, n = cfg.final_eval, cfg.final_eval["n_samples"]
     ref = DATASETS[cfg.data["name"]].final_reference(cfg)
     eps = torch.randn((n, *ref["shape"]), generator=torch.Generator().manual_seed(cfg.seed)).to(DEVICE)

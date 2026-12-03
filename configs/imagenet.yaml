@@ -51,8 +51,13 @@ final_eval:               # scripts/final_eval.py; not part of run_id. iMF's pro
   n_samples: 50000        # FID-50K
   class_balanced: true    # 50 per class
   steps: [1, 2]
-  omega: [1.0, 2.0, 4.0, 6.0, 8.0]   # guidance on [sampler.t_min, sampler.t_max]
-  reference: adm/VIRTUAL_imagenet256_labeled.npz   # ADM's reference batch, under the data root
+  omega: [1.0, 2.0, 4.0, 6.0, 8.0]   # includes iMF-B/2's published 8.0
+  interval: [0.4, 0.65]   # guidance interval [t_min, t_max], iMF-B/2's published setting
+  reference:              # files under the data root
+    stats:                # FID against each; the first is `fid`, the others `fid_<name>`
+      imf: weights/imf/imagenet_256_fid_stats.npz      # iMF's ImageNet-train statistics (primary)
+      adm: adm/VIRTUAL_imagenet256_labeled.npz          # ADM's reference batch statistics
+    images: adm/VIRTUAL_imagenet256_labeled.npz          # precision/recall reference batch (10k)
   metrics: [fid, is, precision_recall]
 
 train:

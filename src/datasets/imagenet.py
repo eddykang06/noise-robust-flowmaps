@@ -118,17 +118,22 @@ def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
 
 
 def final_reference(cfg: Config) -> dict:
-    """ADM's reference batch `final_eval.reference` (a path under the data root, e.g.
-    adm/VIRTUAL_imagenet256_labeled.npz): its stored ImageNet-train statistics `mu`, `sigma`,
-    and our features of its images (`arr_0`, uint8 NHWC) for precision/recall, as ADM's
-    evaluator uses them."""
+    """`final_eval.reference.stats`: named FID statistics, npz files under the data root holding
+    `mu`, `sigma` (ADM's reference batch) or `ref_mu`, `ref_sigma` (iMF's), the first primary;
+    `final_eval.reference.images`: a reference image batch (`arr_0`, uint8 NHWC; ADM's) whose
+    features precision/recall use, as ADM's evaluator does."""
     from src.metrics import FEATURES
-    path = root() / cfg.final_eval["reference"]
-    ref = np.load(path)
-    feats, _ = FEATURES[cfg.metric["features"]](torch.from_numpy(ref["arr_0"]).permute(0, 3, 1, 2))
-    return {"mu": ref["mu"].astype(np.float64), "sigma": ref["sigma"].astype(np.float64), "features": feats,
-            "shape": (cfg.model["in_channels"], cfg.model["input_size"], cfg.model["input_size"]),
-            "source": {"file": path.name, "sha256": sha256(path)}}
+    ref, stats, source = cfg.final_eval["reference"], {}, {}
+    for name, file in ref["stats"].items():
+        z = np.load(root() / file)
+        key = "" if "mu" in z.files else "ref_"
+        stats[name] = (z[key + "mu"].astype(np.float64), z[key + "sigma"].astype(np.float64))
+        source[name] = {"file": file, "sha256": sha256(root() / file)}
+    images = np.load(root() / ref["images"])["arr_0"]
+    feats, _ = FEATURES[cfg.metric["features"]](torch.from_numpy(images).permute(0, 3, 1, 2))
+    source["images"] = {"file": ref["images"], "sha256": sha256(root() / ref["images"])}
+    return {"stats": stats, "features": feats, "source": source,
+            "shape": (cfg.model["in_channels"], cfg.model["input_size"], cfg.model["input_size"])}
 
 
 @torch.no_grad()

@@ -12,8 +12,8 @@ import yaml
 from scripts.final_eval import final_eval, labels
 from src.config import kwargs, load
 from src.datasets import imagenet, mnist, sha256
-from src.metrics import (FEATURES, class_score, frechet, frechet_stats, inception_score, mean_cov,
-                         precision_recall)
+from src.metrics import (FEATURES, class_score, fid_scores, frechet, frechet_stats, inception_score,
+                         mean_cov, precision_recall)
 from src.models import MODELS
 
 SMALL = ["final_eval.n_samples=96", "final_eval.steps=[1, 2]"]
@@ -101,17 +101,35 @@ def fake_features(monkeypatch):
     return seen
 
 
-def test_imagenet_reference_is_adm_statistics_and_our_features(tmp_path, monkeypatch, fake_features):
+def test_imagenet_reference_is_named_statistics_and_adm_features(tmp_path, monkeypatch, fake_features):
     monkeypatch.setenv("NRFM_DATA", str(tmp_path))
     rng = np.random.default_rng(0)
     (tmp_path / "adm").mkdir()
     arr = rng.integers(0, 256, (5, 8, 8, 3), dtype=np.uint8)
     np.savez(tmp_path / "adm" / "ref.npz", arr_0=arr, mu=np.arange(6.0), sigma=np.eye(6))
-    ref = imagenet.final_reference(load("configs/imagenet.yaml", ["slug=test", "final_eval.reference=adm/ref.npz"]))
-    assert np.array_equal(ref["mu"], np.arange(6.0)) and np.array_equal(ref["sigma"], np.eye(6))
+    np.savez(tmp_path / "imf.npz", ref_mu=np.ones(6), ref_sigma=2 * np.eye(6))   # iMF's keys
+    cfg = load("configs/imagenet.yaml", ["slug=test", "final_eval.reference={stats: {imf: imf.npz, adm: adm/ref.npz}, "
+                                                      "images: adm/ref.npz}"])
+    ref = imagenet.final_reference(cfg)
+    assert list(ref["stats"]) == ["imf", "adm"]
+    assert np.array_equal(ref["stats"]["imf"][1], 2 * np.eye(6)) and np.array_equal(ref["stats"]["adm"][0], np.arange(6.0))
     assert torch.equal(fake_features[0], torch.from_numpy(arr).permute(0, 3, 1, 2))
     assert ref["shape"] == (4, 32, 32)
-    assert ref["source"] == {"file": "ref.npz", "sha256": sha256(tmp_path / "adm" / "ref.npz")}
+    assert ref["source"]["images"] == {"file": "adm/ref.npz", "sha256": sha256(tmp_path / "adm" / "ref.npz")}
+    assert ref["source"]["imf"]["sha256"] == sha256(tmp_path / "imf.npz")
+
+
+def test_fid_against_each_reference_first_is_primary():
+    feats = torch.randn(4000, 3, generator=torch.Generator().manual_seed(0))
+    mu, sigma = mean_cov(feats)
+    out = fid_scores(feats, {"imf": (mu, sigma), "adm": (mu + np.array([1.0, 0, 0]), sigma)})
+    assert out["fid"] == pytest.approx(0, abs=1e-9) and out["fid_adm"] == pytest.approx(1.0, abs=1e-9)
+
+
+def test_guidance_interval_reaches_the_sampler(run_dir, tmp_path):
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]", "final_eval.interval=[0.4, 0.65]"])
+    sampler = records(tmp_path, "a")[0]["setting"]["sampler"]
+    assert (sampler["t_min"], sampler["t_max"]) == (0.4, 0.65)
 
 
 def test_mnist_reference_is_the_whole_split(tmp_path, monkeypatch, fake_features):
@@ -122,4 +140,4 @@ def test_mnist_reference_is_the_whole_split(tmp_path, monkeypatch, fake_features
              labels=rng.integers(0, 10, 30, dtype=np.uint8))
     ref = mnist.final_reference(load("configs/mnist.yaml", ["slug=test"]))
     assert len(ref["features"]) == 30 and ref["shape"] == (1, 32, 32)
-    assert np.allclose(ref["mu"], mean_cov(ref["features"])[0])
+    assert np.allclose(ref["stats"]["test"][0], mean_cov(ref["features"])[0])

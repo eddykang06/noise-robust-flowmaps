@@ -54,6 +54,7 @@ final_eval:               # scripts/final_eval.py; not part of run_id
   class_balanced: false   # true: as many samples per arm (class-conditional runs)
   steps: [1, 2]
   omega: [1.0]
+  interval: [0.0, 1.0]       # guidance interval [t_min, t_max]
   reference: 20251203     # seed of the fresh reference samples, the same for every run
   metrics: [wasserstein2]
 

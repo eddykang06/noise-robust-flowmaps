@@ -51,6 +51,7 @@ final_eval:               # scripts/final_eval.py; not part of run_id
   class_balanced: true    # 1,000 per digit
   steps: [1, 2]
   omega: [1.0]
+  interval: [0.0, 1.0]       # guidance interval [t_min, t_max]
   reference: test         # the whole test split
   metrics: [fid, is, precision_recall, accuracy]
 

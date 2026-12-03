@@ -61,7 +61,7 @@ def final_reference(cfg: Config) -> dict:
     feats, _ = FEATURES[cfg.metric["features"]](to_images(x))
     mu, sigma = mean_cov(feats)
     path = root() / "mnist" / f"{split}.npz"
-    return {"mu": mu, "sigma": sigma, "features": feats, "shape": tuple(x.shape[1:]),
+    return {"stats": {split: (mu, sigma)}, "features": feats, "shape": tuple(x.shape[1:]),
             "source": {"file": path.name, "sha256": sha256(path)}}
 
 

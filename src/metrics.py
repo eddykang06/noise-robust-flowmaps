@@ -16,7 +16,7 @@ Generated samples of a class-conditional run carry the reference's labels, in it
 `FINAL[name](feats, probs, y, ref) -> dict` are scripts/final_eval.py's metrics, on what
 `final_features` returns for the samples (labels `y`, None if unconditional) against the
 dataset's `final_reference(cfg)`. Image metrics follow ADM's evaluator (openai/guided-diffusion,
-evaluations/evaluator.py): FID against the reference's stored statistics, the Inception score
+evaluations/evaluator.py): FID against each reference's stored statistics, the Inception score
 averaged over splits of `IS_SPLIT`, and precision/recall with k = `PR_K` against the
 reference's features.
 """
@@ -158,13 +158,20 @@ def final_features(cfg, x: torch.Tensor):
     return FEATURES[cfg.metric["features"]](dataset.to_images(x))
 
 
+def fid_scores(feats: torch.Tensor, stats: dict) -> dict:
+    """FID against each named reference's (mu, sigma): `fid` for the first (primary), `fid_<name>` for the rest."""
+    mine = mean_cov(feats)
+    return {"fid" if i == 0 else f"fid_{name}": frechet_stats(*mine, mu, sigma)
+            for i, (name, (mu, sigma)) in enumerate(stats.items())}
+
+
 def inception_score(probs: torch.Tensor) -> float:
     return float(np.mean([class_score(p) for p in probs.split(IS_SPLIT)]))
 
 
 FINAL = {
     "wasserstein2": lambda feats, probs, y, ref: spiral_score(feats, y, ref["batch"]),
-    "fid": lambda feats, probs, y, ref: {"fid": frechet_stats(*mean_cov(feats), ref["mu"], ref["sigma"])},
+    "fid": lambda feats, probs, y, ref: fid_scores(feats, ref["stats"]),
     "is": lambda feats, probs, y, ref: {"is": inception_score(probs)},
     "precision_recall": lambda feats, probs, y, ref: dict(zip(("precision", "recall"),
                                                                 precision_recall(ref["features"], feats, PR_K))),
