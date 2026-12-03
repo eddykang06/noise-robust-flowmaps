@@ -53,12 +53,19 @@ def download(setup: str):
     path.unlink()
 
 
-def fit_noise(raw: np.ndarray) -> tuple[float, float]:
-    """(a, b) from frames [field, frame, H, W] in 0..255: each pixel's temporal variance against its
-    mean on the [0, 1] scale, by least squares, over pixels never at 0 or 255 (clipped)."""
+def fit_noise(raw: np.ndarray, bins: int = 64) -> tuple[float, float]:
+    """(a, b) from frames [field, frame, H, W] in 0..255 on the [0, 1] scale: pixels binned by their
+    temporal mean, each bin's mean variance against its mean intensity, least squares weighted by bin
+    size, over bins with under 0.1% of frames clipped at 0 or 255. Dropping whole intensity bins, not
+    single pixels that clipped, avoids selecting low-variance draws."""
     z = raw.astype(np.float64) / 255
-    ok = (raw.min(1) > 0) & (raw.max(1) < 255)
-    a, b = np.polyfit(z.mean(1)[ok], z.var(1, ddof=1)[ok], 1)
+    mean, var = z.mean(1).ravel(), z.var(1, ddof=1).ravel()
+    clipped = ((raw == 0) | (raw == 255)).mean(1).ravel()
+    idx = np.minimum((mean * bins).astype(int), bins - 1)
+    count = np.bincount(idx, minlength=bins)
+    ok = (count > 0) & (np.bincount(idx, clipped, bins) < 1e-3 * np.maximum(count, 1))
+    m, v = (np.bincount(idx, w, bins)[ok] / count[ok] for w in (mean, var))
+    a, b = np.polyfit(m, v, 1, w=np.sqrt(count[ok]))
     return float(a), float(b)
 
 
