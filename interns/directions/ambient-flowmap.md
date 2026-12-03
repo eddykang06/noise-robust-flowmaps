@@ -89,7 +89,19 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
-## Now: σ estimator trains to convergence (human, 2026-12-03)
+## Now: end-to-end check of the σ pipeline on main (human, 2026-12-03)
+
+On main (b87adfe or later), no code changes unless a bug turns up. One short GPU job:
+spiral D = 64, n = 100k, 50% clean, σ² ~ U[0, 1], seed 42.
+1. `scripts/estimate_sigma.py` with the config defaults; report stop step and
+   noisy-point RMS.
+2. Train oracle (true σ) and plug-in (`data.sigma_hat=<labels>`) for 5k updates each,
+   eval at 5k (W2 at 1, 2, 4, 8 steps).
+Pass if: no errors; the labels file is accepted (fingerprint); the two runs have
+different run ids; plug-in's W2 is within 10% of oracle's at 2 and 8 steps. Report job
+IDs and numbers; a bug found here goes in a PR, reviewed by the lead.
+
+## Done: σ estimator trains to convergence (human, 2026-12-03)
 
 One PR off main, replacing the fixed step count. The estimator must be trained
 sufficiently on any data, so stop on a held-out plateau:
