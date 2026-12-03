@@ -3,7 +3,8 @@
     python -m scripts.estimate_sigma <labels.pt> --config configs/ambient_imf.yaml [key=value ...]
 
 Fits the estimator on the clean points of the training set the config builds, labels the noisy
-points, saves {sigma_hat[, s]} for the whole training set to <labels.pt> and appends one record
+points, saves {sigma_hat[, s], fingerprint} for the whole training set to <labels.pt> (training
+checks the fingerprint against its config's data, corruption and seed) and appends one record
 to the runs file. Train on the labels with the same config plus `data.sigma_hat=<labels.pt>`.
 The true sigma of the noisy points is used only to score the labels.
 """
@@ -16,7 +17,7 @@ from pathlib import Path
 import torch
 
 from src.config import REPO, load
-from src.sigma_estimator import checks, fit, label
+from src.sigma_estimator import checks, fingerprint, fit, label
 from src.training import build_dataset, git_state
 
 parser = argparse.ArgumentParser()
@@ -26,6 +27,8 @@ parser.add_argument("overrides", nargs="*", help="dotted key=value, e.g. sigma_e
 args = parser.parse_intermixed_args()
 cfg = load(args.config, args.overrides)
 est = cfg.sigma_estimator
+if est is None:
+    parser.error(f"{args.config} has no sigma_estimator section; copy the one in configs/ambient_imf.yaml")
 
 torch.manual_seed(cfg.seed)
 data = build_dataset(cfg).to("cuda")
@@ -33,7 +36,7 @@ noisy = data.sigma > 0
 g, held, n_fit, n_hold = fit(data.x[~noisy], est, cfg.seed)
 out = Path(args.labels)
 out.parent.mkdir(parents=True, exist_ok=True)
-torch.save(label(g, data.x, noisy), out)
+torch.save({**label(g, data.x, noisy), "fingerprint": fingerprint(cfg)}, out)
 
 content = {"seed": cfg.seed, "data": cfg.data, "corruption": cfg.corruption, "sigma_estimator": est}
 digest = hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()[:8]

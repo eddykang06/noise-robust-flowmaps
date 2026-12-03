@@ -12,12 +12,22 @@ Flat data (the spiral) only for now. The section `sigma_estimator` of the config
 `batch`, `lr`, `sigma_min`, `sigma_max` and `uncertainty`.
 """
 
+import hashlib
+import json
 import math
 
 import torch
 from torch import nn
 
 BINS = (0.0, 0.25, 0.5, 0.75, 1.0)  # sigma bins of `checks`
+
+
+def fingerprint(cfg) -> str:
+    """What a labels file must match: the training set's data (but for `sigma_hat` and
+    `keep_noisy`, which act after labelling), corruption and seed."""
+    data = {k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "keep_noisy")}
+    content = {"data": data, "corruption": cfg.corruption, "seed": cfg.seed}
+    return hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
 def net(dim: int, uncertainty: bool) -> nn.Module:
