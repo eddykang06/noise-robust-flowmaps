@@ -129,6 +129,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-03: end-to-end check of the σ pipeline on main b87adfe (brief): estimate, then oracle and plug-in 5k
+  updates each; pass if no errors, labels accepted, distinct run ids, plug-in W2 within 10% at 2 and 8 steps.
 - 2026-12-03: σ estimator is infrastructure (human): PR #7 merged after midnight (main b87adfe), patience 20;
   no further tuning unless a dataset's reported error is poor. Focus returns to theory and flow-map training.
 - 2026-12-03: σ estimator trains to convergence (brief): fixed validation set, best EMA weights, plateau
@@ -237,6 +239,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61614139 | convergence fits D = 64 / 8, defaults (gpu partitions, `--cpus-per-task=2`) | `conv-fits.sbatch` | 2G / 1:30 | 57 s, 0.2 GB: both stop at 11k (converged); D = 64 val 0.0915, noisy 0.1072 (fixed 50k: 0.0984); D = 8 val 0.2738, noisy 0.2944 |
 | 61614610 | CPU tests, PR #7 head abe6df4 (patience 20) | `harden-cpu.sbatch` | 4G / 0:20 | 105 passed |
 | 61614603 | convergence fits, patience 20 | `conv-fits.sbatch` | 2G / 1:30 | 2 min 17 s, 0.9 GB: D = 64 stop 42k, val 0.0911, noisy 0.1001; D = 8 stop 26k, val 0.2733, noisy 0.2899 |
+| 61619116 | end-to-end on main b87adfe: estimate_sigma defaults, oracle + plug-in 5k each (gpu partitions, `--cpus-per-task=2`) | `e2e.sbatch` | 3G / 0:45 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -366,7 +369,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Await the human's next experiment; the σ estimator is settled infrastructure on main (b87adfe).
+Report 61619116 against the end-to-end bar; a bug found there goes in a PR for the lead's review.
 
 ## Blocked on
 
