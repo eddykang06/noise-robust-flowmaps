@@ -232,7 +232,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61613156 | run ids of every config, main 0c90585 vs PR (`--partition=short`) | scratchpad | 1G / 0:05 | all equal |
 | 61613295 | CPU tests, PR #6 head 3a4d298 | `harden-cpu.sbatch` | 4G / 0:20 | 101 passed |
 | 61613885 | CPU tests, convergence branch 49e1c6d (`--export=ALL,PR=…/pr-conv`) | `harden-cpu.sbatch` | 4G / 0:20 | 105 passed |
-| 61614139 | convergence fits D = 64 / 8, defaults (gpu partitions, `--cpus-per-task=2`) | `conv-fits.sbatch` | 2G / 1:30 | queued |
+| 61614139 | convergence fits D = 64 / 8, defaults (gpu partitions, `--cpus-per-task=2`) | `conv-fits.sbatch` | 2G / 1:30 | 57 s, 0.2 GB: both stop at 11k (converged); D = 64 val 0.0915, noisy 0.1072 (fixed 50k: 0.0984); D = 8 val 0.2738, noisy 0.2944 |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -362,8 +362,8 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-When 61614139 finishes, push sigma-convergence and open the PR with stop steps and errors; merge only after
-the lead's review.
+PR #7 (sigma-convergence, 49e1c6d) is open for the lead's review, not merged. Its defaults stop early (11k steps;
+D = 64 noisy RMS 0.107 vs 0.098 at fixed 50k); the human or lead picks smaller min_delta or larger patience.
 
 ## Blocked on
 
