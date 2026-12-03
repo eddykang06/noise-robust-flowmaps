@@ -120,7 +120,17 @@ off main. Bars are fixed in advance; report each with its job ID.
    the normalized mean), or it will read posterior noise as σ. Tests: both networks
    satisfy the interface; a short `cnn` fit on MNIST runs without error.
 
-**One PR for all of 1–6** (human). CPU tests first, then GPU jobs. Open the PR with all results; the lead reviews it;
+7. **Estimator training prior = the flow map's time sampler** (human, 2026-12-02; same
+   PR). Default: draw t exactly as the objective does (iMF: logit-normal with the
+   objective's `P_mean`, `P_std`), set σ = β_t/α_t (our linear path: t/(1−t), as one
+   function in `src/path.py`), y = x + σ·η. Make the prior swappable for an ablation,
+   like the networks: `sigma_estimator.prior` selects from a small registry,
+   `flow_schedule` (default), `log_uniform` (keeps `sigma_min`, `sigma_max`),
+   `uniform_t`. Nothing else in the pipeline depends on which prior is used. Tests: the
+   default prior reproduces the objective's t distribution (same seed, same draws);
+   each prior runs a short fit. Item 3's bars apply to the default prior.
+
+**One PR for all of 1–7** (human). CPU tests first, then GPU jobs. Open the PR with all results; the lead reviews it;
 merge only after every bar passes and the lead has reviewed (human-authorized).
 
 ## Done: σ estimator to main, as a PR (human, 2026-12-02)
