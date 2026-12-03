@@ -89,6 +89,37 @@ plug-in, naive (human, 2026-12-02: no clean-only arm for now). Same W2 table (5 
 **3. Clean-count sweep (only if the oracle in 2 recovers the spiral).** 50k noisy
 points fixed, clean points ∈ {1k, 5k, 25k}, 100k updates; arms oracle, plug-in, naive.
 
+## Now: FMD fluorescence-microscopy data pipeline (human, 2026-12-03)
+
+First real-noise application: FMD (Zhang et al., CVPR 2019, arXiv 1812.10366). Runs in
+parallel with the final-eval PRs. One PR off main; lead reviews before merge.
+
+1. **Dataset analysis first** (a short section in your note, before code): the exact
+   layout (setups, fields of view, frames per field, averaging levels, bit depth, size),
+   the standard test split and which subsets the literature reports on (e.g. confocal
+   fish/mice, two-photon mice), the released noise calibration (Poisson a, Gaussian b per
+   image), intensity ranges, and license. Then how we map it onto our setting: which
+   images count as clean (50-frame averages) vs noisy (raw frames or 2–16 averages), the
+   clean/noisy split by field of view (no field in both), per-sample σ after the
+   variance-stabilizing transform, and how the test split stays untouched by training
+   and model selection.
+2. **`src/datasets/fmd.py`** in the `DATASETS` registry, same interface as mnist/
+   imagenet: `build(cfg, corrupt, gen)` returns a `Batch` with **real** noisy images and
+   per-sample `sigma` (0 for clean; calibrated σ after the transform), `reference`,
+   `figure`, `to_images`, `ON_DEVICE`. Here the noise is in the data: `corruption.name:
+   none`, and the clean fraction is a data option (`data.clean_fields` or a fraction).
+   The transform and its inverse live in this module only.
+3. **`scripts/prepare_data.py`** entry (download, unpack, a cached tensor layout under
+   `$NRFM_DATA`); **`configs/fmd.yaml`** (model, budget, `sigma_estimator: cnn`,
+   `final_eval` once that PR lands); run-id pin test extended to it.
+4. **Checks**: CPU unit tests (shapes, split disjointness, test split excluded, sigma
+   only on noisy samples, transform round-trip); after the transform, residuals of
+   noisy images against their 50-frame average have variance ≈ 1 and little spatial
+   correlation (report, don't gate); a short GPU training smoke run with
+   `ambient_imf`. Send me the analysis as soon as it is written.
+
+## Done: general final evaluation, standard for ImageNet: in progress (see below)
+
 ## Now: general final evaluation, standard for ImageNet (human, 2026-12-03)
 
 One PR off main. Training-time monitoring stays as is; add a separate final evaluation
