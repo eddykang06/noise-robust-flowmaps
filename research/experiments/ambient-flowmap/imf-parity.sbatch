@@ -2,13 +2,13 @@
 # PR B (brief, bar 3): official iMF-B/2 (iMF-B-2.pth, sha256 5923f151…) imported as a run directory, then
 # final_eval at iMF's published setting: 1 step, omega 8.0, interval [0.4, 0.65], FID-50K (50 per class) against
 # iMF's ImageNet-train statistics (`fid`; bar: within 2% of 3.39, i.e. 3.32-3.46), ADM's beside (`fid_adm`), IS,
-# precision/recall. Memory an estimate: 50k latents and ADM's 2 GB reference batch on the host.
+# precision/recall. Memory: 61633650 peaked at 2.7 GB before decoding; 50k uint8 images (9.8 GB) now sit on the host.
 #   PR=<pr tree> DESC=... interns/bin/submit <this>
 #SBATCH --partition=gpu_requeue,gpu_quad,gpu
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=12G
+#SBATCH --mem=24G
 #SBATCH --time=02:00:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
