@@ -33,3 +33,9 @@ def test_unset_path_variable_raises(monkeypatch):
     monkeypatch.delenv("NRFM_OUT")
     with pytest.raises(ValueError, match="NRFM_OUT"):
         load("configs/imf.yaml", ARGS)
+
+
+def test_run_id_ignores_final_eval():
+    cfg = load("configs/imagenet.yaml", ["slug=test"])
+    assert cfg.final_eval is not None
+    assert cfg.run_id == replace(cfg, final_eval={**cfg.final_eval, "n_samples": 10}).run_id

@@ -18,7 +18,7 @@ args = parser.parse_args()
 
 runs = []
 for run_dir in args.run_dirs:
-    cfg, net = load_run(run_dir)
+    cfg, net, _ = load_run(run_dir)
     ref = reference(cfg).to("cuda")
     runs.append(figure_run(cfg, build_dataset(cfg), ref, samples(net, cfg, ref)))
 save(runs, args.out)

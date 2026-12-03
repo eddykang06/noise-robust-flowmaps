@@ -2,6 +2,11 @@
 
     build(cfg, corrupt, gen) -> Batch        the observed training set: clean data, then `corrupt`
     reference(cfg, n, gen) -> Batch          n fresh clean samples (with labels) for evaluation
+    final_reference(cfg) -> dict             the real side of scripts/final_eval.py, from
+                                             `final_eval.reference`: `shape` (of one sample),
+                                             `source` (provenance), and the batch (`batch`) or
+                                             named FID statistics (`stats`) and features (`features`)
+                                             its metrics need (src/metrics.py: FINAL)
     figure(cfg, data, ref, generated, path)  a figure of true against generated samples
     ON_DEVICE                                whether the training set is moved to the GPU whole
 
@@ -10,12 +15,23 @@ live under `root()`: `$NRFM_DATA`, by default `data/` in the repository (scripts
 A new dataset is one module here plus one entry below.
 """
 
+import hashlib
 import os
+from functools import cache
 from pathlib import Path
 
 
 def root() -> Path:
     return Path(os.environ.get("NRFM_DATA", Path(__file__).resolve().parents[2] / "data"))
+
+
+@cache
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 24):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 from src.datasets import fmd, imagenet, mnist, spiral  # noqa: E402

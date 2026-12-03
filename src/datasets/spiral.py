@@ -41,6 +41,14 @@ def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
     return observe(pad(sample_clean(n, gen), cfg.data["dim"]))
 
 
+def final_reference(cfg: Config) -> dict:
+    """`final_eval.n_samples` fresh samples from the seed `final_eval.reference`, the same for
+    every run."""
+    seed = cfg.final_eval["reference"]
+    batch = reference(cfg, cfg.final_eval["n_samples"], torch.Generator().manual_seed(seed))
+    return {"batch": batch, "shape": (cfg.data["dim"],), "source": {"seed": seed}}
+
+
 def figure_run(cfg: Config, data: Batch, ref: Batch, generated: dict) -> dict:
     """What `src.plots` draws for one run, in the plane: its records so far and the
     metric's floor, the score of a second, independent clean sample."""

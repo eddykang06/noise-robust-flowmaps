@@ -27,7 +27,7 @@ import torch
 
 from src.config import Config
 from src.data import DEVICE, Batch
-from src.datasets import root
+from src.datasets import root, sha256
 from src.plots import image_grid
 
 ON_DEVICE = False
@@ -117,12 +117,32 @@ def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
     return replace(val[keep], x_std=None)
 
 
+def final_reference(cfg: Config) -> dict:
+    """`final_eval.reference.stats`: named FID statistics, npz files under the data root holding
+    `mu`, `sigma` (ADM's reference batch) or `ref_mu`, `ref_sigma` (iMF's), the first primary;
+    `final_eval.reference.images`: a reference image batch (`arr_0`, uint8 NHWC; ADM's) whose
+    features precision/recall use, as ADM's evaluator does."""
+    from src.metrics import FEATURES
+    ref, stats, source = cfg.final_eval["reference"], {}, {}
+    for name, file in ref["stats"].items():
+        z = np.load(root() / file)
+        key = "" if "mu" in z.files else "ref_"
+        stats[name] = (z[key + "mu"].astype(np.float64), z[key + "sigma"].astype(np.float64))
+        source[name] = {"file": file, "sha256": sha256(root() / file)}
+    images = np.load(root() / ref["images"])["arr_0"]
+    feats, _ = FEATURES[cfg.metric["features"]](torch.from_numpy(images).permute(0, 3, 1, 2))
+    source["images"] = {"file": ref["images"], "sha256": sha256(root() / ref["images"])}
+    return {"stats": stats, "features": feats, "source": source,
+            "shape": (cfg.model["in_channels"], cfg.model["input_size"], cfg.model["input_size"])}
+
+
 @torch.no_grad()
 def to_images(x: torch.Tensor) -> torch.Tensor:
-    """Normalized latents -> uint8 images, undoing iMF's normalization before decoding."""
+    """Normalized latents -> uint8 images, undoing iMF's normalization before decoding and
+    quantizing as iMF does (utils/sample_util.py: clip(127.5 x + 128, 0, 255), truncated)."""
     mean, std = (torch.from_numpy(a).to(DEVICE) for a in (MEAN, STD))
     images = [vae().decode(z.to(DEVICE).float() * std + mean).sample for z in x.split(BATCH)]
-    return ((torch.cat(images).clamp(-1, 1) + 1) * 127.5).round().to(torch.uint8)
+    return (127.5 * torch.cat(images) + 128).clamp(0, 255).to(torch.uint8)
 
 
 def figure(cfg: Config, data: Batch, ref: Batch, generated: dict, path):

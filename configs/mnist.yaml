@@ -46,6 +46,15 @@ metric:
   features: mnist
   n_samples: 10000        # the whole test split
 
+final_eval:               # scripts/final_eval.py; not part of run_id
+  n_samples: 10000
+  class_balanced: true    # 1,000 per digit
+  steps: [1, 2]
+  omega: [1.0]
+  interval: [0.0, 1.0]       # guidance interval [t_min, t_max]
+  reference: test         # the whole test split
+  metrics: [fid, is, precision_recall, accuracy]
+
 train:
   steps: 50000
   batch_size: 64          # one fp32 step peaks at 17 GiB (128: 34 GiB), so it fits a 24 GB GPU

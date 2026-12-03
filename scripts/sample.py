@@ -20,7 +20,7 @@ parser.add_argument("--omega", type=float, required=True, help="guidance scale")
 parser.add_argument("--seed", type=int, required=True)
 args = parser.parse_args()
 
-cfg, net = load_run(args.run_dir)
+cfg, net, _ = load_run(args.run_dir)
 shape = reference(cfg).x.shape[1:]
 gen = torch.Generator("cuda").manual_seed(args.seed)
 eps = torch.randn((args.n, *shape), generator=gen, device="cuda")

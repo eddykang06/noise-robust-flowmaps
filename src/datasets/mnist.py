@@ -15,7 +15,7 @@ from torch import nn
 
 from src.config import Config
 from src.data import DEVICE, Batch
-from src.datasets import root
+from src.datasets import root, sha256
 from src.plots import image_grid
 
 ON_DEVICE = True
@@ -51,6 +51,18 @@ def build(cfg: Config, corrupt, gen: torch.Generator) -> Batch:
 
 def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
     return subset("test", n, gen)
+
+
+def final_reference(cfg: Config) -> dict:
+    """The whole split `final_eval.reference`, on the metric classifier's features."""
+    from src.metrics import FEATURES, mean_cov
+    split = cfg.final_eval["reference"]
+    x, _ = load(split)
+    feats, _ = FEATURES[cfg.metric["features"]](to_images(x))
+    mu, sigma = mean_cov(feats)
+    path = root() / "mnist" / f"{split}.npz"
+    return {"stats": {split: (mu, sigma)}, "features": feats, "shape": tuple(x.shape[1:]),
+            "source": {"file": path.name, "sha256": sha256(path)}}
 
 
 def to_images(x: torch.Tensor) -> torch.Tensor:

@@ -15,7 +15,7 @@ parser.add_argument("run_dir", type=Path)
 parser.add_argument("--steps", type=int, nargs="+")
 args = parser.parse_args()
 
-cfg, net = load_run(args.run_dir)
+cfg, net, _ = load_run(args.run_dir)
 if args.steps:
     cfg = replace(cfg, sampler={**cfg.sampler, "steps": args.steps})
 print(json.dumps(evaluate(net, cfg, reference(cfg).to("cuda"))))

@@ -73,7 +73,7 @@ def test_interrupted_run_resumes_bitwise(tmp, reference_run, monkeypatch):
     cfg = run(tmp, "resume")
     assert metrics(tmp, "resume")[-1] == reference_run[-1]
 
-    _, net = load_run(Path(cfg.out_root) / cfg.slug / cfg.run_id)
+    _, net, _ = load_run(Path(cfg.out_root) / cfg.slug / cfg.run_id)
     assert evaluate(net, cfg, reference(cfg).to("cuda")) == reference_run[-1]
 
 
