@@ -488,7 +488,9 @@ Merged by the human: FMD #8, final eval #9, nn-similarity #10 (main c75dc10). In
   CPU 61637491 → bar 3 rerun 61637492. Open PR B when it reports.
 - **Corruption pipeline PR #11 open** (https://github.com/eddykang06/noise-robust-flowmaps/pull/11, 0ce48d2):
   CPU 141 passed; noise z std 0.9998–1.0000 on spiral/MNIST/ImageNet; spiral draws change (same distribution);
-  uniform spiral noise now a box in observed coordinates; blur would accept ImageNet latents (flagged).
+  uniform spiral noise now a box in observed coordinates. After the lead's review (5abbc85, CPU 61637526: 142
+  passed): datasets declare PIXELS and blur refuses non-pixel data (ImageNet latents); the off-device cache is
+  keyed by the labels' fingerprint, so plug-in and clean-only runs reuse it.
 M4Raw on hold.
 
 ## Blocked on
