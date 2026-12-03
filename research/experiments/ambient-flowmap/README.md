@@ -129,6 +129,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
+- 2026-12-02: project framing adopted (human; `framing.md`, verbatim): ambient training in σ; unknown σ is
+  exact posterior sampling; estimated in t = σ/(1+σ) (categorical posterior + EM for the noise-level
+  distribution); nearly free in high D. Draft paper sections in `paper-sigma-sections.tex`, for the lead.
 - 2026-12-02: verify and harden the σ estimator on main (brief): bitwise checks, full-length bars, label
   fingerprint, config error and README, estimator registry (mlp, cnn); one PR, merged after all bars pass
   and the lead's review.

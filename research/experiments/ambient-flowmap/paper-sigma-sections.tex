@@ -1,0 +1,77 @@
+% Drop-in replacement for progress.tex (Overleaf 4df7d76), from "\textbf{Assumptions:=.}" in
+% Section 1 through the end of Section 2 ("Estimating sigma"), in the framing adopted 2026-12-02
+% (research/experiments/ambient-flowmap/framing.md). Keep the Section 1 "Framing" paragraph above it.
+% Uses \E and \norm from the preamble. Citations are in plain text; add bib keys if wanted.
+
+\textbf{Assumptions.} Training data are pairs $(y, \sigma)$: either clean ($\sigma = 0$) or carrying isotropic Gaussian noise of level $\sigma$,
+\begin{align*}
+    \mathcal{D} = \{(y_i, \sigma_i)\}_{i=1}^N, \qquad y_i = x_i + \sigma_i \gamma_i, \qquad x_i \sim p_0, \qquad \gamma_i \overset{\text{i.i.d.}}{\sim} \mathcal{N}(0,I_d).
+\end{align*}
+Here $\sigma$ is known; Section~\ref{sec:unknown} removes this.
+
+\textbf{Training.} The ambient step below wraps any flow-map loss built from pairs $(z_t, v)$.
+
+\begin{algorithm}[h]
+\caption{Ambient flow map training step (any flow map)}
+\begin{algorithmic}[1]
+\Require a pair $(y, \sigma)$, $\sigma = 0$ if clean; a flow-map loss $\ell_\theta(z_t, t, v)$ built from pairs $(z_t,\, v = \epsilon - x)$
+\State Sample $t$ and noise $\epsilon$ as the flow map does
+\State Keep a noisy sample only if $t > \frac{\sigma}{1+\sigma} + \delta$ \Comment{above its noise level}
+\State $c = \sigma^2 (1-t)^2 / t^2$
+\State $z_t = (1-t)\, y + t\sqrt{1-c}\, \epsilon$ \Comment{add only the missing noise}
+\State $\hat x = \big(y - c\, z_t/(1-t)\big) / (1-c)$ \Comment{unbiased estimate of $x$}
+\State $\hat v = (z_t - \hat x)/t$ \Comment{$\E[\hat v \mid z_t] = \E[\epsilon - x \mid z_t]$}
+\State $\mathcal L = \ell_\theta(z_t, t, \hat v)$ \Comment{any flow-map loss; iMF in Alg.~2}
+\end{algorithmic}
+\end{algorithm}
+
+Since $z_t$ has the law of $(1-t)x + t\epsilon$ and $\E[\hat v \mid z_t] = \E[\epsilon - x \mid z_t]$, the expected loss has the same minimizer as on clean data whenever $\ell_\theta$ uses the data only through $(z_t, v)$ and is a squared error affine in $v$ (conditions below).
+
+% [Keep unchanged: "Conditions for flow map transfer", the list of flow maps that plug in, and
+%  Algorithm 2 "Ambient iMF training step"; in Algorithm 2's Require line write
+%  "$(y, \sigma)$, with $\sigma = 0$ if clean, or a posterior draw if unknown (Section 2)".]
+
+\section{Unknown noise levels}
+\label{sec:unknown}
+
+\textbf{Setting.} We know \emph{which} samples are clean, but not the noisy samples' $\sigma$. Corruption does not depend on content, so clean and noisy samples share the $x$-distribution $p_0$. The noisy pairs $(y, \sigma)$ are i.i.d.\ from $p(y, \sigma) = \pi_\sigma(\sigma)\, (p_0 * \mathcal N(0, \sigma^2 I_d))(y)$, with $\pi_\sigma$ the unknown distribution of noise levels.
+
+\textbf{Unknown $\sigma$ is posterior sampling.} Let $\bar\ell(y, \sigma) = \E_{t, \epsilon}[\mathcal L]$ be the expected loss of Algorithm~1 on a pair.
+
+\emph{Proposition.} If $\tilde\sigma \sim p(\sigma \mid y)$, then $(y, \tilde\sigma)$ has the same law as $(y, \sigma)$, so $\E[\bar\ell(y, \tilde\sigma)] = \E[\bar\ell(y, \sigma)]$ and the two objectives have the same minimizer. If $\tilde\sigma \sim q(\sigma \mid y)$ instead and $|\bar\ell| \le B$ (the margin $\delta$ keeps $c$ away from 1), then
+\begin{align*}
+    \big|\E[\bar\ell(y, \tilde\sigma)] - \E[\bar\ell(y, \sigma)]\big| \le 2B\, \E_y\, \mathrm{TV}\big(q(\cdot \mid y),\, p(\cdot \mid y)\big).
+\end{align*}
+\emph{Proof.} $p(y)\, p(\tilde\sigma \mid y) = p(y, \tilde\sigma)$; for $q$, bound $\int \bar\ell(y, \cdot)\,(q - p) \le 2B\,\mathrm{TV}$ for each $y$. \qquad$\square$
+
+Known $\sigma$ is the case of a point-mass posterior. A point estimate $\hat\sigma(y)$ is the posterior replaced by a point mass, exact only when the posterior is one.
+
+\textbf{Estimating in $t$.} Let $t_\sigma = \sigma/(1+\sigma) \in [0, 1)$, so $\sigma = t_\sigma/(1-t_\sigma)$. The rescaled sample $y/(1+\sigma) = (1 - t_\sigma) x + t_\sigma \gamma$ lies on the noising path at time $t_\sigma$: $t_\sigma$ is the noisy sample's time on the path (its noise fraction; $\mathrm{SNR} = 1/\sigma^2$). The map is a bijection, so a posterior over $t_\sigma$ is a posterior over $\sigma$ and the Proposition holds unchanged. In $t_\sigma$, Algorithm~1 reads: keep if $t > t_\sigma + \delta$; $c = \big(t_\sigma (1-t) / (t(1 - t_\sigma))\big)^2$. We estimate $t_\sigma$, and report $\hat\sigma = \hat t_\sigma/(1 - \hat t_\sigma)$, because
+\begin{enumerate}
+    \item $t_\sigma$ is bounded: a posterior on $[0, 1)$ needs no range $[\sigma_\text{min}, \sigma_\text{max}]$;
+    \item its error is the one training feels: the window is $t > t_\sigma + \delta$, so an error in $t_\sigma$ shifts it one for one.
+\end{enumerate}
+
+\textbf{Estimator.} Bin $[0, 1)$ into $K$ intervals and train a classifier $g_\phi(y) \in \Delta^{K-1}$ on pairs simulated from the clean data under the reference prior $\pi_0 = \mathcal U[0, 1)$. The expected cross-entropy is a proper scoring rule, so its minimizer is the posterior under $\pi_0$, $g^*(y)_k = p_{\pi_0}(k \mid y) \propto p(y \mid k)\, \pi_0(k)$ (neural posterior estimation; Papamakarios \& Murray, 2016). Reweighting gives the posterior under any prior $\pi$, $q_\pi(k \mid y) \propto g(y)_k\, \pi(k)/\pi_0(k)$. The noise-level distribution is estimated from the noisy set by EM for a mixing distribution (Laird, 1978), whose fixed point maximizes the marginal likelihood $\prod_i \sum_k p(y_i \mid k)\, \pi(k)$:
+\begin{align*}
+    \pi_{m+1}(k) = \frac{1}{|\mathcal D_\text{corr}|} \sum_{y \in \mathcal D_\text{corr}} q_{\pi_m}(k \mid y).
+\end{align*}
+
+\begin{algorithm}[h]
+\caption{Posterior over each noisy sample's time (clean data only)}
+\begin{algorithmic}[1]
+\Require $\mathcal D_\text{clean}$, $\mathcal D_\text{corr}$; bins $0 = b_0 < \dots < b_K = 1$; $\pi_0 = \mathcal U[0,1)$
+\Repeat \Comment{neural posterior estimation}
+\State $x \sim \mathcal D_\text{clean}$; \ $t \sim \pi_0$; \ $\gamma \sim \mathcal N(0, I_d)$
+\State $y = x + \frac{t}{1-t}\, \gamma$ \Comment{corrupt it ourselves: true time known}
+\State $\mathcal L = -\log g_\phi(y)_{k(t)}$; update $\phi$ \Comment{cross-entropy over bins}
+\Until{converged}
+\State $\pi \gets \pi_0$; repeat $\pi(k) \gets \mathrm{mean}_{y \in \mathcal D_\text{corr}}\, q_\pi(k \mid y)$ until converged \Comment{noise-level distribution}
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Training with unknown $\sigma$.} Each time a noisy $y$ is used, draw $k \sim q_\pi(\cdot \mid y)$, $\tilde t$ uniform in bin $k$, $\tilde\sigma = \tilde t/(1 - \tilde t)$, and run Algorithm~2 with $(y, \tilde\sigma)$. The bins and the reference prior are a discretization: refine $K$ until results stop changing, and widen the top bin's cutoff if $\pi$ puts mass there.
+
+\textbf{Why it is cheap in high dimension.} If the data lie near a $k$-dimensional set in $\mathbb R^d$, the $d - k$ directions off it contain only noise, so $\log\sigma = \mathrm{logit}\, t_\sigma$ is identified to $\approx 1/\sqrt{2(d - k)}$ and the posterior over $t_\sigma$ has width $\approx t_\sigma(1 - t_\sigma)/\sqrt{2(d - k)}$. As $d - k$ grows the posterior tends to a point mass, the bound above vanishes, and a point estimate becomes exact; in low dimension the full posterior is needed. On the toy at $d = 64$, 50\% clean: RMS error of $\log\hat\sigma$ 0.093 against $1/\sqrt{2(d-2)} = 0.090$, and the point-estimate arm matches the true-$\sigma$ arm.
+
+\textbf{Story.} Ambient training in $\sigma$ $\to$ unknown $\sigma$ is posterior sampling (exact) $\to$ estimated in $t_\sigma$ (equivalent, bounded) $\to$ nearly free in high dimension.
