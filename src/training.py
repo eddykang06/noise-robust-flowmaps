@@ -20,7 +20,7 @@ import torch
 import yaml
 
 from src.config import REPO, Config, kwargs
-from src.corrupt import cache_dir, corrupt
+from src.corrupt import corrupt
 from src.data import DEVICE, Batch, batches
 from src.datasets import DATASETS, root
 from src.metrics import METRICS
@@ -34,13 +34,14 @@ DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16}
 
 def build_dataset(cfg: Config) -> Batch:
     """The fixed training set: the dataset's observed data, corrupted for every dataset by the
-    `corruption` section (src/corrupt.py); depends only on the data, corruption and seed. With
+    `corruption` section (src/corrupt.py); depends only on the data, corruption and seed (off-device
+    datasets cache the corrupted x under the labels' fingerprint: a plug-in run reuses it). With
     `data.sigma_hat` (a labels file from scripts/estimate_sigma.py), noisy points take their
     estimated sigma in place of the true one; clean points keep 0."""
     gen = torch.Generator().manual_seed(cfg.seed)
     dataset = DATASETS[cfg.data["name"]]
-    data = corrupt(dataset.build(cfg, gen), cfg.corruption, gen,
-                   None if dataset.ON_DEVICE else cache_dir(root(), cfg))
+    cache = None if dataset.ON_DEVICE else root() / cfg.data["name"] / "observed" / fingerprint(cfg)[:12]
+    data = corrupt(dataset.build(cfg, gen), cfg.corruption, gen, cache, dataset.PIXELS)
     if cfg.data.get("sigma_hat"):
         labels = torch.load(cfg.data["sigma_hat"])
         sigma_hat = labels["sigma_hat"]

@@ -15,6 +15,7 @@ from src.embed import frame, observe, pad
 from src.metrics import wasserstein2
 from src.plots import save
 
+PIXELS = False  # points, not images
 ON_DEVICE = True
 
 

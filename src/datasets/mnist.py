@@ -18,6 +18,7 @@ from src.data import DEVICE, Batch
 from src.datasets import root, sha256
 from src.plots import image_grid
 
+PIXELS = True  # pixel images
 ON_DEVICE = True
 URL = "https://ossci-datasets.s3.amazonaws.com/mnist/{}-ubyte.gz"  # the torchvision mirror
 FILES = {"train": ("train-images-idx3", "train-labels-idx1"), "test": ("t10k-images-idx3", "t10k-labels-idx1")}

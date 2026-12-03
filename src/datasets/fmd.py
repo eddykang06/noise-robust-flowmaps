@@ -29,6 +29,7 @@ from src.data import Batch
 from src.datasets import root
 from src.plots import image_grid
 
+PIXELS = True  # pixel images (after the variance-stabilizing transform)
 ON_DEVICE = False
 DRIVE = "https://drive.usercontent.google.com/download?id={}&export=download&confirm=t"
 IDS = {  # the authors' Google Drive (yinhaoz/denoising-fluorescence, download_dataset.sh); wide-field excluded

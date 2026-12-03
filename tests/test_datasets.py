@@ -3,6 +3,8 @@ synthetic files under a temporary $NRFM_DATA (no downloads)."""
 
 from types import SimpleNamespace
 
+from dataclasses import replace
+
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -72,6 +74,8 @@ def test_imagenet_training_set_is_memory_mapped_and_its_corruption_cached(data_r
     cfg = load("configs/imagenet.yaml", ["slug=test", "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, sigma: 0.5}]}"])
     first, cached = build_dataset(cfg), build_dataset(cfg)
     assert len(list((data_root / "imagenet" / "observed").iterdir())) == 1
+    build_dataset(replace(cfg, data={**cfg.data, "keep_noisy": False}))  # as a plug-in or clean-only run
+    assert len(list((data_root / "imagenet" / "observed").iterdir())) == 1  # same cache, not re-corrupted
     assert torch.equal(first.x, cached.x) and torch.equal(first.sigma, cached.sigma)
     assert torch.equal(first.x[first.sigma == 0], clean.x[first.sigma == 0])
     assert set(first.sigma.tolist()) == {0.0, 0.5} and torch.equal(first.cond, clean.cond)

@@ -10,6 +10,7 @@
                                              its metrics need (src/metrics.py: FINAL)
     figure(cfg, data, ref, generated, path)  a figure of true against generated samples
     ON_DEVICE                                whether the training set is moved to the GPU whole
+    PIXELS                                   whether x are pixel-space images (pixel-only corruptions)
 
 and image datasets `to_images(x) -> uint8 [B, 3, H, W]` for the image metrics, and
 `real(split)`, the split's real images as uint8 [B, 3, H, W] chunks (scripts/nn_similarity.py). Prepared files

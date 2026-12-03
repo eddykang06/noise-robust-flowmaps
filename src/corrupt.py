@@ -5,19 +5,16 @@ to the other samples, each a dict with a `name` from `OPS` and its arguments:
 - `additive`: zero-mean noise of std `sigma` per coordinate, `noise: gaussian | uniform` (uniform on
   [-sqrt 3, sqrt 3] sigma); `sigma` fixed, or `var_max` for sigma^2 ~ U[0, var_max] per sample. Adds
   to `Batch.sigma` in quadrature (recorded as if Gaussian also for uniform noise).
-- `blur`: Gaussian blur of images [B, C, H, W], width `sigma_px` fixed or a [lo, hi] range drawn
+- `blur`: Gaussian blur of pixel-space images [B, C, H, W] (a dataset with PIXELS = True), width `sigma_px` fixed or a [lo, hi] range drawn
   per sample; kernel 2 ceil(3 sigma_max) + 1, reflect padding (as torchvision's gaussian_blur).
   Not Gaussian noise: marks the samples in `Batch.nongaussian`.
 `ops: []` is no corruption. Datasets whose noise is in the data (some sigma > 0) need `ops: []`.
-Samples are corrupted in chunks of CHUNK from the build's generator; datasets not held on the
-device (`ON_DEVICE = False`) cache the corrupted `x` under <root>/<dataset>/observed/<key>.
+Samples are corrupted in chunks of CHUNK from the build's generator; training.build_dataset caches
+the corrupted `x` of datasets not held on the device (`ON_DEVICE = False`).
 """
 
-import hashlib
-import json
 import math
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
 import torch
@@ -56,14 +53,18 @@ def blur(batch: Batch, gen: torch.Generator, sigma_px) -> Batch:
 
 
 OPS = {"additive": additive, "blur": blur}
+PIXEL_OPS = {"blur"}  # meaningful only on pixel-space images (a dataset's PIXELS)
 
 
-def corrupt(data: Batch, corruption: dict, gen: torch.Generator, cache=None) -> Batch:
+def corrupt(data: Batch, corruption: dict, gen: torch.Generator, cache=None, pixels: bool = True) -> Batch:
     """Corrupts all but a `clean_frac` share of `data` with `ops`, CHUNK samples at a time. With
-    `cache` (a directory), the corrupted x is memory-mapped there, reused if complete."""
+    `cache` (a directory), the corrupted x is memory-mapped there, reused if complete. `pixels`:
+    whether `data.x` are pixel-space images (the dataset's PIXELS); pixel-only ops refuse other data."""
     ops = corruption["ops"]
     if not ops:
         return data
+    if not pixels and (bad := [op["name"] for op in ops if op["name"] in PIXEL_OPS]):
+        raise ValueError(f"{bad} need pixel-space images; this dataset's data are not (e.g. SD-VAE latents)")
     if (data.sigma > 0).any():
         raise ValueError("this dataset's noise is in the data (sigma > 0): set corruption.ops to []")
     if cache is not None and (cache / "sigma.npy").exists():
@@ -92,9 +93,3 @@ def corrupt(data: Batch, corruption: dict, gen: torch.Generator, cache=None) -> 
         np.save(cache / "sigma.npy", sigma.numpy())   # written last: marks the cache complete
         x = torch.from_numpy(np.load(cache / "x.npy", mmap_mode="c"))
     return replace(data, x=x, sigma=sigma, nongaussian=nongaussian)
-
-
-def cache_dir(root: Path, cfg) -> Path:
-    """<root>/<dataset>/observed/<key>, the key ImageNet's cache used: seed, data and corruption."""
-    key = hashlib.sha1(json.dumps([cfg.seed, cfg.data, cfg.corruption], sort_keys=True).encode()).hexdigest()[:12]
-    return root / cfg.data["name"] / "observed" / key

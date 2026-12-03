@@ -8,6 +8,7 @@ from torchvision.transforms.functional import gaussian_blur
 from src.config import kwargs, load
 from src.corrupt import blur, corrupt
 from src.data import Batch
+from src.datasets import DATASETS
 from src.objectives import OBJECTIVES
 from src.path import bcast, interpolate
 from src.embed import basis, frame
@@ -120,6 +121,15 @@ def test_blur_matches_torchvision_and_is_flagged(gen, sigma_px):
 def test_blur_needs_images(gen):
     with pytest.raises(ValueError, match="images"):
         blur(Batch(x=torch.zeros(4, 16), sigma=torch.zeros(4)), gen(0), sigma_px=1.0)
+
+
+def test_blur_refuses_data_that_are_not_pixels(gen):
+    latents = Batch(x=torch.zeros(4, 4, 8, 8), sigma=torch.zeros(4))
+    spec = {"clean_frac": 0.0, "ops": [{"name": "blur", "sigma_px": 1.0}]}
+    with pytest.raises(ValueError, match="pixel-space"):
+        corrupt(latents, spec, gen(0), pixels=False)
+    assert corrupt(latents, spec, gen(0), pixels=True).nongaussian.all()
+    assert (DATASETS["mnist"].PIXELS, DATASETS["fmd"].PIXELS, DATASETS["imagenet"].PIXELS) == (True, True, False)
 
 
 def test_ambient_objective_rejects_non_gaussian_samples():

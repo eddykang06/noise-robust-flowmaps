@@ -29,6 +29,7 @@ from src.data import DEVICE, Batch
 from src.datasets import root, sha256
 from src.plots import image_grid
 
+PIXELS = False  # SD-VAE latents, not pixels
 ON_DEVICE = False
 VAE = "stabilityai/sd-vae-ft-mse"
 CACHE = "ChocolateDave/imagenet-256-sd-vae-latents"
