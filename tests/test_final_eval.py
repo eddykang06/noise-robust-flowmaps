@@ -232,21 +232,22 @@ def test_run_dirs_from_before_the_corruption_pipeline_are_refused(run_dir):
         final_eval(run_dir, SMALL)
 
 
-def test_cached_features_resume_after_the_last_complete_part(tmp_path):
-    chunks = [torch.full((2, 3), float(i)) for i in range(4)]
+def test_cached_features_resume_after_a_crash_equals_an_uninterrupted_run(tmp_path):
+    chunks = [torch.full((2, 3), float(i)) for i in range(5)]
+    stream = lambda start: iter(chunks[start:])
+    whole = cached_features(stream, "raw", tmp_path / "whole.npy", 10)
+
     path = tmp_path / "f.npy"
-    seen = []
-
-    def interrupted(start):
-        for chunk in chunks[start:2]:          # stops after two parts, as a timed-out job
-            yield chunk
-
-    def resumed(start):
-        seen.append(start)
-        yield from chunks[start:]
     parts = path.with_suffix(".parts")
     parts.mkdir()
-    for i, c in enumerate(interrupted(0)):
-        np.save(parts / f"{i:06d}.npy", c.numpy())
-    feats = cached_features(resumed, "raw", path)
-    assert seen == [2] and np.array_equal(feats, torch.cat(chunks).numpy()) and not parts.exists()
+    for i in range(2):                                   # two complete parts, then a crash mid-save
+        np.save(parts / f"{i:06d}.npy", chunks[i].numpy())
+    np.save(parts / "000002.tmp.npy", chunks[2].numpy()[:1])
+    starts = []
+    resumed = cached_features(lambda start: starts.append(start) or stream(start), "raw", path, 10)
+    assert starts == [2] and np.array_equal(resumed, whole) and not parts.exists()
+
+
+def test_cached_features_refuses_a_row_count_mismatch(tmp_path):
+    with pytest.raises(AssertionError, match="feature rows"):
+        cached_features(lambda start: iter([torch.zeros(3, 2)][start:]), "raw", tmp_path / "f.npy", 4)

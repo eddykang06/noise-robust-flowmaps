@@ -87,19 +87,26 @@ def nn_similarity(samples: torch.Tensor, reference, features: str, batch: int = 
     return nearest(embed(samples), (embed(c) for c in chunks), batch)
 
 
-def cached_features(chunks, features: str, path: Path) -> np.ndarray:
-    """`features` of the chunks that `chunks(start)` yields from chunk `start` on, computed once and kept
-    at `path` (.npy, float32). Each chunk's features are saved as a part as it is done, so an interrupted
-    run resumes after its last complete part; the parts are joined into `path` at the end."""
+def cached_features(chunks, features: str, path: Path, rows: int) -> np.ndarray:
+    """`features` of the `rows` rows that `chunks(start)` yields from chunk `start` on, computed once and
+    kept at `path` (.npy, float32). Each chunk's features are saved as a complete part (written under a
+    .tmp name, then renamed) as it is done, so an interrupted run resumes after its last complete part;
+    a crash's partial .tmp part is discarded. The parts are joined into `path` at the end."""
     if not path.exists():
         parts = path.with_suffix(".parts")
         parts.mkdir(parents=True, exist_ok=True)
-        done = len(list(parts.glob("*.npy")))
+        for stale in parts.glob("*.tmp.npy"):
+            stale.unlink()
+        complete = lambda: sorted(parts.glob("[0-9][0-9][0-9][0-9][0-9][0-9].npy"))
+        done = len(complete())
+        assert [f.name for f in complete()] == [f"{i:06d}.npy" for i in range(done)], f"gaps in {parts}"
         for i, chunk in enumerate(chunks(done), done):
             np.save(parts / f"{i:06d}.tmp.npy", NN_FEATURES[features](chunk).cpu().numpy())
-            (parts / f"{i:06d}.tmp.npy").rename(parts / f"{i:06d}.npy")   # complete parts only
-        files = sorted(parts.glob("*.npy"))
-        np.save(path.with_suffix(".tmp.npy"), np.concatenate([np.load(f) for f in files]))
+            (parts / f"{i:06d}.tmp.npy").rename(parts / f"{i:06d}.npy")
+        files = complete()
+        joined = np.concatenate([np.load(f) for f in files])
+        assert len(joined) == rows, f"{len(joined)} feature rows for {rows} reference rows"
+        np.save(path.with_suffix(".tmp.npy"), joined)
         path.with_suffix(".tmp.npy").rename(path)
         for f in files:
             f.unlink()
