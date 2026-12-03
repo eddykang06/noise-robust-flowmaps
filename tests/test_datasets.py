@@ -80,6 +80,7 @@ def test_imagenet_training_set_is_memory_mapped_and_its_corruption_cached(data_r
     assert torch.equal(first.x[first.sigma == 0], clean.x[first.sigma == 0])
     assert set(first.sigma.tolist()) == {0.0, 0.5} and torch.equal(first.cond, clean.cond)
     assert torch.equal(first.x_std, clean.x_std)  # the posterior is kept: noise goes on its mean
+    assert torch.equal(first.index, torch.arange(40))  # source rows survive corruption
 
 
 def test_sampling_in_batches_matches_one_pass(gen):

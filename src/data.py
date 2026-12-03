@@ -5,7 +5,8 @@ A `Batch` carries any data modality: `x` is `[B, ...]` (toys `[B, 2]`, images
 data with 1 and padding with 0, over a leading part of `x`'s shape (proteins
 `[B, L]`: one entry per residue), `sigma` is each sample's observation-noise
 level (0 for clean) and `cond` is optional conditioning. `nongaussian` marks samples a
-non-Gaussian corruption touched (src/corrupt.py: blur). `x_std`, if set, is the per-element std
+non-Gaussian corruption touched (src/corrupt.py: blur); `index`, each sample's row in its dataset's
+source files, where a dataset records it (ImageNet). `x_std`, if set, is the per-element std
 of a posterior around `x` (ImageNet's VAE posterior): training draws x + x_std * eps afresh each
 step (`resample`).
 """
@@ -30,6 +31,7 @@ class Batch:
     cond: Tensor | None = None
     x_std: Tensor | None = None
     nongaussian: Tensor | None = None
+    index: Tensor | None = None
 
     def map(self, fn) -> "Batch":
         """Apply `fn` to every tensor field that is set."""

@@ -13,7 +13,7 @@ sampler step count, against the clean reference:
   higher is better).
 Generated samples of a class-conditional run carry the reference's labels, in its order.
 
-`FINAL[name](feats, probs, y, ref) -> dict` are scripts/final_eval.py's metrics, on what
+`FINAL[name](view, feats, probs, y, ref) -> dict` are scripts/final_eval.py's metrics, on what
 `final_features` returns for the samples (labels `y`, None if unconditional) against the
 dataset's `final_reference(cfg)`. Image metrics follow ADM's evaluator (openai/guided-diffusion,
 evaluations/evaluator.py): FID against each reference's stored statistics, the Inception score
@@ -149,13 +149,29 @@ PR_K = 3
 
 
 def final_features(cfg, x: torch.Tensor):
-    """(features, class probabilities) of the images of samples `x` on `metric.features` for image
-    datasets; the samples themselves and None otherwise."""
+    """(view, features, class probabilities) of samples `x`: for image datasets their images (decoded
+    once) and those images' features and probabilities on `metric.features`; else x, x and None."""
     from src.datasets import DATASETS
     dataset = DATASETS[cfg.data["name"]]
     if not hasattr(dataset, "to_images"):
-        return x, None
-    return FEATURES[cfg.metric["features"]](dataset.to_images(x))
+        return x, x, None
+    images = dataset.to_images(x)
+    return images, *FEATURES[cfg.metric["features"]](images)
+
+
+def nn_scores(view: torch.Tensor, nn: dict) -> dict:
+    """Nearest-neighbour similarity of the samples (`view`: images or points) to each reference in
+    `nn["references"]` (features on `nn["features"]`): median, 90th and 99th percentiles, the share
+    above `nn["threshold"]`, and the per-sample similarity and neighbour index (tensors)."""
+    from src.similarity import NN_FEATURES, nearest
+    s, out = NN_FEATURES[nn["features"]](view), {}
+    for name, r in nn["references"].items():
+        sim, index = nearest(s, r.split(65536))
+        median, p90, p99 = np.quantile(sim.double().numpy(), [0.5, 0.9, 0.99])
+        out |= {f"nn_{name}_median": float(median), f"nn_{name}_p90": float(p90), f"nn_{name}_p99": float(p99),
+                f"nn_{name}_above": float((sim > nn["threshold"]).float().mean()),
+                f"nn_{name}_similarity": sim, f"nn_{name}_index": index}
+    return out
 
 
 def fid_scores(feats: torch.Tensor, stats: dict) -> dict:
@@ -170,10 +186,11 @@ def inception_score(probs: torch.Tensor) -> float:
 
 
 FINAL = {
-    "wasserstein2": lambda feats, probs, y, ref: spiral_score(feats, y, ref["batch"]),
-    "fid": lambda feats, probs, y, ref: fid_scores(feats, ref["stats"]),
-    "is": lambda feats, probs, y, ref: {"is": inception_score(probs)},
-    "precision_recall": lambda feats, probs, y, ref: dict(zip(("precision", "recall"),
-                                                                precision_recall(ref["features"], feats, PR_K))),
-    "accuracy": lambda feats, probs, y, ref: {"accuracy": (probs.argmax(1).cpu() == y.cpu()).float().mean().item()},
+    "wasserstein2": lambda view, feats, probs, y, ref: spiral_score(feats, y, ref["batch"]),
+    "fid": lambda view, feats, probs, y, ref: fid_scores(feats, ref["stats"]),
+    "is": lambda view, feats, probs, y, ref: {"is": inception_score(probs)},
+    "precision_recall": lambda view, feats, probs, y, ref: dict(zip(("precision", "recall"),
+                                                                      precision_recall(ref["features"], feats, PR_K))),
+    "accuracy": lambda view, feats, probs, y, ref: {"accuracy": (probs.argmax(1).cpu() == y.cpu()).float().mean().item()},
+    "nn_similarity": lambda view, feats, probs, y, ref: nn_scores(view, ref["nn"]),
 }

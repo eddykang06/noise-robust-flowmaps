@@ -14,15 +14,11 @@ import argparse
 import json
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
 from src.datasets import DATASETS
-from src.similarity import load_array, nn_similarity
+from src.similarity import histogram, load_array, nn_similarity
 
 
 def reference(spec: str):
@@ -45,15 +41,8 @@ def main(samples: list[Path], ref: str, features: str, out: Path, threshold: flo
                               "p99": float(np.percentile(s, 99)), "threshold": threshold,
                               "frac_above": float((s > threshold).mean())}
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
-    fig, ax = plt.subplots(figsize=(5, 3.2))
-    for name in summary:
-        ax.hist(np.load(out / f"{name}.npz")["similarity"], bins=100, histtype="step", density=True, label=name)
-    ax.axvline(threshold, color="gray", linestyle="--", linewidth=1)
-    ax.set(xlabel=f"max cosine similarity to reference ({features})", ylabel="density")
-    ax.legend(frameon=False)
-    fig.tight_layout()
-    fig.savefig(out / "histogram.png", dpi=200)
-    plt.close(fig)
+    histogram({name: np.load(out / f"{name}.npz")["similarity"] for name in summary}, threshold, features,
+              out / "histogram.png")
     return summary
 
 

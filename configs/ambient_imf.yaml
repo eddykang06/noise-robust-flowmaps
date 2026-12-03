@@ -59,7 +59,9 @@ final_eval:               # scripts/final_eval.py; not part of run_id
   omega: [1.0]
   interval: [0.0, 1.0]       # guidance interval [t_min, t_max]
   reference: 20251203     # seed of the fresh reference samples, the same for every run
-  metrics: [wasserstein2]
+  metrics: [wasserstein2, nn_similarity]
+  nn_features: raw              # nearest-neighbour similarity to the training set (src/similarity.py)
+  nn_threshold: 0.95
 
 train:
   steps: 100000           # toy: synthetic-experiment budget (human, 2026-11-18; was 50k)
