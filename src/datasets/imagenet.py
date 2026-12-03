@@ -148,11 +148,11 @@ def center_crop(raw: bytes, size: int = 256) -> np.ndarray:
     return arr[top:top + size, left:left + size]
 
 
-def real(split: str):
+def real(split: str, start: int = 0):
     """The split's raw images (ILSVRC/imagenet-1k Parquet under <root>/imagenet/hf), center-cropped,
-    one chunk per shard in shard order."""
+    one chunk per shard in shard order, from shard `start` on."""
     with Pool(len(os.sched_getaffinity(0))) as pool:
-        for f in shards(split):
+        for f in shards(split)[start:]:
             raw = [r["bytes"] for r in pq.read_table(f, columns=["image"]).column("image").to_pylist()]
             yield torch.from_numpy(np.stack(pool.map(center_crop, raw, 64))).permute(0, 3, 1, 2)
 
@@ -171,7 +171,7 @@ def nn_features(cfg: Config, observed: Batch, features: str) -> torch.Tensor:
     from src.similarity import DINOV2, cached_features
     key = json.dumps([[f.name, f.stat().st_size] for f in shards("train")] + [features, DINOV2])
     path = root() / "imagenet" / "nn" / f"{features}-{hashlib.sha1(key.encode()).hexdigest()[:12]}.npy"
-    return torch.from_numpy(np.asarray(cached_features(lambda: real("train"), features, path)[observed.index.numpy()]))
+    return torch.from_numpy(np.asarray(cached_features(lambda start: real("train", start), features, path)[observed.index.numpy()]))
 
 
 def figure(cfg: Config, data: Batch, ref: Batch, generated: dict, path):

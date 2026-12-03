@@ -16,6 +16,7 @@ from src.data import Batch
 from src.datasets import imagenet, mnist, sha256, spiral
 from src.metrics import (FEATURES, class_score, fid_scores, frechet, frechet_stats, inception_score,
                          mean_cov, nn_scores, precision_recall)
+from src.similarity import cached_features
 from src.training import build_dataset
 from src.models import MODELS
 
@@ -213,12 +214,12 @@ def test_imagenet_nn_features_are_cached_once_and_picked_by_row(tmp_path, monkey
     (tmp_path / "imagenet" / "hf" / "data").mkdir(parents=True)
     (tmp_path / "imagenet" / "hf" / "data" / "train-00000-of-00001.parquet").write_bytes(b"x")
     images = torch.arange(10 * 3 * 2 * 2, dtype=torch.uint8).view(10, 3, 2, 2)
-    monkeypatch.setattr(imagenet, "real", lambda split: iter(images.split(4)))
+    monkeypatch.setattr(imagenet, "real", lambda split, start=0: iter(images.split(4)[start:]))
     observed = Batch(x=torch.zeros(3, 4, 32, 32), sigma=torch.zeros(3), index=torch.tensor([7, 2, 9]))
     cfg = load("configs/imagenet.yaml", ["slug=test"])
     feats = imagenet.nn_features(cfg, observed, "raw")
     assert torch.equal(feats, images[[7, 2, 9]].flatten(1).float())
-    monkeypatch.setattr(imagenet, "real", lambda split: pytest.fail("features recomputed"))
+    monkeypatch.setattr(imagenet, "real", lambda split, start=0: pytest.fail("features recomputed"))
     assert torch.equal(imagenet.nn_features(cfg, observed, "raw"), feats)
     assert len(list((tmp_path / "imagenet" / "nn").glob("raw-*.npy"))) == 1
 
@@ -229,3 +230,23 @@ def test_run_dirs_from_before_the_corruption_pipeline_are_refused(run_dir):
     (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg))
     with pytest.raises(ValueError, match="predates the corruption pipeline"):
         final_eval(run_dir, SMALL)
+
+
+def test_cached_features_resume_after_the_last_complete_part(tmp_path):
+    chunks = [torch.full((2, 3), float(i)) for i in range(4)]
+    path = tmp_path / "f.npy"
+    seen = []
+
+    def interrupted(start):
+        for chunk in chunks[start:2]:          # stops after two parts, as a timed-out job
+            yield chunk
+
+    def resumed(start):
+        seen.append(start)
+        yield from chunks[start:]
+    parts = path.with_suffix(".parts")
+    parts.mkdir()
+    for i, c in enumerate(interrupted(0)):
+        np.save(parts / f"{i:06d}.npy", c.numpy())
+    feats = cached_features(resumed, "raw", path)
+    assert seen == [2] and np.array_equal(feats, torch.cat(chunks).numpy()) and not parts.exists()

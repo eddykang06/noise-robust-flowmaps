@@ -88,12 +88,22 @@ def nn_similarity(samples: torch.Tensor, reference, features: str, batch: int = 
 
 
 def cached_features(chunks, features: str, path: Path) -> np.ndarray:
-    """`features` of the chunks that `chunks()` yields, computed once and kept at `path` (.npy, float32)."""
+    """`features` of the chunks that `chunks(start)` yields from chunk `start` on, computed once and kept
+    at `path` (.npy, float32). Each chunk's features are saved as a part as it is done, so an interrupted
+    run resumes after its last complete part; the parts are joined into `path` at the end."""
     if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp.npy")
-        np.save(tmp, torch.cat([NN_FEATURES[features](c).cpu() for c in chunks()]).numpy())
-        tmp.rename(path)   # complete files only
+        parts = path.with_suffix(".parts")
+        parts.mkdir(parents=True, exist_ok=True)
+        done = len(list(parts.glob("*.npy")))
+        for i, chunk in enumerate(chunks(done), done):
+            np.save(parts / f"{i:06d}.tmp.npy", NN_FEATURES[features](chunk).cpu().numpy())
+            (parts / f"{i:06d}.tmp.npy").rename(parts / f"{i:06d}.npy")   # complete parts only
+        files = sorted(parts.glob("*.npy"))
+        np.save(path.with_suffix(".tmp.npy"), np.concatenate([np.load(f) for f in files]))
+        path.with_suffix(".tmp.npy").rename(path)
+        for f in files:
+            f.unlink()
+        parts.rmdir()
     return np.load(path, mmap_mode="r")
 
 
