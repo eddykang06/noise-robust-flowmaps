@@ -8,6 +8,8 @@ embedding of DINOv2 ViT-L/14 (facebookresearch/dinov2 at a pinned commit) for ui
 [B, C, H, W], C = 1 or 3, resized to 224 x 224 (bicubic, antialiased) and ImageNet-normalized.
 """
 
+import urllib.request
+import zipfile
 from functools import cache
 
 import numpy as np
@@ -21,9 +23,20 @@ MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 @cache
 def dinov2():
+    """DINOv2 ViT-L/14 from the pinned commit's source (torch.hub resolves only branches and tags, so
+    the commit's archive is fetched once into <root>/weights/hub and loaded locally)."""
     from src.datasets import root
-    torch.hub.set_dir(root() / "weights" / "hub")
-    return torch.hub.load(f"facebookresearch/dinov2:{DINOV2}", "dinov2_vitl14", trust_repo=True).eval().to(DEVICE)
+    hub = root() / "weights" / "hub"
+    code = hub / f"dinov2-{DINOV2}"
+    if not code.is_dir():
+        hub.mkdir(parents=True, exist_ok=True)
+        archive = hub / f"dinov2-{DINOV2}.zip"
+        urllib.request.urlretrieve(f"https://github.com/facebookresearch/dinov2/archive/{DINOV2}.zip", archive)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(hub)
+        archive.unlink()
+    torch.hub.set_dir(hub)
+    return torch.hub.load(str(code), "dinov2_vitl14", source="local").eval().to(DEVICE)
 
 
 @torch.no_grad()
