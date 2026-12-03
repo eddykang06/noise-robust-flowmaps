@@ -126,6 +126,13 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-03: general final evaluation, ImageNet to iMF's protocol (brief): per-dataset `final_eval:` config,
+  `final_reference(cfg)`, `scripts/final_eval.py`; parity bars fixed in advance (ADM's TF evaluator vs ours:
+  FID ±0.1, IS ±1%, P/R ±0.01; decoding vs iMF's; official iMF-B/2 1-step FID-50K within 2%; robustness).
+  Two PRs (human): A = code + bars 1, 2, 4; B = bar 3 (iMF checkpoint). Lead reviews each before merge.
+  Found: iMF released `iMF-B-2.pth` (FID 3.39 paper / 3.37 repo at ω 8, interval [0.4, 0.65]) and scores
+  FID against its own ImageNet-train statistics (`imagenet_256_fid_stats.npz`), not ADM's npz; its uint8
+  conversion is clip(127.5x + 128) truncated (ours now matches).
 - 2026-12-01: baselines are optional (interns/README.md); results compare against what the brief asks.
 - 2026-12-01: invariants approved (human): data at t = 0, noise at t = 1; exact iMF with an
   auxiliary v-head; the corruption schedule in `src/corrupt.py`; fp32. No Hugging Face repo for now.
@@ -240,6 +247,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61614610 | CPU tests, PR #7 head abe6df4 (patience 20) | `harden-cpu.sbatch` | 4G / 0:20 | 105 passed |
 | 61614603 | convergence fits, patience 20 | `conv-fits.sbatch` | 2G / 1:30 | 2 min 17 s, 0.9 GB: D = 64 stop 42k, val 0.0911, noisy 0.1001; D = 8 stop 26k, val 0.2733, noisy 0.2899 |
 | 61619116 | end-to-end on main b87adfe: estimate_sigma defaults, oracle + plug-in 5k each (gpu partitions, `--cpus-per-task=2`) | `e2e.sbatch` | 3G / 0:45 | PASS, 8 min 10 s, peak 2.2 GB: estimator stop 42k, noisy RMS 0.1001; run ids distinct; W2 64-D oracle 5.404/5.429/5.444/5.452, plug-in within 0.1% (both near init: EMA 0.9999 at 5k) |
+| 61620776 | final-eval setup: ADM ref/sample batches + Inception graph, iMF B/2 `.pth` + FID stats (sha256 in log), TF and JAX envs (`--partition=short --cpus-per-task=2`) | `eval-setup.sbatch` | 4G / 3:00 | downloads done; npz inspection out of memory (npz ignores mmap), envs not built |
+| 61621293 | setup retry: npz headers only, envs | `eval-setup.sbatch` | 4G / 1:00 | queued |
+| 61621194 | CPU tests, final-eval branch 9b4a950 (`PR=…/pr-eval`) | `harden-cpu.sbatch` | 4G / 0:20 | queued |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
 Cancelled or failed with no result: 60626861, 60628326, 60636214 (duplicates or oversized);
@@ -369,7 +379,9 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Await the human's next experiment; the σ pipeline on main passed end to end (61619116).
+Final-eval PR A (branch `final-eval`, tree /n/scratch/…/pr-eval): code written; CPU tests and env setup
+queued; then GPU jobs `eval-parity.sbatch` (bar 1, checks 1–2), `decode-parity.sbatch` (bar 2),
+`robustness.sbatch` (bar 4, check 3); open the PR with every number and job ID, send the lead the link.
 
 ## Blocked on
 
