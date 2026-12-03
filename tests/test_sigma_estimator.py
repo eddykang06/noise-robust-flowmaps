@@ -1,3 +1,4 @@
+import glob
 import subprocess
 import sys
 from dataclasses import replace
@@ -15,6 +16,17 @@ from tests.test_datasets import data_root  # noqa: F401  (synthetic MNIST and Im
 
 SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
          "corruption={name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"]
+
+
+MAIN_RUN_IDS = {  # main 0c90585 (and 1fdefbe), slug=test: configs without sigma_hat keep their runs
+    "configs/ambient_imf.yaml": "ambient_imf-s42-256db459", "configs/imagenet.yaml": "imf-s42-ec8f9933",
+    "configs/imf.yaml": "imf-s42-27b12102", "configs/mnist.yaml": "imf-s42-2e83713d"}
+
+
+def test_every_config_keeps_mains_run_id():
+    assert sorted(glob.glob("configs/*.yaml")) == sorted(MAIN_RUN_IDS)
+    for config, run_id in MAIN_RUN_IDS.items():
+        assert load(config, ["slug=test"]).run_id == run_id, config
 
 
 def test_estimator_settings_stay_out_of_the_run_id():
