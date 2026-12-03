@@ -12,14 +12,14 @@ import numpy as np
 import torch
 
 from src.config import load
-from src.datasets import imagenet, root
+from src.datasets import imagenet
 from src.metrics import FINAL, frechet_stats, inception_features, mean_cov
 
 acts, sample_npz, adm_sample, real_npz, adm_real = sys.argv[1:]
 cfg = load("configs/imagenet.yaml", ["slug=parity"])
-stored = np.load(root() / cfg.final_eval["reference"])
-print("reference npz:", {k: (stored[k].shape, str(stored[k].dtype)) for k in stored.files})
 ref = imagenet.final_reference(cfg)
+adm_mu, adm_sigma = ref["stats"]["adm"]
+imf_mu, imf_sigma = ref["stats"]["imf"]
 print("reference source:", ref["source"])
 tf = np.load(acts)
 
@@ -29,8 +29,10 @@ err = np.abs(ours_ref - tf_ref)
 print(f"check 1: ref-batch features, max |ours - ADM| {err.max():.3g}, mean {err.mean():.3g} "
       f"(feature mean magnitude {np.abs(tf_ref).mean():.3g}); relative L2 {np.linalg.norm(ours_ref - tf_ref) / np.linalg.norm(tf_ref):.3g}")
 print(f"check 1: FID(our ref-batch stats, ADM's ref-batch stats) {frechet_stats(*mean_cov(torch.from_numpy(ours_ref)), *mean_cov(torch.from_numpy(tf_ref))):.4f}")
-print(f"check 1: FID(ref-batch stats, stored mu/sigma): ours {frechet_stats(*mean_cov(torch.from_numpy(ours_ref)), ref['mu'], ref['sigma']):.4f}, "
-      f"ADM features {frechet_stats(*mean_cov(torch.from_numpy(tf_ref)), ref['mu'], ref['sigma']):.4f}")
+print(f"check 1: ADM's stored mu/sigma are ImageNet-train statistics, not those of its 10k images: FID(10k-image stats, "
+      f"stored) ours {frechet_stats(*mean_cov(torch.from_numpy(ours_ref)), adm_mu, adm_sigma):.4f}, "
+      f"ADM features {frechet_stats(*mean_cov(torch.from_numpy(tf_ref)), adm_mu, adm_sigma):.4f} (finite-sample gap)")
+print(f"FID between stored train statistics, iMF vs ADM: {frechet_stats(imf_mu, imf_sigma, adm_mu, adm_sigma):.4f}")
 
 
 def ours(path):
@@ -51,6 +53,8 @@ status = 0
 for name, npz, txt in [("ADM sample batch", sample_npz, adm_sample), ("real ImageNet val", real_npz, adm_real)]:
     feats, mine = ours(npz)
     theirs = adm(txt)
+    print(f"{name}: FID vs iMF's statistics (primary) {mine['fid']:.4f}, vs ADM's {mine['fid_adm']:.4f}")
+    mine["fid"] = mine["fid_adm"]   # ADM's evaluator scores against ADM's statistics
     err = np.abs(feats - tf["real" if name.startswith("real") else "sample"].astype(np.float64))
     print(f"{name}: max |feature diff| {err.max():.3g}, mean {err.mean():.3g}")
     checks = {"fid": abs(mine["fid"] - theirs["fid"]) <= 0.1, "is": abs(mine["is"] / theirs["is"] - 1) <= 0.01,
