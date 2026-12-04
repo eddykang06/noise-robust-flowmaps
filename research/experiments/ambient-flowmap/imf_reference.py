@@ -4,7 +4,7 @@ imf-gpu env; nothing here enters our PyTorch code. Run from their repo.
                                            interval [0.4, 0.65], 50k, EMA); saves the uint8 images their scorer sees
   score <latents.pt> <stats.npz>           their decode (LatentManager, Flax SD-VAE) and scorer (jax_fid) on our 50k
                                            latents (normalized NCHW, as their sampler hands them to decode)
-  score_images <images.npz> <stats.npz>    their scorer (jax_fid FID and Inception score) on uint8 NHWC images
+  score_images <images> <stats.npz>        their scorer (jax_fid FID and Inception score) on uint8 images (.npz NHWC or .npy NCHW)
   parity <flax_ckpt> <out.npz>             their one-step sampler on fixed noise and labels (256 samples)"""
 import sys
 
@@ -55,7 +55,9 @@ elif mode == "score":
 
 elif mode == "score_images":
     path, stats = sys.argv[2:]
-    images = np.load(path)["arr_0"]
+    images = np.load(path, mmap_mode="r") if path.endswith(".npy") else np.load(path)["arr_0"]
+    if images.shape[1] == 3:                       # NCHW (.npy from imf_ours.py decode) -> NHWC, as their scorer takes
+        images = np.ascontiguousarray(images.transpose(0, 2, 3, 1))
     got = fid_util.compute_stats(images, fid_util.build_jax_inception())
     ref = fid_util.get_reference(stats)
     fid = fid_util.compute_fid(ref["mu"], got["mu"], ref["sigma"], got["sigma"])
