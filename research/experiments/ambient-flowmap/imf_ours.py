@@ -29,9 +29,12 @@ if mode == "parity":
     print(f"one-step sample, ours vs iMF's JAX: max |diff| {err.max():.3g}, mean {err.mean():.3g}, "
           f"relative L2 {np.linalg.norm(ours - theirs) / np.linalg.norm(theirs):.3g} (sample std {theirs.std():.3f})")
 elif mode == "decode":
-    images = imagenet.to_images(torch.load(sys.argv[2]))
-    np.save(sys.argv[3], images.numpy())          # uint8 NCHW; the scorer side transposes
-    print("decoded", tuple(images.shape), "->", sys.argv[3])
+    z = torch.load(sys.argv[2])
+    out = np.lib.format.open_memmap(sys.argv[3], "w+", np.uint8, (len(z), 3, 256, 256))   # uint8 NCHW
+    for i in range(0, len(z), 1000):             # streamed: the host holds one chunk, not 9.8 GB twice
+        out[i:i + 1000] = imagenet.to_images(z[i:i + 1000]).numpy()
+    out.flush()
+    print("decoded", out.shape, "->", sys.argv[3])
 else:
     cfg = load("configs/imagenet.yaml", ["slug=is-gap"])
     ref = imagenet.final_reference(cfg)

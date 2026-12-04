@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # IS-gap checks (human, 2026-12-04): our 50k latents (61637492; official iMF-B/2, 1 step, omega 8, [0.4, 0.65]) decoded by
 # our PyTorch decoder (within 1 level of iMF's, 61626337) to uint8 NCHW images for iMF's scorer (is-gap-score.sbatch).
-# Memory: 61637492 decoded the same 50k with a 20.2 GB peak including scoring; decode only, 9.8 GB of images.
+# Memory: streamed into a memory-mapped .npy, one 1000-image chunk on the host (16G OOM'd when it was held whole).
 #SBATCH --partition=gpu_requeue,gpu_quad,gpu
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=2
-#SBATCH --mem=16G
+#SBATCH --mem=8G
 #SBATCH --time=01:15:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
