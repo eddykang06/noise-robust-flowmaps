@@ -4,6 +4,7 @@ imf-gpu env; nothing here enters our PyTorch code. Run from their repo.
                                            interval [0.4, 0.65], 50k, EMA); saves the uint8 images their scorer sees
   score <latents.pt> <stats.npz>           their decode (LatentManager, Flax SD-VAE) and scorer (jax_fid) on our 50k
                                            latents (normalized NCHW, as their sampler hands them to decode)
+  score_images <images.npz> <stats.npz>    their scorer (jax_fid FID and Inception score) on uint8 NHWC images
   parity <flax_ckpt> <out.npz>             their one-step sampler on fixed noise and labels (256 samples)"""
 import sys
 
@@ -51,6 +52,14 @@ elif mode == "score":
     ref = fid_util.get_reference(stats)
     fid = fid_util.compute_fid(ref["mu"], got["mu"], ref["sigma"], got["sigma"])
     print(f"their scorer on our 50k: FID {fid:.4f}, IS {fid_util.compute_inception_score(got['logits'])[0]:.2f}")
+
+elif mode == "score_images":
+    path, stats = sys.argv[2:]
+    images = np.load(path)["arr_0"]
+    got = fid_util.compute_stats(images, fid_util.build_jax_inception())
+    ref = fid_util.get_reference(stats)
+    fid = fid_util.compute_fid(ref["mu"], got["mu"], ref["sigma"], got["sigma"])
+    print(f"their scorer on {path}: FID {fid:.4f}, IS {fid_util.compute_inception_score(got['logits'])[0]:.2f}")
 
 else:
     from imf import iMeanFlow
