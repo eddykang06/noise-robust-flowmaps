@@ -21,6 +21,15 @@ if mode == "official":
     ckpt, stats, out = sys.argv[2:]
     config = get_config("eval")
     config.load_from, config.fid.cache_ref = ckpt, stats
+    from utils import ckpt_util
+    restore = ckpt_util.restore_checkpoint
+
+    def checked(state, workdir):           # same check for their unmodified just_evaluate
+        restored = restore(state, workdir)
+        assert jax.tree_util.tree_reduce(lambda a, b: a or b, jax.tree_util.tree_map(
+            lambda a, b: bool((a != b).any()), restored.ema_params, state.ema_params)), "nothing restored"
+        return restored
+    train.restore_checkpoint = checked
     original = fid_util.compute_stats
 
     def keep(samples, *args, **kwargs):
@@ -51,7 +60,12 @@ else:
     ckpt, out = sys.argv[2:]
     config = get_config("eval")
     model = iMeanFlow(**config.model.to_dict(), eval=True)          # as just_evaluate
-    state = restore_checkpoint(create_train_state(jax.random.key(0), config, model, 32, lr_schedules(config, 1000)), ckpt)
+    init = create_train_state(jax.random.key(0), config, model, 32, lr_schedules(config, 1000))
+    state = restore_checkpoint(init, ckpt)
+    moved = jax.tree_util.tree_reduce(lambda a, b: a + b, jax.tree_util.tree_map(
+        lambda a, b: float(jnp.abs(a - b).sum()), state.ema_params, init.ema_params))
+    assert moved > 0, f"{ckpt}: nothing restored (flax returns the target unchanged when it finds no checkpoint)"
+    print(f"restored EMA weights: summed |restored - init| = {moved:.4g}, step {int(state.step)}")
     z = np.random.default_rng(0).standard_normal((256, 32, 32, 4)).astype(np.float32)   # NHWC, as generate
     y = (np.arange(256) * 7) % 1000
     x = model.apply({"params": state.ema_params}, jnp.asarray(z), jnp.asarray(y), 0, jnp.linspace(1.0, 0.0, 2),

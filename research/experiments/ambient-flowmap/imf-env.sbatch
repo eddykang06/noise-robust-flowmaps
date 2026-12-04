@@ -21,7 +21,7 @@ $ENV/bin/pip install -q "torch==2.4.1" "torchvision==0.19.1" --index-url https:/
 git -C $SRC checkout -q bf60cd7cb653f6628e59d48034b333c5eba445e2 && echo "imeanflow $(git -C $SRC log -1 --format='%h %s')"
 [ -s $W/iMF-B-2.zip ] || curl -sfL -o $W/iMF-B-2.zip https://huggingface.co/Lyy0725/iMF/resolve/main/iMF-B-2.zip
 sha256sum $W/iMF-B-2.zip; mkdir -p $W/iMF-B-2-flax && unzip -q -o $W/iMF-B-2.zip -d $W/iMF-B-2-flax && find $W/iMF-B-2-flax -maxdepth 3 | head
-cd $SRC && WANDB_MODE=disabled $ENV/bin/python -c "
+cd $SRC && JAX_PLATFORMS=cpu WANDB_MODE=disabled $ENV/bin/python -c "
 import jax, flax, diffusers, train, imf, utils.fid_util, utils.vae_util
 print('jax', jax.__version__, 'flax', flax.__version__, 'diffusers', diffusers.__version__, 'imports ok')"
 $ENV/bin/pip freeze | grep -iE '^(jax|jaxlib|flax|optax|orbax|diffusers|torch|numpy)' 
