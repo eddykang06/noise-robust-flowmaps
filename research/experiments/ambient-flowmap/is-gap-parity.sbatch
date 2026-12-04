@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # IS-gap checks (human, 2026-12-04), part 1: sampler parity. iMF's own one-step sample (their JAX code, imf-gpu env,
 # official Flax checkpoint, restore asserted) vs ours (src/sampling.imf, imported .pth) on the same noise and labels,
-# omega 8, [0.4, 0.65]. Short, separate from the scorer swaps (is-gap-ref.sbatch). Memory an estimate.
+# omega 8, [0.4, 0.65]; iMF side on CPU (fp32 reference; jaxlib 0.4.30 failed with pip cuDNN 9.28 on a V100).
+# Short, separate from the scorer swaps (is-gap-ref.sbatch). Memory an estimate.
 #SBATCH --partition=gpu_requeue,gpu_quad,gpu
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
@@ -24,6 +25,6 @@ CKPT=$W/iMF-B-2-flax/iMF-B-2   # the orbax checkpoint itself: its parent has no 
 nvidia-smi --query-gpu=name --format=csv,noheader
 echo "ours $(git -C $OURS log -1 --oneline); iMF $(git -C $SRC log -1 --format=%h); Flax checkpoint $CKPT"
 cd $OURS && $NRFM -m scripts.import_imf $W/iMF-B-2.pth $OUT/run runs_dir=$OUT
-cd $SRC && PYTHONPATH=$SRC $JAX $HERE/imf_reference.py parity $CKPT $OUT/parity.npz
+cd $SRC && JAX_PLATFORMS=cpu PYTHONPATH=$SRC $JAX $HERE/imf_reference.py parity $CKPT $OUT/parity.npz
 cd $OURS && PYTHONPATH=$OURS $NRFM $HERE/imf_ours.py parity $OUT/parity.npz $OUT/run
 sacct -j $SLURM_JOB_ID -o Elapsed,MaxRSS -n
