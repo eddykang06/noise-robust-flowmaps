@@ -367,7 +367,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61758726 | IS gap: imf-gpu env (JAX/Flax CUDA, their repo at bf60cd7, official Flax checkpoint) (short) | `imf-env.sbatch` | 4G / 1:00 | queued |
 | 61758726 | (env job) | | | env built; only its import check failed (no GPU on the CPU node: needs JAX_PLATFORMS=cpu), so 61758737 was dropped |
 | 61759685, 61758738 | IS gap, first submissions (L40S, 6 h) | | | cancelled: estimated start Dec 7 |
-| 61765003 | IS gap: sampler parity; iMF scorer on our 50k; iMF's own just_evaluate (orbax checkpoint path, restore asserted); our scorer on its images (gpu_requeue,gpu_quad,gpu, any GPU) | `is-gap-ref.sbatch` | 40G / 5:00 | queued |
+| 61765003 | IS gap, all four checks in one job | | | cancelled: start estimate Dec 7; split |
+| 61770284 | IS gap: sampler parity, iMF JAX vs ours (any GPU) | `is-gap-parity.sbatch` | 16G / 0:30 | queued |
+| 61770286 | IS gap: iMF scorer on our 50k; iMF's own just_evaluate; our scorer on its images (any GPU) | `is-gap-ref.sbatch` | 40G / 5:00 | queued |
 | 61765005 | IS gap: ω 6, 7, 9, 10 with our pipeline (same partitions, any GPU) | `is-gap-omega.sbatch` | 30G / 5:00 | queued |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
