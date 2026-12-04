@@ -372,8 +372,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61772446 | imf-gpu env: cuDNN pinned to 9.1.1.17 (short) | `imf-env-cudnn.sbatch` | 2G / 0:20 | done |
 | 61772447 | IS gap: sampler parity, iMF side on CPU (V100 for ours) | `is-gap-parity.sbatch` | 16G / 0:30 | PASS: max |Δ| 1.3e-4, rel. L2 2.8e-6; restored official weights (step 800640) |
 | 61765005, 61770286 | ω sweep; combined scorer job | | | cancelled: sweep redundant after parity; scorer job split |
-| 61772744 | IS gap: iMF's decode + scorer on our 50k (any GPU) | `is-gap-score.sbatch` | 24G / 2:00 | queued |
-| 61772745 | IS gap: iMF's own just_evaluate end to end; our scorer on its images | `is-gap-ref.sbatch` | 40G / 4:00 | queued |
+| 61772744 | IS gap: iMF's decode + scorer on our 50k on GPU | `is-gap-score.sbatch` | 24G / 2:00 | failed: their JAX GPU cuDNN execution fails on a V100 even with cuDNN 9.1.1.17 |
+| 61772745 | IS gap: iMF's just_evaluate end to end | `is-gap-ref.sbatch` | | cancelled: same JAX GPU failure expected |
+| 61774459 | IS gap: our PyTorch decode of the 50k, then iMF's jax_fid scorer on CPU (16 CPUs) | `is-gap-score.sbatch` | 36G / 3:00 | queued |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
