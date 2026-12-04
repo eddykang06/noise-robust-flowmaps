@@ -27,7 +27,7 @@ CKPT=$W/iMF-B-2-flax/iMF-B-2   # the orbax checkpoint itself: its parent has no 
                                # would silently return the untouched target
 nvidia-smi --query-gpu=name --format=csv,noheader
 echo "ours $(git -C $OURS log -1 --oneline); iMF $(git -C $SRC log -1 --format=%h); Flax checkpoint $CKPT"
-cd $SRC && $JAX $HERE/imf_reference.py score /n/scratch/users/e/edk005/nrfm/ambient-flowmap/imf-parity/61637492/run/final_eval/40ef0cffdb13.pt $W/imagenet_256_fid_stats.npz
-cd $SRC && $JAX $HERE/imf_reference.py official $CKPT $W/imagenet_256_fid_stats.npz $OUT 2>&1 | grep -iE 'fid|inception|best|omega|restor|error|Traceback' | tail -20
+cd $SRC && PYTHONPATH=$SRC $JAX $HERE/imf_reference.py score /n/scratch/users/e/edk005/nrfm/ambient-flowmap/imf-parity/61637492/run/final_eval/40ef0cffdb13.pt $W/imagenet_256_fid_stats.npz
+cd $SRC && PYTHONPATH=$SRC $JAX $HERE/imf_reference.py official $CKPT $W/imagenet_256_fid_stats.npz $OUT 2>&1 | grep -iE 'fid|inception|best|omega|restor|error|Traceback' | tail -20
 cd $OURS && PYTHONPATH=$OURS $NRFM $HERE/imf_ours.py score $OUT/imf_images.npz
 sacct -j $SLURM_JOB_ID -o Elapsed,MaxRSS -n

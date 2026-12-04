@@ -24,6 +24,6 @@ CKPT=$W/iMF-B-2-flax/iMF-B-2   # the orbax checkpoint itself: its parent has no 
 nvidia-smi --query-gpu=name --format=csv,noheader
 echo "ours $(git -C $OURS log -1 --oneline); iMF $(git -C $SRC log -1 --format=%h); Flax checkpoint $CKPT"
 cd $OURS && $NRFM -m scripts.import_imf $W/iMF-B-2.pth $OUT/run runs_dir=$OUT
-cd $SRC && $JAX $HERE/imf_reference.py parity $CKPT $OUT/parity.npz
+cd $SRC && PYTHONPATH=$SRC $JAX $HERE/imf_reference.py parity $CKPT $OUT/parity.npz
 cd $OURS && PYTHONPATH=$OURS $NRFM $HERE/imf_ours.py parity $OUT/parity.npz $OUT/run
 sacct -j $SLURM_JOB_ID -o Elapsed,MaxRSS -n
