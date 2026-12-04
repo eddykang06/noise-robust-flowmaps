@@ -368,9 +368,12 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61758726 | (env job) | | | env built; only its import check failed (no GPU on the CPU node: needs JAX_PLATFORMS=cpu), so 61758737 was dropped |
 | 61759685, 61758738 | IS gap, first submissions (L40S, 6 h) | | | cancelled: estimated start Dec 7 |
 | 61765003 | IS gap, all four checks in one job | | | cancelled: start estimate Dec 7; split |
-| 61770284 | IS gap: sampler parity, iMF JAX vs ours (any GPU) | `is-gap-parity.sbatch` | 16G / 0:30 | queued |
-| 61770286 | IS gap: iMF scorer on our 50k; iMF's own just_evaluate; our scorer on its images (any GPU) | `is-gap-ref.sbatch` | 40G / 5:00 | queued |
-| 61765005 | IS gap: ω 6, 7, 9, 10 with our pipeline (same partitions, any GPU) | `is-gap-omega.sbatch` | 30G / 5:00 | queued |
+| 61770284, 61772273 | IS gap: sampler parity | `is-gap-parity.sbatch` | 16G / 0:30 | failed: repo not on PYTHONPATH; then JAX GPU convolutions with pip cuDNN 9.28 (jaxlib 0.4.30 wants 9.1) |
+| 61772446 | imf-gpu env: cuDNN pinned to 9.1.1.17 (short) | `imf-env-cudnn.sbatch` | 2G / 0:20 | done |
+| 61772447 | IS gap: sampler parity, iMF side on CPU (V100 for ours) | `is-gap-parity.sbatch` | 16G / 0:30 | PASS: max |Δ| 1.3e-4, rel. L2 2.8e-6; restored official weights (step 800640) |
+| 61765005, 61770286 | ω sweep; combined scorer job | | | cancelled: sweep redundant after parity; scorer job split |
+| 61772744 | IS gap: iMF's decode + scorer on our 50k (any GPU) | `is-gap-score.sbatch` | 24G / 2:00 | queued |
+| 61772745 | IS gap: iMF's own just_evaluate end to end; our scorer on its images | `is-gap-ref.sbatch` | 40G / 4:00 | queued |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
@@ -505,8 +508,9 @@ Merged by the human: #8 FMD, #9 final eval, #10 nn-similarity, #11 corruption, #
 in final_eval (main 47ab4ca; includes the crash-safe resumable cache and the #9/#10 fixes those merges missed).
 iMF-B/2 (1 step, ω 8) vs ImageNet train (DINOv2 cosine): median 0.708, p90 0.892, p99 0.946, 0.68% > 0.95
 (61667333; the 1.28M-image DINOv2 cache is on disk). Nothing in flight; awaiting the next brief item.
-With the human: #12's IS gap (268.0 vs 256.0, not a convention effect) and M4Raw (on hold). IS-gap checks running (human,
-2026-12-04): iMF's own JAX Inception on our 50k images (~256 means a scorer difference, ~268+ means samples
+With the human: #12's IS gap (268.0 vs 256.0, not a convention effect) and M4Raw (on hold). IS-gap checks (human, 2026-12-04): sampler
+parity PASSED (61772447: iMF's JAX one-step sample vs ours, same noise and labels, relative L2 2.8e-6), so our samples
+and guidance match theirs; the gap is in scoring. Running: iMF's own JAX Inception on our 50k images (~256 means a scorer difference, ~268+ means samples
 differ), and/or an ω sweep 6–10 (a guidance offset would show IS ≈ 256 near ω 7 at similar FID). Merged PR branches
 deleted on GitHub (the human, 2026-12-03); local PR worktrees removed.
 
