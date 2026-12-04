@@ -376,8 +376,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61772745 | IS gap: iMF's just_evaluate end to end | `is-gap-ref.sbatch` | | cancelled: same JAX GPU failure expected |
 | 61774459 | IS gap: decode + CPU scorer in one GPU job | | | cancelled: start estimate Dec 6; split |
 | 61776371, 61776372 | IS gap: decode; CPU scorer | | 16G | decode out of memory (50k images held twice by torch.cat); scorer never ran |
-| 61778497 | IS gap: our PyTorch decode of the 50k, streamed into a memmap (any GPU, 2 CPUs) | `is-gap-decode.sbatch` | 8G / 1:15 | queued |
-| 61778498 | IS gap: iMF's jax_fid scorer on CPU (short, 16 CPUs; afterok:61778497) | `is-gap-score.sbatch` | 32G / 4:00 | queued |
+| 61778497 | IS gap: our PyTorch decode of the 50k, streamed into a memmap (any GPU, 2 CPUs) | `is-gap-decode.sbatch` | 8G / 1:15 | done in 30 min: (50000, 3, 256, 256) uint8 |
+| 61778498 | IS gap: iMF's jax_fid scorer on CPU (short, 16 CPUs; afterok:61778497) | `is-gap-score.sbatch` | 32G / 4:00 | running |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
