@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # IS-gap checks (human, 2026-12-04): iMF's own scorer (utils/fid_util: jax_fid Inception, their FID statistics and
 # Inception score) on our decoded 50k (is-gap-decode.sbatch), JAX on CPU (their GPU JAX fails on these nodes' cuDNN,
-# 61772744). Sampler parity passed (61772447). Memory an estimate: the 9.8 GB batch, transposed once.
+# 61772744). Sampler parity passed (61772447). compute_stats is replicated without its multihost gather, which
+# fails on a CPU backend (61778498, after 50 min). Memory: 61778498 peaked at 23.9 GB with extra copies; now none.
 #SBATCH --partition=short
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=32G

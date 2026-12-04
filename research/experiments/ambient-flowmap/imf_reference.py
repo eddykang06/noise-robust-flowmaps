@@ -56,12 +56,26 @@ elif mode == "score":
 elif mode == "score_images":
     path, stats = sys.argv[2:]
     images = np.load(path, mmap_mode="r") if path.endswith(".npy") else np.load(path)["arr_0"]
-    if images.shape[1] == 3:                       # NCHW (.npy from imf_ours.py decode) -> NHWC, as their scorer takes
-        images = np.ascontiguousarray(images.transpose(0, 2, 3, 1))
-    got = fid_util.compute_stats(images, fid_util.build_jax_inception())
+    # fid_util.compute_stats line for line (batches of 200, their resize, their jax_fid inception_fn, float64 mu and
+    # covariance of the first n pooled features, the first n logits), without its multihost_utils.process_allgather:
+    # with one process and one device that gather is an identity reordering, and on a CPU backend it fails.
+    import torch
+    from utils.jax_fid import resize
+    nchw = images.shape[1] == 3                    # .npy from imf_ours.py decode is NCHW; their samples are NHWC
+    net = fid_util.build_jax_inception()
+    feats, logits = [], []
+    for i in range(0, len(images), 200):
+        x = images[i:i + 200].astype(np.float32)
+        x = torch.from_numpy(x if nchw else x.transpose(0, 3, 1, 2))
+        x = resize.forward(x).numpy().transpose(0, 2, 3, 1)
+        pooled, _, logit = net["fn"](net["params"], jax.lax.stop_gradient(x))
+        feats.append(np.asarray(pooled))
+        logits.append(np.asarray(logit))
+    feats, logits = np.concatenate(feats)[:50000].astype(np.float64), np.concatenate(logits)[:50000]
+    np.savez(path.rsplit(".", 1)[0] + "-imf-inception.npz", feats=feats, logits=logits)
     ref = fid_util.get_reference(stats)
-    fid = fid_util.compute_fid(ref["mu"], got["mu"], ref["sigma"], got["sigma"])
-    print(f"their scorer on {path}: FID {fid:.4f}, IS {fid_util.compute_inception_score(got['logits'])[0]:.2f}")
+    fid = fid_util.compute_fid(ref["mu"], feats.mean(0), ref["sigma"], np.cov(feats, rowvar=False))
+    print(f"their scorer on {path} ({len(feats)} images): FID {fid:.4f}, IS {fid_util.compute_inception_score(logits)[0]:.2f}")
 
 else:
     from imf import iMeanFlow
