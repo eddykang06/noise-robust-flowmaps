@@ -11,6 +11,7 @@ samples are saved under <run_dir>/final_eval/ before scoring and reused, so a fa
 does not repeat the sampling.
 
     python -m scripts.final_eval <run_dir> [key=value ...]   # overrides of the run's config
+    python -m scripts.final_eval <config.yaml> [key=value ...]   # the run that config (and overrides) trains
 """
 
 import argparse
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import torch
 
-from src.config import REPO, Config, override
+from src.config import REPO, Config, load, override
 from src.data import DEVICE
 from src.datasets import DATASETS
 from src.metrics import FINAL, IS_SPLIT, PR_K, final_features
@@ -88,4 +89,7 @@ if __name__ == "__main__":
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("overrides", nargs="*")
     args = parser.parse_args()
+    if args.run_dir.suffix in (".yaml", ".yml"):  # a config (with the overrides it was trained with): its run directory
+        cfg = load(str(args.run_dir), args.overrides)
+        args.run_dir = REPO / cfg.out_root / cfg.slug / cfg.run_id
     final_eval(args.run_dir, args.overrides)

@@ -33,6 +33,7 @@ python -m scripts.prepare_data imagenet-assemble --split train  # then --split v
 | `configs/ambient_imf.yaml` | same | ambient iMF (MLP) | small |
 | `configs/mnist.yaml` | MNIST, class-conditional | iMF (DiT-B/4, batch 64) | ~17 GB |
 | `configs/imagenet.yaml` | ImageNet 256 latents, class-conditional | iMF (DiT-B/2, batch 32) | ~30 GB |
+| `configs/cifar10/*.yaml` | CIFAR-10, 10% clean, non-Gaussian corruptions (index: `configs/cifar10/README.md`) | ambient iMF (DiT-B, patch 4, batch 64) | see the index |
 
 - **Ambient iMF** trains on each noisy sample only at times above its noise level, with a target
   whose expectation is the clean one. Standard iMF treats noisy samples as clean.

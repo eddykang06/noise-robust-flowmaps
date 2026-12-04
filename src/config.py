@@ -4,8 +4,8 @@ Each component section (data, corruption, model, objective, sampler, metric)
 holds a `name`, which selects the implementation, and the keyword arguments
 passed to it. The path fields `out_root` and `runs_dir` may use environment
 variables and `~`; relative paths are taken from the repository root. The optional
-`sigma_estimator` and `final_eval` sections configure scripts/estimate_sigma.py and
-scripts/final_eval.py only.
+`sigma_estimator`, `final_eval` and `classifier` sections configure scripts/estimate_sigma.py,
+scripts/final_eval.py and scripts/omni_classifier.py only.
 """
 
 import hashlib
@@ -18,7 +18,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 PATHS = ("out_root", "runs_dir")
-UNHASHED = (*PATHS, "sigma_estimator", "final_eval")  # left out of run_id: training never reads them
+UNHASHED = (*PATHS, "sigma_estimator", "final_eval", "classifier")  # left out of run_id: training never reads them
 
 
 @dataclass
@@ -36,6 +36,7 @@ class Config:
     runs_dir: str   # evaluation records: <runs_dir>/<slug>.jsonl
     sigma_estimator: dict | None = None  # scripts/estimate_sigma.py; labels reach training via data.sigma_hat
     final_eval: dict | None = None       # scripts/final_eval.py
+    classifier: dict | None = None       # scripts/omni_classifier.py (src/omni_classifier.py)
 
     @property
     def run_id(self) -> str:
