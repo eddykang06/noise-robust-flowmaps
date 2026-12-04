@@ -2,12 +2,12 @@
 # IS-gap checks (human, 2026-12-04): IS and FID against omega with our pipeline (PyTorch): official iMF-B/2
 # imported, final_eval at 1 step, interval [0.4, 0.65], omega 6, 7, 9, 10 (8 is in 61637492: FID 3.398, IS 268.0).
 # Memory: 61637492 peaked at 20.2 GB for one setting.
-#SBATCH --partition=gpu_quad,gpu
+#SBATCH --partition=gpu_requeue,gpu_quad,gpu
 #SBATCH --qos=gpuquad_qos
-#SBATCH --gres=gpu:l40s:1
+#SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=30G
-#SBATCH --time=06:00:00
+#SBATCH --time=05:00:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
 OURS=/n/scratch/users/e/edk005/nrfm/ambient-flowmap/main-isgap

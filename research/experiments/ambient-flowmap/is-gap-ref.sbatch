@@ -6,12 +6,12 @@
 #  (3) iMF's own just_evaluate, unmodified (their FID/IS on their samples), keeping the images it scores;
 #  (4) our scorer on those images.
 # Memory an estimate: a 50k uint8 batch (9.8 GB) at a time plus ADM's 2 GB reference batch.
-#SBATCH --partition=gpu_quad,gpu
+#SBATCH --partition=gpu_requeue,gpu_quad,gpu
 #SBATCH --qos=gpuquad_qos
-#SBATCH --gres=gpu:l40s:1
+#SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=40G
-#SBATCH --time=06:00:00
+#SBATCH --time=05:00:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
 HERE=/n/data1/hms/dbmi/zitnik/lab/users/edk005/noise-robust-flowmaps/.wt/ambient-flowmap/research/experiments/ambient-flowmap
