@@ -366,8 +366,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61667333 | nn-in-final_eval GPU check B: fresh iMF import (setting hash 40ef0cffdb13 matches: samples reused), DINOv2 cache of 1.28M train images, iMF-B/2 nn | `nn-fe-check.sbatch` | 40G / 8:00 | 6 h 56 min, peak 27.8 GB: cache `imagenet/nn/dinov2-152a1d8814a8.npy` (5.25 GB); FID/IS/P/R identical to #12; nn vs train median 0.708, p99 0.946, 0.68% > 0.95 |
 | 61758726 | IS gap: imf-gpu env (JAX/Flax CUDA, their repo at bf60cd7, official Flax checkpoint) (short) | `imf-env.sbatch` | 4G / 1:00 | queued |
 | 61758726 | (env job) | | | env built; only its import check failed (no GPU on the CPU node: needs JAX_PLATFORMS=cpu), so 61758737 was dropped |
-| 61759685 | IS gap: sampler parity; iMF scorer on our 50k; iMF's own just_evaluate (orbax checkpoint path, restore asserted); our scorer on its images | `is-gap-ref.sbatch` | 40G / 6:00 | queued (any GPU since 2026-12-04) |
-| 61758738 | IS gap: ω 6, 7, 9, 10 with our pipeline | `is-gap-omega.sbatch` | 30G / 6:00 | queued (any GPU since 2026-12-04) |
+| 61759685, 61758738 | IS gap, first submissions (L40S, 6 h) | | | cancelled: estimated start Dec 7 |
+| 61765003 | IS gap: sampler parity; iMF scorer on our 50k; iMF's own just_evaluate (orbax checkpoint path, restore asserted); our scorer on its images (gpu_requeue,gpu_quad,gpu, any GPU) | `is-gap-ref.sbatch` | 40G / 5:00 | queued |
+| 61765005 | IS gap: ω 6, 7, 9, 10 with our pipeline (same partitions, any GPU) | `is-gap-omega.sbatch` | 30G / 5:00 | queued |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
