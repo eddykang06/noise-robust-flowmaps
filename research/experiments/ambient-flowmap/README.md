@@ -495,7 +495,10 @@ Merged by the human: #8 FMD, #9 final eval, #10 nn-similarity, #11 corruption, #
 in final_eval (main 47ab4ca; includes the crash-safe resumable cache and the #9/#10 fixes those merges missed).
 iMF-B/2 (1 step, ω 8) vs ImageNet train (DINOv2 cosine): median 0.708, p90 0.892, p99 0.946, 0.68% > 0.95
 (61667333; the 1.28M-image DINOv2 cache is on disk). Nothing in flight; awaiting the next brief item.
-With the human: #12's IS gap (268.0 vs 256.0, not a convention effect) and M4Raw (on hold).
+With the human: #12's IS gap (268.0 vs 256.0, not a convention effect) and M4Raw (on hold). Proposed for the IS
+gap (not started): iMF's own JAX Inception on our 50k images (~256 means a scorer difference, ~268+ means samples
+differ), and/or an ω sweep 6–10 (a guidance offset would show IS ≈ 256 near ω 7 at similar FID). Merged PR branches
+deleted on GitHub (the human, 2026-12-03); local PR worktrees removed.
 
 ## Blocked on
 
