@@ -28,7 +28,7 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
-## Now: rename ambient iMF to noise-robust iMF (human, 2026-12-06)
+## Done: rename ambient iMF to noise-robust iMF (human, 2026-12-06; main ac8f956, suite job 61990900 green)
 
 The method is **noise-robust iMF** everywhere from now on: code, configs, tests, docs, new
 run ids, your note and the runs file. Nothing else changes. **No PR (human, 2026-12-06):**
