@@ -4,6 +4,8 @@ Official implementation of "Noise-Robust Flow Maps": one- or few-step generators
 samples, trained on partly noisy data. Built on improved MeanFlow (iMF; Geng et al., 2025) and
 exact ambient training on noisy data (Daras et al., 2024, "Consistent Diffusion Meets Tweedie").
 
+<p align="center"><img src="assets/method.png" alt="Method: (a) a noisy sample becomes a training point; (b) the flow map follows the learned ODE" width="100%"></p>
+
 ## Setup
 
 Python 3.11 and an NVIDIA GPU (V100 or newer).
