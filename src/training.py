@@ -19,6 +19,7 @@ import json
 import os
 import subprocess
 import time
+import uuid
 from dataclasses import asdict, replace
 from functools import partial
 from pathlib import Path
@@ -37,7 +38,7 @@ from src.objectives import OBJECTIVES
 from src.sampling import SAMPLERS
 from src.sigma_estimator import fingerprint
 
-DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16, "tf32": torch.float32}  # tf32: fp32 with TF32 matmuls (MeanFlow's)
+DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16, "tf32": torch.float32}  # tf32: fp32 with TF32 matmuls
 
 
 def build_dataset(cfg: Config) -> Batch:
@@ -83,7 +84,9 @@ def write_manifest(cfg: Config, cache: Path, data: Batch):
               "sigma_mean_positive": data.sigma[noisy].mean().item() if noisy.any() else 0.0,
               "shape": list(data.x.shape), "dtype": str(data.x.dtype), **git_state(),
               "created": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
-    path.write_text(json.dumps(record, indent=1))
+    tmp = path.with_name(f"manifest.{uuid.uuid4().hex}.tmp")  # concurrent builds each rename a whole file into place
+    tmp.write_text(json.dumps(record, indent=1))
+    tmp.replace(path)
 
 
 def reference(cfg: Config) -> Batch:
@@ -173,10 +176,7 @@ def train(cfg: Config):
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     rank, world = distributed()
     device = f"cuda:{torch.cuda.current_device()}" if world > 1 else "cuda"
-    if cfg.train.get("deterministic", True):
-        torch.use_deterministic_algorithms(True)
-    else:  # as py-meanflow: cuDNN picks the fastest (non-deterministic) algorithms; runs are not bitwise reproducible
-        torch.backends.cudnn.benchmark = True
+    torch.use_deterministic_algorithms(True)
     run_dir = REPO / cfg.out_root / cfg.slug / cfg.run_id
     runs_file = REPO / cfg.runs_dir / f"{cfg.slug}.jsonl"
     if cfg.train["batch_size"] % world:
@@ -198,13 +198,11 @@ def train(cfg: Config):
     if world > 1:  # every rank starts from rank 0's initialization
         for t in net.state_dict().values():
             dist.broadcast(t, 0)
-    ema = copy.deepcopy(net).requires_grad_(False).eval()  # starts at the initial weights; eval: no dropout
+    ema = copy.deepcopy(net).requires_grad_(False)  # starts at the initial weights
     opt, sched = build_optimizer(net, cfg.train)
     loss_fn = partial(OBJECTIVES[cfg.objective["name"]], **kwargs(cfg.objective))
-    if cfg.train.get("compile"):  # as py-meanflow, which compiles its train step
-        loss_fn = torch.compile(loss_fn)
     dtype = DTYPES[cfg.train["precision"]]
-    if cfg.train["precision"] == "tf32":  # as py-meanflow's set_float32_matmul_precision('high'); src/data.py turns it off
+    if cfg.train["precision"] == "tf32":  # TF32 matmuls and convolutions; src/data.py turns them off by default
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
 
     step, elapsed = 0, 0.0

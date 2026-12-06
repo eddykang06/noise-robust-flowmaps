@@ -1,134 +1,59 @@
 # CIFAR-10: when the Gaussian assumption fails
 
-The flow map is MeanFlow (Geng et al. 2025) with its CIFAR-10 U-Net and recipe, trained with this
-repo's ambient target (`src/objectives/ambient_mf.py`): a noisy sample y = x + σ·η is used only at path
-times t > σ/(1+σ) + 0.05, with a target whose conditional mean is the clean one only when η is Gaussian with the σ it is told. The loss
-keeps MeanFlow's adaptive weighting (`norm_p` 0.75), so its optimum is a loss-weighted mean rather than that conditional mean
-(see "Where the settings come from"). These runs test what happens when the
-assumption fails: noise of the wrong shape (runs 6–7), then a corruption that is not noise at all
-(blur, runs 8–10). Every non-Gaussian run has a Gaussian control that differs from it in exactly one
-thing; `tests/test_cifar10.py` checks those differences in the configs.
+Noise-robust iMF on CIFAR-10 pixels (`configs/cifar10.yaml`): iMF-B/2 on 32 × 32 × 3 images,
+unconditional, `norm_p` 0, TF32, no augmentation, 100k steps at global batch 256 (8 GPUs × 32 or
+4 × 64), sampled and scored at 1, 2, 4 and 8 steps (FID-50K against the clean train split). These
+settings test what happens when the ambient target's assumption, Gaussian noise of the stated σ, fails:
+noise of the wrong shape, then a corruption that is not noise at all.
 
-Shared by every run: the CIFAR-10 train split in [-1, 1], one fixed class-stratified split (500 clean
-images per class, seed 42, `$NRFM_DATA/cifar10/splits/clean0.10-seed42.json`), every corruption
-applied once and stored (float32, not clipped, under `$NRFM_DATA/cifar10/observed/<fingerprint>/` with
-a `manifest.json`), the same model, objective, optimizer, budget and sampler, and FID-50K against the
-clean train split's Inception statistics at 1, 2 and 4 steps (`final_eval`; the test split's FID is
-recorded as `fid_test`). Augmentation is MeanFlow's for clean images (horizontal flips and EDM's
-scaling/anisotropy/translation pipe, p = 0.12, labels conditioning the network); corrupted images get
-only the horizontal flips, which permute pixels and so leave their stored noise exactly as it is.
+Shared by every setting: the CIFAR-10 train split in [-1, 1] and one fixed class-stratified split
+(500 clean images per class, seed 42, `$NRFM_DATA/cifar10/splits/clean0.10-seed42.json`, from
+`python -m scripts.prepare_data cifar10`). Every corruption is applied once and stored (float32, not
+clipped) under `$NRFM_DATA/cifar10/observed/<fingerprint>/` with a `manifest.json`.
 
-## Runs
+## Settings
 
-| # | config (`configs/cifar10/`) and slug `cifar10_<name>` | training data (90% part) | level passed | compare with |
-|---|---|---|---|---|
-| 1 | `clean10_only` | dropped: the 5,000 clean images only | — | every corrupted run |
-| 2 | `clean100` | all 50,000 images clean | 0 | every run |
-| 3 | `clean10_gauss-std0.25_known` | + Gaussian, std 0.25 | 0.25 | 1, 2, 4, 5 |
-| 4 | `clean10_gauss-std0.50_known` | + Gaussian, std 0.50 | 0.50 | 1, 2, 3, 5; control of 6, 7 |
-| 5 | `clean10_gauss-std0.75_known` | + Gaussian, std 0.75 | 0.75 | 1, 2, 3, 4 |
-| 6 | `clean10_laplace-std0.50_as-gauss` | + Laplace, std 0.50 (scale 0.50/√2) | 0.50 | 4 (only the distribution differs) |
-| 7 | `clean10_uniform-std0.50_as-gauss` | + uniform, std 0.50 (±0.50·√3) | 0.50 | 4 (only the distribution differs) |
-| 8 | `clean10_blur0.8_naive` | Gaussian blur, 0.8 px, 7×7 kernel | 0 (as clean) | 1, 9 |
-| 9 | `clean10_blur0.8_omni` | blur 0.8 px + Gaussian at the classifier's per-image level | that level | 10 (only the blur differs), 1, 8 |
-| 10 | `clean10_noblur-gauss-omnilevels_twin` | clean originals + the same levels and the same noise draws as 9 | that level | 9 |
+Each setting is `configs/cifar10.yaml` plus these overrides (`tests/test_cifar10.py` loads and builds
+every row). The base is Gaussian noise of std 0.5.
 
-How the controls are matched:
-- **Noise draws.** Every additive op has `seed: 42`. Image i's noise comes from its own generator,
-  seeded by (42, i), as the quantile transform of one set of uniforms. So runs 3–5 add the same η
-  at different scales. Runs 6 and 7 apply the Laplace and uniform quantiles to the same uniforms as
-  run 4, so they differ from run 4 only in the noise distribution. Run 10 adds exactly run 9's noise.
-- **Blur.** σ_px = 0.8, a normalised 7×7 kernel (2⌈3·0.8⌉+1, covering ±3.75σ, so 0.02% of the
-  Gaussian's mass falls outside it), reflect padding, applied separably (`src/corrupt.py: blur`).
-- **Run 1** is run 4's config with `data.keep_noisy: false`. It trains on exactly the 5,000 clean
-  images of the shared split.
-- **Run 8** trains the blurred images at σ = 0 (as clean). **Run 9** trains blurred + noise at the
-  annotated σ as if Gaussian (`objective.nongaussian: as_gaussian`). All runs set this option; it
-  only matters where blur is present (without it, the objective refuses blurred samples).
+| setting | overrides |
+|---|---|
+| clean 10% only | `data.keep_noisy=false` |
+| all clean | `corruption.clean_frac=1.0` `corruption.split=null` `corruption.ops=[]` |
+| Gaussian, std 0.25 | `corruption.ops=[{name: additive, noise: gaussian, sigma: 0.25, seed: 42}]` |
+| Gaussian, std 0.50 | (none: the base) |
+| Gaussian, std 0.75 | `corruption.ops=[{name: additive, noise: gaussian, sigma: 0.75, seed: 42}]` |
+| Laplace, std 0.50, trained as Gaussian | `corruption.ops=[{name: additive, noise: laplace, sigma: 0.5, seed: 42}]` |
+| uniform, std 0.50, trained as Gaussian | `corruption.ops=[{name: additive, noise: uniform, sigma: 0.5, seed: 42}]` |
+| blur 0.8 px, trained as clean | `corruption.ops=[{name: blur, sigma_px: 0.8}]` `objective.nongaussian=as_gaussian` |
 
-## Classifier for runs 9 and 10 (`classifier_blur0.8.yaml`)
-
-The classifier separates clean 10% from blurred 90% (run 8's stored training set), sampled 50/50.
-Each input is moved along the flow path, z_t = (1−t)x + t·e, at a t drawn as the objective draws it,
-and t is an input to the classifier. The network is the encoder half of the flow map's U-Net (its time
-mapping with t, h = 0, and all encoder blocks: Ambient Omni's "Half-UNet", 19.8M parameters), the last
-feature map average-pooled to one logit. Annotation sweeps t upward from 0 in steps of 0.005 up to 0.99 (σ = t/(1−t), up to 99). It
-averages the "clean" probability over 4 noise draws and assigns the first level whose average exceeds
-0.45. Images that never cross get σ = 99 and are counted. The annotate step writes the levels file
-(`$NRFM_DATA/cifar10/levels/blur0.8_omni-tau0.45.pt`), its histogram (`.png`) and a summary (`.json`:
-mean, quantiles, histogram, count never crossed). Ambient Omni reports a mean of 1.93 for this blur
-width.
-
-## Commands, in order
-
-The whole campaign, on all GPUs of one machine: each run data-parallel over every GPU, one run after
-the other, FID-50K after each, in the order 2, 4, 6, 7, then the classifier and annotation (alone on
-one GPU: sharing a GPU with a data-parallel run slowed every rank ~2.5×) and the run-9/10 datasets,
-then 9, 10, 1, 3, 5, 8 (`ORDER` in the script). Rerunning resumes; logs are in `logs/cifar10/`:
+For example:
 
 ```sh
-bash configs/cifar10/run_all.sh
+python -m torch.distributed.run --standalone --nproc_per_node=8 -m scripts.train --config configs/cifar10.yaml \
+  slug=cifar10_laplace-std0.50 seed=42 "corruption.ops=[{name: additive, noise: laplace, sigma: 0.5, seed: 42}]"
 ```
 
-Measured on 8 × RTX PRO 6000 Blackwell (TF32, compiled): about 0.64 s per step at 128 per GPU
-(~1,650 images/s; larger per-GPU batches are no faster), so about 14–15 hours per run with its
-evaluations and about 6 days for all ten. MeanFlow's full budget (800k steps) would be ~5.7 days per
-run. The steps it runs, one by one:
+How the settings are matched:
+- **Noise draws.** Every additive op has `seed: 42`: image i's noise comes from its own generator,
+  seeded by (42, i), as the quantile transform of one set of uniforms. The Gaussian settings add the
+  same η at different scales; Laplace and uniform apply their quantiles to the same uniforms as the
+  base, so they differ from it only in the noise distribution.
+- **Blur.** σ_px = 0.8, a normalised 7 × 7 kernel (2⌈3·0.8⌉ + 1), reflect padding, applied separably
+  (`src/corrupt.py: blur`). Blurred images are marked non-Gaussian; the objective refuses them unless
+  `objective.nongaussian=as_gaussian`, which trains them at their recorded σ (0 here: as clean).
 
-Set `NRFM_OUT` (run directories) and optionally `NRFM_DATA` (default `data/` in the repo). Run from
-the repo root. On Slurm, wrap any line in `sbatch --export=ALL,CMD="<line>" scripts/train.sbatch`
-after adapting its partition, environment and memory (`--mem` of at least 8G) to your cluster.
+## Noise levels for blur (Ambient Omni)
+
+`scripts/omni_classifier.py` trains a classifier on the first half of the flow map's DiT to tell clean
+from blurred images on the flow path, then annotates each blurred image with the smallest noise level
+at which it passes as clean (Ambient Diffusion Omni, arXiv 2506.10038; settings in the config's
+`classifier` section). Its levels file feeds an additive op with `levels`:
 
 ```sh
-# 0. Data (once)
-python -m scripts.prepare_data cifar10            # download, train/test npz, split clean0.10-seed42
-python -m scripts.prepare_data inception          # FID network
-for c in clean100 clean10_only clean10_gauss-std0.25_known clean10_gauss-std0.50_known \
-         clean10_gauss-std0.75_known clean10_laplace-std0.50_as-gauss clean10_uniform-std0.50_as-gauss \
-         clean10_blur0.8_naive; do
-  python -m scripts.build_dataset --config configs/cifar10/$c.yaml   # store + checks.json + grid.png
-done
-
-# 1. Classifier and annotation (before runs 9 and 10)
-python -m scripts.omni_classifier train    --config configs/cifar10/classifier_blur0.8.yaml
-python -m scripts.omni_classifier annotate --config configs/cifar10/classifier_blur0.8.yaml
-python -m scripts.build_dataset --config configs/cifar10/clean10_blur0.8_omni.yaml
-python -m scripts.build_dataset --config configs/cifar10/clean10_noblur-gauss-omnilevels_twin.yaml
-
-# 2. Training, then FID-50K at 1, 2, 4 steps (per run; runs 1-8 need no classifier)
-torchrun --standalone --nproc_per_node=8 -m scripts.train --config configs/cifar10/<config>.yaml
-python -m scripts.final_eval configs/cifar10/<config>.yaml   # one GPU
+B="corruption.ops=[{name: blur, sigma_px: 0.8}]"
+python -m scripts.omni_classifier train    --config configs/cifar10.yaml slug=cifar10_blur0.8_classifier "$B"
+python -m scripts.omni_classifier annotate --config configs/cifar10.yaml slug=cifar10_blur0.8_classifier "$B"
+# then: corruption.ops=[{name: blur, sigma_px: 0.8}, {name: additive, noise: gaussian,
+#   levels: cifar10/levels/blur0.8_omni-tau0.45.pt, seed: 42}] objective.nongaussian=as_gaussian
 ```
-
-Records go to `runs/<slug>.jsonl`. Checkpoints go to `$NRFM_OUT/<slug>/<run_id>/`. Rerunning a command
-resumes it. A rebuilt levels file is refused by the stored datasets built from the old one (delete
-`observed/<fingerprint>/`), and a run already trained on old levels keeps its run id: start it in a
-fresh `NRFM_OUT` or delete its directory.
-
-## Where the settings come from
-
-| setting | value | source |
-|---|---|---|
-| model | MeanFlow's CIFAR-10 U-Net (EDM SongUNet, NCSN++ form, t and h embeddings), 55.9M parameters, dropout 0.2, unconditional | MF: py-meanflow `models/model_configs.py`, `models/unet.py` (vendored unchanged, `src/models/meanflow/`) |
-| (t, r) sampler | v0: t, r ~ logit-normal(−2, 2), t ≥ r, r ≠ t for 75% | MF paper; `scripts/cifar10_v0.sh` |
-| loss | MeanFlow's u-target by JVP along (v̂, 1, 0), squared error summed over pixels, adaptively weighted per image | MF `models/meanflow.py`, with the ambient v̂ |
-| norm_p, norm_eps | 0.75, 1e-3: weight 1/sg(err + 1e-3)^0.75 | MF (`cifar10_v0.sh`); user decision after p = 0 diverged (below). With p > 0 the noisy samples' optimum is a loss-weighted mean, so the ambient target is no longer exactly unbiased, and noisy samples (larger errors) weigh less than clean ones. This robust weighting may also soften the heavy-tailed noise of run 6 |
-| t_margin | 0.05 | this repo |
-| optimizer | Adam (0.9, 0.999), lr 6e-4, no weight decay, 10k-step linear warm-up then constant | MF |
-| batch | 1024 global, 128 per GPU on 8 GPUs (data-parallel, `src/training.py`) | MF (8 × 128) |
-| budget | 80,000 steps × 1024 = 81.9M images (1,638 epochs) | user decision: 1/10 of MF's 800k iterations |
-| EMA | 0.9999 | MF code's primary EMA; the paper's 0.99995 would average over a quarter of this shorter run |
-| precision, compilation | fp32 with TF32 matmuls/convolutions, `torch.compile`, cuDNN autotuning (not bitwise reproducible) | MF (`set_float32_matmul_precision('high')`, compiled train step) |
-| augmentation | clean: x-flip 1/2 + EDM pipe (p 0.12, xflip, scale, aniso, translate; no yflip, no rotation); corrupted: flips only | MF `train_loop.py`, `data_transform.py`; corrupted: user decision |
-| sampling | z_r = z_t − (t−r)·u(z_t, t, t−r) on a uniform grid, 1/2/4 steps | MF's 1-step sampler, extended to k steps |
-| FID | 50,000 samples vs clean train split, Inception (StyleGAN2-ADA TorchScript) | brief; MF and Ambient Omni use the clean train set |
-| classifier: images, batch, warm-up, EMA | 5M, 256, 1,953 steps, 0.999; optimizer lr and β as the flow map | **guesses** (5M: Omni's smallest ablation; EMA: this repo's σ estimator) |
-| annotation: threshold, draws, grid | 0.45, 4, t step 0.005 to 0.99 | 0.45: Omni and the brief; 4 draws: Omni's `annotate.py` default; grid: **guess** |
-
-Earlier configs used improved MeanFlow (iMF: DiT-B/4, iMF's ablation recipe); the user switched to
-MeanFlow after a 15k-step clean run reached only FID ~400 (EMA) / ~220 (raw weights). The first MeanFlow
-campaign (December 4–5) used plain squared error (`norm_p` 0) to keep the ambient target unbiased: run 2
-reached FID-10k 85 at 40k steps and then degraded to 290 by 60k, and run 4 reached 87 at 50k and ended at
-FID-50K 418. The corrupted-MNIST studies had found adaptive weighting decisive (MNIST-feature Fréchet 55.5
-→ 14.1 on clean data), so the campaign restarted with MeanFlow's `norm_p` 0.75; the aborted runs are kept
-under `runs/aborted-normp0-2026-12-05/` and their logs under `logs/cifar10-aborted-normp0-2026-12-05/`.
