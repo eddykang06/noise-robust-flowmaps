@@ -4,6 +4,8 @@ training fields only (FMD fields 1-18, never 19; W2S fields 41-80, see W2S_FIELD
     python micro_diag.py w2s <out_dir> <w2s_root>
 Writes <out_dir>/<dataset>.json and <dataset>-{meanvar,qq,bleach}.png. Intensities on the [0, 1] scale of
 each dataset's raw code range. Points 7 (noise levels) and 8 (scale) come from the datasets' documentation.
+Point 2: pixels excluded from the (a, b) fit for any frame at 0 (excluded_low) or at the top code
+(excluded_high); fit_lowzero refits on pixels with <5% zero frames and none saturated (lead review).
 Point 9 (one sigma per image): the spread of the residual std over 4 x 4 image regions and over photon bins.
 Point 10 (calibration): (a, b) fitted on the first 3 fields applied to the rest, and the residual std and excess
 kurtosis under (a, b) scaled by 0.8-1.2, on up to SENSITIVITY_FIELDS fields."""
@@ -63,7 +65,9 @@ def shift(x, y):
 def field_stats(z, top):
     """Points 1, 2, 5, 6 for one field: z [N, H, W] on [0, 1]; `top` the maximum code on that scale."""
     m, v = z.mean(0), z.var(0, ddof=1)
-    clipped = (z.min(0) <= 0) | (z.max(0) >= top)
+    low, high = z.min(0) <= 0, z.max(0) >= top
+    clipped = low | high
+    sparse_zeros = ((z <= 0).mean(0) < 0.05) & ~high
     trace = z.mean((1, 2))
     n = len(z)
     t = np.arange(n)
@@ -75,6 +79,8 @@ def field_stats(z, top):
     bright = m > np.median(m)
     return {
         "bins": binned(m, v, ~clipped), "unclipped": float(1 - clipped.mean()),
+        "excluded_low": float(low.mean()), "excluded_high": float(high.mean()),
+        "bins_lowzero": binned(m, v, sparse_zeros), "used_lowzero": float(sparse_zeros.mean()),
         "at_max": float((z >= top).mean()), "at_zero": float((z <= 0).mean()),
         "bleach_ratio": float(trace[-block:].mean() / trace[:block].mean()), "trace": trace / trace[:block].mean(),
         "fluct_ratio": float(detrended.std() / np.sqrt(v.mean() / m.size)),
@@ -107,6 +113,7 @@ def diagnose(fields, top, frames):
     pooled = [sum(p["bins"][i] for p in per) for i in range(3)]
     a, b, r2, curve = fit(*pooled)
     per_field = [fit(*p["bins"])[:2] for p in per]
+    a5, b5, r25 = fit(*[sum(p["bins_lowzero"][i] for p in per) for i in range(3)])[:3]
     rs, photons = [], []
     for z in fields(None):
         r, ph = residuals(z, a, b, frames)
@@ -135,6 +142,9 @@ def diagnose(fields, top, frames):
         "a_cv": float(np.std([x[0] for x in per_field]) / np.mean([x[0] for x in per_field])),
         "b_range": [float(min(x[1] for x in per_field)), float(max(x[1] for x in per_field))],
         "unclipped": float(np.mean([p["unclipped"] for p in per])),
+        "excluded_low": float(np.mean([p["excluded_low"] for p in per])),
+        "excluded_high": float(np.mean([p["excluded_high"] for p in per])),
+        "fit_lowzero_a_b_r2": [a5, b5, r25], "used_lowzero": float(np.mean([p["used_lowzero"] for p in per])),
         "at_max": float(np.mean([p["at_max"] for p in per])), "at_zero": float(np.mean([p["at_zero"] for p in per])),
         "photons_median": float(np.median(ph)),
         "resid_std": float(r.std()), "resid_skew": float(stats.skew(r)), "resid_exkurt": float(stats.kurtosis(r)),
