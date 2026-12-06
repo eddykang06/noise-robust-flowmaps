@@ -58,6 +58,27 @@ changing any training behaviour. One PR off main; the human merges.
 - **Still undecided, leave as is:** `run_all.sh`, the CIFAR-only `prepare_data` flags, licensing of
   `src/models/meanflow/`.
 
+**Update (human, 2026-12-06): resume this PR, and add CIFAR on improved MeanFlow.** The MeanFlow
+pieces (`noise_robust_mf`, `mf_unet`, its augmentation) stay for now (likely cut later), so the
+cleanup above goes ahead (your local cb4c34b). Add in the same PR:
+- **Run-id collision:** `configs/cifar10/classifier_blur0.8.yaml` and `clean10_blur0.8_naive.yaml` share
+  run id `…bb9a30c5` (the `classifier` section is unhashed). Give the classifier config its own
+  `slug` so the two can never share a run directory.
+- **CIFAR-10 on iMF, the project's method everywhere:** one base config `configs/cifar10.yaml`:
+  `data: cifar10`; the existing iMF model `imfDiT_B_2` with `input_size: 32`, `in_channels: 3`,
+  `num_classes: 0`; objective `noise_robust_imf` with iMF's defaults as in `configs/imagenet.yaml`
+  except unconditional (`guidance: false`) and `norm_p: 0`; no augmentation; `precision: tf32`;
+  10% clean via the class-stratified split. Training and model code unchanged: config only.
+- **Corruptions are repo-wide options, not CIFAR's:** the teammate's additions to `src/corrupt.py`
+  (Laplace noise, `levels`, per-sample `seed`, `split`) stay general ops; check nothing in them
+  depends on CIFAR, document them in README's corruption paragraph, and express the CIFAR settings
+  (Gaussian σ 0.25/0.5/0.75, Laplace and uniform σ 0.5, blur 0.8) as `corruption=` overrides of
+  `configs/cifar10.yaml`, listed in `configs/cifar10/README.md`, not as new near-duplicate files.
+- **Tests:** the iMF CIFAR config builds, its run id is pinned, a CPU loss step with a tiny DiT runs;
+  one ~15 min GPU smoke through `interns/bin/submit`. **No training budget is set: no runs beyond the
+  smoke** until the human sets steps and batch size. Size the test job's `--mem` from the queued suite
+  jobs (4G OOMed on the CIFAR tests).
+
 
 ## Now: FMD vs W2S data diagnostics (human, 2026-12-06)
 
