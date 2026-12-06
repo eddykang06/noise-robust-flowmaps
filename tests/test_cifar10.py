@@ -3,6 +3,7 @@ uniform noise, fixed splits, the config and every setting of configs/cifar10/REA
 (on synthetic CIFAR-10 files), a CPU training step with a tiny DiT, the objective's opt-in for blur, and
 the Omni classifier."""
 
+import json
 import re
 from pathlib import Path
 
@@ -152,7 +153,9 @@ def test_every_readme_setting_loads_and_builds(cifar_files):
     assert len(rows) == 8 and rows["Gaussian, std 0.50"] == []
     for name, overrides in rows.items():
         data = build_dataset(load(CONFIG, ["slug=test", *overrides]))
-        corrupted = (data.sigma > 0) | data.nongaussian
+        corrupted = data.sigma > 0  # nongaussian is None without ops
+        if data.nongaussian is not None:
+            corrupted |= data.nongaussian
         if name == "all clean":
             assert len(data) == 100 and not corrupted.any(), name
         elif name == "clean 10% only":
