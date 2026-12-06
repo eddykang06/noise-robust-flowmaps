@@ -1,6 +1,6 @@
 # Noise-robust iMF on the two-armed spiral observed in 64 dimensions. `slug` is set per run on the
 # command line; noise is added with an override such as
-#   corruption="{name: gaussian, sigma: 1.0, clean_frac: 0.75}"
+#   corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"
 # Objective, optimizer and EMA values are the official iMF defaults
 # (github.com/Lyy-iiis/imeanflow: configs/default.py, configs/train_config.yml),
 # except norm_p; values marked "toy" are this repo's choices. Every budget is explicit.
