@@ -1,7 +1,7 @@
 ---
 slug: ambient-flowmap
 status: running
-hypothesis: On the two-armed spiral with a quarter of the training points noisy, ambient iMF gives 1-step samples closer in W2 to the clean distribution than iMF trained on the same data as if clean.
+hypothesis: On the two-armed spiral with a quarter of the training points noisy, noise-robust iMF gives 1-step samples closer in W2 to the clean distribution than iMF trained on the same data as if clean.
 kill_criterion: Ambient MeanFlow 1-step energy distance not below the better of flowmap-corrupt and clean-only MeanFlow by more than 2 SE (3 seeds) in at least 2 of 3 noise levels.
 best_metric:
 started: 2026-11-09
@@ -12,7 +12,7 @@ started: 2026-11-09
 ## Hypothesis
 
 On the two-armed spiral with 25% of training points corrupted by noise of known level $\sigma$,
-ambient iMF (noisy points supervise the velocity only above their noise level, through an
+noise-robust iMF (noisy points supervise the velocity only above their noise level, through an
 unbiased target) gives 1-step samples with lower $W_2$ to the clean distribution than iMF that
 treats the noisy points as clean.
 
@@ -27,7 +27,7 @@ apply to it.
 
 ## Current state
 
-**In short.** On the toy, ambient iMF trained on 75% clean / 25% noisy data matches clean iMF at
+**In short.** On the toy, noise-robust iMF trained on 75% clean / 25% noisy data matches clean iMF at
 2 and 8 sampling steps for every $\sigma$ up to 1.0, Gaussian or uniform noise, while standard iMF
 degrades with $\sigma$ (single seed). At 1 step no arm, clean included, is good: exact iMF's
 one-step map is weak on this toy (Blocked on). The shared code is on main: spiral, MNIST and
@@ -121,7 +121,7 @@ receives $t$. Per step, on a batch of 1024:
 
 Standard iMF ("naive") uses the noisy $y$ as if it were $x$.
 
-**Ambient iMF** changes steps 2 and 6 for a point with noise $\sigma$ (both reduce to iMF at
+**Noise-robust iMF** changes steps 2 and 6 for a point with noise $\sigma$ (both reduce to iMF at
 $\sigma = 0$). It adds only the missing noise and uses an unbiased target:
 
 $$
@@ -148,7 +148,7 @@ Evaluation differs across GPU types by up to 0.012.
 - **Real data** (c7ddd3e, 6147a1b): MNIST and ImageNet 256 latents, FID, precision, recall, IS.
   Per-step GPU memory (60706992): MNIST patch 4 at batch 64 = 17.2 GiB; ImageNet patch 2 at
   batch 32 = 29.6 GiB. MNIST runs at about 1.2 s per step (50k steps ≈ 17 h).
-- **Class-conditional generation** (a34ba56, thresholds 1fdefbe): guided ambient iMF with target
+- **Class-conditional generation** (a34ba56, thresholds 1fdefbe): guided noise-robust iMF with target
   $\hat v + (1 - 1/\omega)(v_c - v_u)$; spiral arms as classes 0 and 1 with an `arm_accuracy`
   metric; `sampler.omega` a list, scored as `<metric>@<steps>_w<omega>`; class-balanced reference
   labels.
@@ -171,7 +171,7 @@ confirmed labels against the raw validation shard, and found normalized train la
 $\sigma = 0.5$) and decoded its reference images as real ImageNet pictures of classes 0–7 in
 order.
 
-GPU check 60842135 trained conditional iMF and ambient iMF for 4,000 steps on the spiral. Arm
+GPU check 60842135 trained conditional iMF and noise-robust iMF for 4,000 steps on the spiral. Arm
 accuracy was 0.67–0.68 at 1 step and 0.84–0.87 at 2 steps ($\omega$ = 1, 2); ignoring labels
 would give 0.50. My original threshold of 0.9 was unreachable: spiral points blurred to the
 samples' in-plane $W_2$ cap accuracy at 0.919 for $W_2$ 0.171 and 0.858 for 0.197, and the 2-step
@@ -180,6 +180,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-06: the method is noise-robust iMF (`noise_robust_imf`) everywhere; `ambient_imf` stays only as a load
+  alias (human). On main as a fast-forward without a PR (human): 471de4b..ac8f956, CPU 61990900 (158 passed).
+  Run ids before the rename (e.g. ambient_imf-s42-…) name the same objective.
 - 2026-12-04: run the #12 IS-gap checks and match iMF's eval setup as far as possible; leave it if a clear,
   unfixable explanation emerges (human). Our implementation stays in PyTorch; iMF's JAX code runs only in the
   separate imf-gpu env for reference.
@@ -309,7 +312,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61494968 | unknown-σ quick pass: σ estimator, then oracle / plug-in / naive arms, 50k each, 5 sampling seeds (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=4 --requeue`) | `sigma-quick.sbatch` | 5G / 3:00 | running; plug-in arm failed at launch (argparse in `sigma_est.py`/`train_plugin.py`, fixed with `parse_intermixed_args`), so the job exits 1 after oracle and naive |
 | 61495189 | first figure job (afterok:61494968, never satisfiable) | `sigma-figure.sbatch` | 2G / 0:30 | cancelled |
 | 61495246 | argparse check of both scripts (`--partition=short`) | `parse-check.sbatch` | 500M / 0:05 | done: both parse correctly |
-| 61495249 | plug-in arm rerun: estimator, then ambient iMF with σ̂, 50k (same partitions, `--cpus-per-task=2 --requeue`) | `sigma-plugin.sbatch` | 2G / 1:45 | 46 min |
+| 61495249 | plug-in arm rerun: estimator, then noise-robust iMF with σ̂, 50k (same partitions, `--cpus-per-task=2 --requeue`) | `sigma-plugin.sbatch` | 2G / 1:45 | 46 min |
 | 61495250 | five-seed rescoring of all three arms + `figures/sigma-quick-samples.png` (afterany:61494968, afterok:61495249) | `sigma-figure.sbatch` | 2G / 0:45 | 15 min, peak 0.77 GB |
 | 61499659 | redraw of the figure with readable row labels (`--partition=short`) | `redraw-figure.sbatch` | 1G / 0:10 | done |
 | 61500675 | σ-estimator robustness: D ∈ {2, 8, 64}, 1k–50k clean, uniform noise (`--partition=gpu_requeue,gpu_quad,gpu --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=2`) | `sigma-robust.sbatch` | 2G / 1:30 | 5 min |
@@ -454,7 +457,7 @@ All numbers are seed 42 only: signals, not results. $W_2^{64\text{D}}$ at $k = 1
 **Sweep at $n = 100{,}000$**, 75% clean (60555244–74 and the $\sigma = 1.0$ runs; all 33 re-scored
 on one node by 60627029). Clean iMF: 1.166 / 0.639 / 0.374.
 
-| $\sigma$ | iMF, Gaussian | ambient iMF, Gaussian | ambient iMF, uniform | iMF, uniform |
+| $\sigma$ | iMF, Gaussian | noise-robust iMF, Gaussian | noise-robust iMF, uniform | iMF, uniform |
 |---|---|---|---|---|
 | 0.05 | 1.130 / 0.639 / 0.391 | 1.206 / 0.690 / 0.382 | 1.161 / 0.657 / 0.378 | 1.123 / 0.631 / 0.390 |
 | 0.1 | 0.999 / 0.572 / 0.417 | 1.087 / 0.605 / 0.387 | 1.074 / 0.595 / 0.391 | 1.085 / 0.658 / 0.414 |
@@ -465,7 +468,7 @@ on one node by 60627029). Clean iMF: 1.166 / 0.639 / 0.374.
 | 0.75 | 1.124 / 1.314 / 1.990 | 1.030 / 0.558 / 0.395 | 1.053 / 0.540 / 0.392 | 1.275 / 1.416 / 1.862 |
 | 1.0 | 1.841 / 2.508 / 3.657 | 1.146 / 0.661 / 0.406 | 1.102 / 0.601 / 0.405 | 2.339 / 2.879 / 3.650 |
 
-- **8 steps.** Ambient iMF is within 0.035 of clean iMF at every $\sigma$ for both noise types;
+- **8 steps.** Noise-robust iMF is within 0.035 of clean iMF at every $\sigma$ for both noise types;
   standard iMF degrades from $\sigma = 0.1$ (Gaussian 0.417 at 0.1, 0.880 at 0.5, 3.657 at 1.0).
   In the plane, ambient stays at 0.10–0.15; standard iMF rises from 0.11 to 0.46–0.50.
 - **2 steps.** The two are within 0.07 up to $\sigma = 0.33$ (except Gaussian 0.2) and part from
@@ -473,7 +476,7 @@ on one node by 60627029). Clean iMF: 1.166 / 0.639 / 0.374.
 - **1 step.** Neither is consistently better below $\sigma = 0.75$ (differences up to 0.2 either
   way); all values sit near clean iMF's weak 1.17.
 - Uniform noise, off-model for the ambient target, behaves like Gaussian.
-- At $\sigma = 1.0$ ambient iMF improves with more steps while standard iMF gets worse as it
+- At $\sigma = 1.0$ noise-robust iMF improves with more steps while standard iMF gets worse as it
   learns the noisy data. Across five sampling seeds (60226916) $\sigma = 1.0$ runs vary by up to
   0.15 at 2 and 8 steps.
 
@@ -482,7 +485,7 @@ on one node by 60627029). Clean iMF: 1.166 / 0.639 / 0.374.
 0.250 / 0.179 / 0.154 / 0.138; standard Gaussian 0.390 / 0.296 / 0.443 / 0.495; standard uniform
 0.387 / 0.311 / 0.417 / 0.461.
 
-**Sweeps at $n = 10{,}000$** (60187230–88, 60207440–43; re-scored 60204483, 60224909). Ambient iMF
+**Sweeps at $n = 10{,}000$** (60187230–88, 60207440–43; re-scored 60204483, 60224909). Noise-robust iMF
 is below standard iMF at 2 and 8 steps from $\sigma = 0.2$ on, as at $n = 100{,}000$. But from
 $\sigma = 0.5$ no arm recovers the spiral: ambient Gaussian is 0.865 / 0.929 at 2 / 8 steps at
 $\sigma = 0.5$ and gets worse with more steps at $\sigma = 1.0$ (1.332 / 2.030). Ten times the
@@ -525,7 +528,7 @@ H100 in fp32 without TF32: ~1–1.5× an L40S (lower fp32 throughput, 4× bandwi
 
 ## Blocked on
 
-**Late one-step break of ambient iMF at $\sigma = 1.0$, $n = 10{,}000$.** Half the lr, 4× the
+**Late one-step break of noise-robust iMF at $\sigma = 1.0$, $n = 10{,}000$.** Half the lr, 4× the
 batch or 10× the training points each remove it. Keeping the original data and step size would
 need gradient clipping or a decaying lr in `build_optimizer` (`src/training.py`), a departure from
 the official iMF optimizer; a larger training set needs no code change.
