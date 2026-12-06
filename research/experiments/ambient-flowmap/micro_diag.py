@@ -1,7 +1,7 @@
 """FMD vs W2S data diagnostics (brief, 2026-12-06): one protocol per FMD setup or W2S wavelength, on
-training fields only (FMD fields 1-18, never 19; W2S fields 41-80, see W2S_FIELDS).
+training fields only (FMD fields 1-18, never 19; W2S fields 1-80, never 81-120: its readme's split).
     python micro_diag.py fmd <out_dir>
-    python micro_diag.py w2s <out_dir> <w2s_root>
+    python micro_diag.py w2s <out_dir> <W2S_raw.zip>
 Writes <out_dir>/<dataset>.json and <dataset>-{meanvar,qq,bleach}.png. Intensities on the [0, 1] scale of
 each dataset's raw code range. Points 7 (noise levels) and 8 (scale) come from the datasets' documentation.
 Point 2: pixels excluded from the (a, b) fit for any frame at 0 (excluded_low) or at the top code
@@ -24,7 +24,7 @@ BINS = 64
 PHOTON_BINS = [(0, 1), (1, 5), (5, 20), (20, np.inf)]
 SENSITIVITY_FIELDS = 6
 SCALES = [(0.8, 1), (0.9, 1), (1.1, 1), (1.2, 1), (1, 0.8), (1, 1.2)]
-W2S_FIELDS = range(41, 81)   # training under either contiguous reading of the unpublished 240/120 split
+W2S_FIELDS = range(1, 81)   # raw/readme.txt: FOVs 001-080 train, 081-120 test
 
 
 def binned(m, v, ok):
@@ -175,8 +175,19 @@ def fmd(out):
     return groups
 
 
-def w2s(out, root):
-    raise NotImplementedError("W2S loader: filled in once the raw layout is known")
+def w2s(out, archive):
+    """Per wavelength channel, the 400 widefield frames of each training FOV (uint16, read from the zip)."""
+    import zipfile
+    zf = zipfile.ZipFile(archive)
+    groups = {}
+    for ch in range(3):
+        def fields(k, ch=ch):
+            for f in list(W2S_FIELDS)[:k]:
+                with zf.open(f"raw/Image{f:03d}/wf_channel{ch}.npy") as fh:
+                    yield np.load(fh).astype(np.float32) / 65535
+        groups[f"channel{ch}"] = diagnose(fields, 1.0, [0, 100, 200, 300, 399])
+        print(ch, {k: v for k, v in groups[f"channel{ch}"].items() if not k.startswith("_")}, flush=True)
+    return groups
 
 
 def figures(groups, name, out):
