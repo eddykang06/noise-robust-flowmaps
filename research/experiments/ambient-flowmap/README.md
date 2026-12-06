@@ -61,32 +61,34 @@ ImageNet is ready for real runs on GPUs with at least 40 GB. The next experiment
 - **Data-size caveat:** 19 training fields per setup, so very few distinct clean scenes; any generative
   metric will be noisy and memorization likely; pooling setups is an option.
 
-### FMD vs W2S diagnostics (brief 2026-12-06): FMD half (62011169, 672d275); W2S running (62015614)
+### FMD vs W2S diagnostics (brief 2026-12-06; FMD 62011169, W2S 62016766; micro_diag.py)
 
-W2S split resolved by the archive's raw/readme.txt: FOVs 001–080 train, 081–120 test; diagnostics use all 80.
+Training fields only: FMD's 9 non-wide-field setups, fields 1–18 × 50 frames; W2S's 3 wavelengths, FOVs 1–80 ×
+400 frames (its readme: 1–80 train, 81–120 test). GAT with each group's pooled (a, b); residual = frame minus the
+mean of the other frames (std 1 if the GAT stabilizes). Ranges are over groups. `figures/micro-diag/{fmd,w2s}.json`
+and `{fmd,w2s}-diagnostics.png` (mean–variance fits, QQ after GAT, bleaching curves).
 
-Nine non-wide-field FMD setups, training fields 1–18, 50 frames each; GAT with the pooled (a, b); residuals = frame
-minus the mean of the other 49 (unit std if the GAT stabilized). `figures/micro-diag/fmd.json`, `fmd-diagnostics.png`.
-- **1 Noise model:** Poisson-Gaussian R² 0.994–0.9997; a varies 0.4–6.6% across fields (CV); b < 0 everywhere (a
-  dark offset of ~3–4 codes). **2 Clipping:** no pixel ever reads 0 (the lead's dark-pixel concern does not arise);
-  saturated pixels 0.0004–1.3% (two-photon BPAE B highest), so the fit uses ≥ 98.7% of pixels.
-- **3 Gaussianity after GAT (weighted most):** photons per pixel median 0.24 (zebrafish) and 1.2–4.6 (others).
-  Residual std 0.45 (zebrafish), 0.71–0.76 (confocal BPAE B/R, two-photon BPAE R), 0.89–0.97 (rest), never 1: below
-  ~1 photon the 8-bit quantized counts are not stabilized (std 0.36–0.47 there; ≈1.0 above 5 photons). Skew
-  −0.28 to 1.3; excess kurtosis −0.22 to 5.9 (zebrafish). Normality rejected for all (n = 5000).
-- **4 Spatial correlation:** horizontal lag 1 0.05–0.12 vs vertical 0.001–0.05 (scan direction); lag 2 ≤ 0.05.
-- **5 Temporal:** bleaching over 50 frames ≤ 10% (two-photon BPAE G 0.90); per-frame global fluctuation 1.4–12×
-  (confocal) and 43–98× (two-photon) the shot-noise expectation of a frame mean; consecutive-frame residual
-  correlation ≤ 0.1; drift 0.08–0.94 px between the first and last 5 frames (confocal BPAE highest).
-- **6 Clean reference:** avg50 residual noise 5–7% of the bright-pixel mean (zebrafish 16%); bleaching biases it
-  by up to 16% (two-photon BPAE G), drift blurs it by up to ~0.9 px.
-- **9 One σ per image:** residual std CV over 4×4 regions 0.003–0.08 (zebrafish 0.35); across photon bins the
-  std varies 1.0–2.6× (two-photon BPAE B/G and mouse ≈ 1.0–1.2; the others 2.2–2.6).
-- **10 Calibration:** (a, b) from fields 1–3 applied to 4–18 changes residual std by ≤ 0.04 and kurtosis by ≤ 1.3
-  (zebrafish). A 20% error in a changes residual std by 15–25% (×0.8 → ≈ +45% at the low-photon setups) and
-  kurtosis by up to 1; a 20% error in b changes std by ≤ 10%.
-- **7, 8 (documentation):** single frames only; avg2–16 are overlapping consecutive averages (not disjoint frames).
-  18 training fields × 50 frames per setup, 512² (16 non-overlapping 128² crops each).
+| item | FMD (9 setups) | W2S (3 channels) |
+|---|---|---|
+| 1 noise fit | Poisson-Gaussian R² 0.994–0.9997; a CV over fields 0.4–6.6%; dark offset | R² 0.9995–1.0; a CV 0.9–2.3%; offset ≈ 104 codes |
+| 2 clipping | no zeros; saturated 0–1.3% of pixels; fit uses ≥ 98.7% | none; fit uses 100% |
+| 3 Gaussianity after GAT (weighted) | median 0.24–4.6 photons/pixel; residual std 0.45–0.97; skew −0.28 to 1.3; excess kurtosis −0.22 to 5.9 (zebrafish); std 0.36–0.47 below 1 photon | median 8.4–11 photons; std 0.80–0.91 (≈ 1.0 above 20 photons); skew 0.15–0.32; kurtosis 0.12–0.55 |
+| 4 spatial corr. (lag 1–2) | horizontal 0.05–0.12 (scan), vertical ≤ 0.05 | ≤ 0.008 both directions |
+| 5 temporal | bleaching ≤ 10%/50 frames; frame-mean fluctuation 1.4–98× shot noise (two-photon 43–98×); drift ≤ 0.94 px | bleaching ≤ 2%/400 frames; fluctuation 23–29×; drift 0.04 px; consecutive corr. ≈ 0 |
+| 6 clean reference (weighted) | avg50 noise 5–7% of signal (zebrafish 16%); bleach bias ≤ 16%; drift blur ≤ 0.9 px | avg400 noise 0.8–0.9%; bleach bias ≤ 0.9%; drift 0.04 px |
+| 7 real noise levels | raw frame only; avg2–16 overlap (not disjoint); 50 frames allow few disjoint averages | avg1 = frame 249, avg2–16 nested first frames (not disjoint); 400 frames allow our own disjoint averages |
+| 8 scale | 18 train fields × 9 setups, 512² (16 crops of 128² each) | 80 train FOVs × 3 channels, 512² (16 crops each) |
+| 9 one σ per image | region CV 0.003–0.16 (zebrafish 0.35); photon-bin std ratio 1.0–2.6 | region CV 0.07–0.14; photon-bin ratio 1.1–1.25 |
+| 10 calibration | fields 1–3 → rest: std Δ ≤ 0.04; a ±20% → σ ±15–25% (+45% low-photon) | fields 1–3 → rest: std Δ ≤ 0.004; a ±20% → σ +15–35% / −25–30%, kurtosis up to 3.7 |
+
+**Recommendation: W2S as the main microscopy dataset; FMD secondary.** On the two items weighted most, W2S wins
+clearly: its clean reference is ~10× less noisy, with negligible bleaching bias and drift (6), and its photon counts
+put the noise near Gaussian after the GAT with kurtosis ≤ 0.55 against FMD's up to 5.9 (3). Its noise is also
+spatially white (4) and one σ per image fits (9). Caveats: (i) unexplained: W2S residual std is 0.80–0.91 at 8–11
+photons where a calibrated GAT gives ≈ 1 (not quantization: ≈ 14 codes per photon), so σ from the GAT is biased low
+by ~10–20% unless this is resolved; (ii) frame-to-frame global intensity fluctuates 23–29× the shot-noise
+expectation (a per-frame gain term); (iii) one noise level per channel, so σ diversity must come from our own
+disjoint averages of the 400 frames; (iv) widefield only. If FMD is kept, drop zebrafish (0.24 photons/pixel).
 
 ### M4Raw analysis (2026-12-03; jobs 61622990, 61624029; one training exam, 2022061003)
 
@@ -428,7 +430,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62010168 | W2S raw download (43.7 GB), listing, layout (short) | `w2s-download.sbatch` | 4G / 6:00 | failed at 8.4 GB (curl 92, HTTP/2 stream error); peak 22 MB |
 | 62011555 | same, resumed over HTTP/1.1 with a retry loop | `w2s-download.sbatch` | 1G / 6:00 | 54 min, 43.7 GB complete; layout raw/ImageNNN/wf_channel{0,1,2}.npy (400 × 512², uint16); readme: FOVs 1–80 train, 81–120 test |
 | 62015614 | W2S diagnostics, 3 channels, FOVs 1–80 read from the zip (short) | `micro-diag.sbatch` | 6G / 6:00 | OOM-killed at 14 min |
-| 62016766 | same at 16G | `micro-diag.sbatch` | 16G / 6:00 | running |
+| 62016766 | same at 16G | `micro-diag.sbatch` | 16G / 6:00 | 44 min, peak 4.5 GB: w2s.json, w2s-diagnostics.png |
 | 62012061 | CIFAR cleanup: run ids (incl. configs/cifar10) and CPU suite at main e104e4e | `pr-cpu.sbatch` | 4G / 0:20 | run ids pinned; suite OOM-killed in the CIFAR-10 tests |
 | 62012224 | same on the cleanup branch | `pr-cpu.sbatch` | 4G / 0:20 | OOM-killed at the same test |
 | 62012400 | suite at main e104e4e | `pr-cpu.sbatch` | 12G / 0:20 | 180 passed, 13 skipped; peak 4.4 GB |
