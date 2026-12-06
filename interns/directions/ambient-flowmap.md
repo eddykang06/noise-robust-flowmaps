@@ -48,9 +48,15 @@ changing any training behaviour. One PR off main; the human merges.
   a fixed seed, `noise_robust_mf` gives bitwise the same loss and gradients as `ambient_mf` at main
   e104e4e; CIFAR config run ids change only in the objective-name prefix (old name → old ids, as in
   `test_renamed_configs_differ_only_in_the_objective_name`); the full suite passes.
-- **Leave untouched until the human decides:** `precision: tf32`, `norm_p: 0.75` (and the test that pins
-  it), `deterministic: false`, `compile: true`, `run_all.sh`, the CIFAR-only `prepare_data` flags,
-  licensing of `src/models/meanflow/`.
+- **Decided (human, 2026-12-06):**
+  - **`norm_p: 0` strictly** in every CIFAR config (plain squared error, so the target stays exact);
+    flip `tests/test_cifar10.py`'s assertions to 0 and drop the "[user decision]" comment. The test's
+    claim that norm_p 0 diverged is unverified: no training in this PR; report it as an open risk.
+  - **`precision: tf32` stays** (TF32 now allowed, `interns/README.md`).
+  - **`deterministic: false` and `compile: true` stay** for CIFAR (standard PyTorch practice and
+    MeanFlow's); other configs keep the deterministic default.
+- **Still undecided, leave as is:** `run_all.sh`, the CIFAR-only `prepare_data` flags, licensing of
+  `src/models/meanflow/`.
 
 
 ## Now: FMD vs W2S data diagnostics (human, 2026-12-06)

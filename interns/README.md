@@ -44,6 +44,8 @@ better number on one benchmark as sufficient progress.
 - Precision (human, 2026-12-03): fp32 everywhere: no bf16/fp16 autocast and no TF32
   (`torch.backends.cuda.matmul.allow_tf32 = False` and `torch.backends.cudnn.allow_tf32 =
   False`, set explicitly, since PyTorch enables TF32 for cuDNN convolutions by default).
+  Update (human, 2026-12-06): TF32 is allowed where a config opts in (`train.precision: tf32`,
+  as MeanFlow's CIFAR-10 recipe); fp32 stays the default, and bf16/fp16 stay off.
 - No Slurm emails (human, 2026-12-03): never set `--mail-type` in job scripts or on submit.
 - Objective (human, 2026-12-02): adaptive loss weighting stays off everywhere
   (`norm_p: 0`, plain squared error) for every arm, clean baselines included; it
