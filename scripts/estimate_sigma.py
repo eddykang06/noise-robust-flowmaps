@@ -1,6 +1,6 @@
 """Estimate each noisy training point's sigma (src/sigma_estimator.py) and save the labels.
 
-    python -m scripts.estimate_sigma <labels.pt> --config configs/ambient_imf.yaml [key=value ...]
+    python -m scripts.estimate_sigma <labels.pt> --config configs/noise_robust_imf.yaml [key=value ...]
 
 Fits the estimator on the clean points of the training set the config builds, labels the noisy
 points, saves {sigma_hat[, s], fingerprint} for the whole training set to <labels.pt> (training
@@ -29,7 +29,7 @@ args = parser.parse_intermixed_args()
 cfg = load(args.config, args.overrides)
 est = cfg.sigma_estimator
 if est is None:
-    parser.error(f"{args.config} has no sigma_estimator section; copy the one in configs/ambient_imf.yaml")
+    parser.error(f"{args.config} has no sigma_estimator section; copy the one in configs/noise_robust_imf.yaml")
 
 torch.manual_seed(cfg.seed)
 data = build_dataset(cfg)

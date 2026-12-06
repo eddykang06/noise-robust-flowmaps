@@ -32,7 +32,7 @@ python -m scripts.prepare_data mnist                            # MNIST and its 
 | config | data | method |
 |---|---|---|
 | `configs/imf.yaml` | two-armed spiral in 64-D | iMF |
-| `configs/ambient_imf.yaml` | two-armed spiral in 64-D | noise-robust iMF |
+| `configs/noise_robust_imf.yaml` | two-armed spiral in 64-D | noise-robust iMF |
 | `configs/fmd.yaml` | FMD fluorescence microscopy (real noise) | noise-robust iMF |
 | `configs/imagenet.yaml` | ImageNet 256 latents, class-conditional | iMF, DiT-B/2 |
 | `configs/mnist.yaml` | MNIST, class-conditional | iMF, DiT-B/4 |
@@ -45,7 +45,7 @@ ImageNet follows iMF exactly: SD-VAE latents, per-channel normalization, no flip
 ## Usage
 
 ```sh
-python -m scripts.train --config configs/ambient_imf.yaml slug=demo seed=42 \
+python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42 \
   corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"
 python -m scripts.eval <run_dir> --steps 1 2            # rescore a checkpoint
 python -m scripts.final_eval <run_dir>                  # FID-50K and the rest, iMF protocol
@@ -64,8 +64,8 @@ corruption and seed for both; the labels file is fingerprinted):
 
 ```sh
 C='corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}'
-python -m scripts.estimate_sigma labels.pt --config configs/ambient_imf.yaml slug=demo seed=42 "$C"
-python -m scripts.train --config configs/ambient_imf.yaml slug=demo seed=42 "$C" data.sigma_hat=labels.pt
+python -m scripts.estimate_sigma labels.pt --config configs/noise_robust_imf.yaml slug=demo seed=42 "$C"
+python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42 "$C" data.sigma_hat=labels.pt
 ```
 
 ## Layout

@@ -132,11 +132,11 @@ def test_blur_refuses_data_that_are_not_pixels(gen):
     assert (DATASETS["mnist"].PIXELS, DATASETS["fmd"].PIXELS, DATASETS["imagenet"].PIXELS) == (True, True, False)
 
 
-def test_ambient_objective_rejects_non_gaussian_samples():
-    cfg = load("configs/ambient_imf.yaml", ["slug=test"])
+def test_noise_robust_objective_rejects_non_gaussian_samples():
+    cfg = load("configs/noise_robust_imf.yaml", ["slug=test"])
     batch = Batch(x=torch.zeros(4, 64), sigma=torch.zeros(4), nongaussian=torch.tensor([False, True, False, False]))
     with pytest.raises(ValueError, match="non-Gaussian"):
-        OBJECTIVES["ambient_imf"](None, batch, **kwargs(cfg.objective))
+        OBJECTIVES["noise_robust_imf"](None, batch, **kwargs(cfg.objective))
 
 
 def test_data_with_its_own_noise_takes_no_ops(gen):

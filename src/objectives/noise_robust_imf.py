@@ -42,7 +42,7 @@ def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
          cfg_beta: float, class_dropout_prob: float, norm_p: float, norm_eps: float,
          guidance: bool, t_margin: float):
     if batch.nongaussian is not None and batch.nongaussian.any():
-        raise ValueError("samples with a non-Gaussian corruption (blur) reached the ambient objective, "
+        raise ValueError("samples with a non-Gaussian corruption (blur) reached the noise-robust objective, "
                          "which assumes additive Gaussian noise; no method is chosen for them yet")
     y, sigma = batch.x, batch.sigma
     n, device = len(y), y.device

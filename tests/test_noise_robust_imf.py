@@ -7,7 +7,7 @@ import torch
 
 from src.data import Batch
 from src.models import MLP
-from src.objectives import ambient_imf, imf
+from src.objectives import imf, noise_robust_imf
 from src.path import interpolate
 
 A, N = 0.5, 2_000_000
@@ -20,7 +20,7 @@ def noisy_gaussian(sigma, t, seed=0):
     x = A * torch.randn(N, 1, generator=g, dtype=torch.float64)
     y = x + sigma * torch.randn(N, 1, generator=g, dtype=torch.float64)
     e = torch.randn(N, 1, generator=g, dtype=torch.float64)
-    return ambient_imf.ambient_noising(y, torch.full((N,), sigma, dtype=torch.float64),
+    return noise_robust_imf.ambient_noising(y, torch.full((N,), sigma, dtype=torch.float64),
                                        torch.full((N,), t, dtype=torch.float64), e)
 
 
@@ -42,7 +42,7 @@ def test_target_is_unbiased_for_the_velocity(sigma, t):
 def test_clean_samples_reduce_to_imf():
     torch.manual_seed(0)
     x, e, t = torch.randn(64, 2), torch.randn(64, 2), torch.rand(64)
-    z, v_hat = ambient_imf.ambient_noising(x, torch.zeros(64), t, e)
+    z, v_hat = noise_robust_imf.ambient_noising(x, torch.zeros(64), t, e)
     assert torch.equal(z, interpolate(x, e, t)) and torch.equal(v_hat, e - x)
 
 
@@ -54,7 +54,7 @@ def mlp():
 def test_loss_equals_imf_on_clean_data():
     batch = Batch(x=torch.randn(256, 2), sigma=torch.zeros(256))
     torch.manual_seed(1)
-    ours, logs = ambient_imf.loss(mlp(), batch, t_margin=0.05, **IMF, **UNGUIDED)
+    ours, logs = noise_robust_imf.loss(mlp(), batch, t_margin=0.05, **IMF, **UNGUIDED)
     torch.manual_seed(1)
     ref, _ = imf.loss(mlp(), batch, **IMF, **UNGUIDED)
     assert logs["valid"] == 1 and torch.allclose(ours, ref, rtol=1e-4)
@@ -64,7 +64,7 @@ def test_masked_samples_keep_loss_and_gradients_finite():
     net = mlp()
     batch = Batch(x=torch.randn(512, 2), sigma=torch.full((512,), 5.0))  # t_n = 5/6: mostly masked
     torch.manual_seed(2)
-    loss, logs = ambient_imf.loss(net, batch, t_margin=0.05, **IMF, **UNGUIDED)
+    loss, logs = noise_robust_imf.loss(net, batch, t_margin=0.05, **IMF, **UNGUIDED)
     loss.backward()
     assert 0 < logs["valid"] < 0.5 and torch.isfinite(loss)
     assert all(torch.isfinite(p.grad).all() for p in net.parameters() if p.grad is not None)
