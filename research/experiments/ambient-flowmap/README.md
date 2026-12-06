@@ -205,6 +205,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-06: CIFAR-10 cleanup of #17 (brief): ambient_mf → noise_robust_mf (alias kept), reuse imf helpers, augmentation
+  docs, atomic write_manifest, behaviour-preserving tests; one PR off main (branch claude/cifar-cleanup). FMD/W2S keeps
+  priority. Found on main, left as is: classifier_blur0.8 and clean10_blur0.8_naive share run id ambient_mf-s42-bb9a30c5.
 - 2026-12-06: FMD vs W2S data diagnostics (brief): items 1–10 on training fields only, no training, no change to
   main; σ will come from our σ estimator, so weigh clean-subset quality (6) and post-transform noise shape (3)
   most, plus one-σ-per-image homogeneity (9) and calibration transfer/sensitivity (10). W2S's 240/120 split has
@@ -413,6 +416,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61783590 | IS gap: iMF's scorer (jax_fid, CPU), compute_stats without the gather | `is-gap-score.sbatch` | 32G / 4:00 | 36 min, peak 4.5 GB: on our 50k FID 3.3961, IS 254.40 (published 3.39 / 255.3) |
 | 62010168 | W2S raw download (43.7 GB), listing, layout (short) | `w2s-download.sbatch` | 4G / 6:00 | failed at 8.4 GB (curl 92, HTTP/2 stream error); peak 22 MB |
 | 62011555 | same, resumed over HTTP/1.1 with a retry loop | `w2s-download.sbatch` | 1G / 6:00 | running |
+| 62012061 | CIFAR cleanup: run ids (incl. configs/cifar10) and CPU suite at main e104e4e | `pr-cpu.sbatch` | 4G / 0:20 | running |
+| 62012224 | same on the cleanup branch | `pr-cpu.sbatch` | 4G / 0:20 | running |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |

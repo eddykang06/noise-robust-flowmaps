@@ -10,5 +10,5 @@ set -euo pipefail
 export PATH="$HOME/.conda/envs/nrfm/bin:$PATH"
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK NRFM_OUT=/tmp
 cd $PR && echo "$(git log -1 --oneline)"
-python -c "import glob; from src.config import load; [print(c, load(c, ['slug=test']).run_id) for c in sorted(glob.glob('configs/*.yaml'))]"
+python -c "import glob; from src.config import load; [print(c, load(c, ['slug=test']).run_id) for c in sorted(glob.glob('configs/**/*.yaml', recursive=True))]"
 python -m pytest -q -rs
