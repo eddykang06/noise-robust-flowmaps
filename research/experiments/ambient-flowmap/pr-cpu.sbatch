@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # CPU tests of a PR tree ($PR): run ids of every config (for the run-id pins), then the non-GPU suite.
-# --mem: suite peak 4.4 GB at main e104e4e (62012400); 4G was OOM-killed in the CIFAR-10 tests.
+# --mem: 0.77 GB peak once the MeanFlow U-Net tests were removed (62014643); 2G.
 #   PR=<pr tree> DESC=... interns/bin/submit <this>
 #SBATCH --partition=short
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=7G
+#SBATCH --mem=2G
 #SBATCH --time=00:20:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail

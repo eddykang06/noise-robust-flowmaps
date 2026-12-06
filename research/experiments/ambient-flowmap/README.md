@@ -443,7 +443,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62013531 | CIFAR iMF PR (16a3187): CPU suite and run ids | `pr-cpu.sbatch` | 7G / 0:20 | 4 failed (test-side: json import, nongaussian None, unpinned id) |
 | 62014643 | CPU suite on 4340950 (fixes) | `pr-cpu.sbatch` | 7G / 0:20 | 172 passed, 14 skipped; peak 0.77 GB |
 | 62014644 | full suite on a GPU node, 4340950 | `pr-gpu.sbatch` | 7G / 0:30 | timed out at ~85% (V100S), 2 F seen; peak 1.7 GB |
-| 62021893 | same, 1:30, verbose | `pr-gpu.sbatch` | 7G / 1:30 | queued |
+| 62021893 | same, 1:30, verbose | `pr-gpu.sbatch` | 7G / 1:30 | 31 min, 184 passed, 2 failed: CUDA device mismatches in test_final_eval and test_name_alias (tests from #9 and the rename) |
+| 62024504, 62024505 | GPU and CPU suites on b37f921 (those two tests made device-correct) | `pr-gpu`, `pr-cpu.sbatch` | 7G / 1:30, 7G / 0:20 | queued |
 | 62021913 | same on main e104e4e: are the GPU failures inherited? | `pr-gpu.sbatch` | 7G / 1:30 | queued |
 | 62013532 | bitwise single-GPU parity vs 5c634b0, imf + noise_robust_imf, 300 steps | `parity.sbatch` | 4G / 0:45 | 6 min, peak 1.1 GB: losses and every ckpt tensor (net, ema, opt, sched, rng) bitwise equal for both |
 | 62013628 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps, steps 1/2/4/8 (after 62013550) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | queued |
