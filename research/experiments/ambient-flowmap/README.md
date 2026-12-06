@@ -518,6 +518,10 @@ ours on the same noise and labels, relative L2 2.8e-6 (61772447). iMF's own scor
 IS 254.40 vs published 3.39 / 255.3 (61783590); our ADM-standard evaluator on the same images: FID 3.398, IS 268.0.
 jax_fid's class probabilities differ from TF Inception's (pooled features agree). Nothing to fix; left as is
 (human). Recorded on #12. M4Raw stays on hold.
+FMD training cost (estimate for the human, 2026-12-06; not measured on FMD): configs/fmd.yaml is iMF-B/2 at 256
+tokens, batch 32, fp32 like ImageNet (L40S 1.01 s/step, 61374089), so ~1.2 L40S-days per 100k steps (~3–3.5 on
+RTX 8000/V100); convergence unmeasured (100k–300k steps; ~19 scenes per setup, expect early memorization).
+H100 in fp32 without TF32: ~1–1.5× an L40S (lower fp32 throughput, 4× bandwidth). A 10k-step pilot would measure it.
 
 ## Blocked on
 
