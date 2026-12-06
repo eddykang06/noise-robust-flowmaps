@@ -28,6 +28,42 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: FMD vs W2S data diagnostics (human, 2026-12-06)
+
+Decide which microscopy dataset is the main real-noise application. Candidates: FMD (already
+downloaded; pipeline on main) and W2S (Zhou et al., ECCVW 2020, arXiv 2003.05961;
+github.com/IVRL/w2s, raw data datasets.epfl.ch/w2s/W2S_raw.zip; 120 fields × 3 wavelengths × 400
+raw frames, 512 × 512; split 240 train / 120 test; license not stated). The method needs: a clean
+subset (high-SNR averages) of the same distribution; real noisy captures (no added noise); noise
+additive and about Gaussian with known σ after a fixed transform. Diagnostics only: no training,
+no change to main. One small script on your branch, CPU jobs via `interns/bin/submit`, data under
+`$RI_SCRATCH`. Check W2S's download size first and stay within quotas (a subset of fields is
+fine for noise statistics; say which).
+
+Same protocol for both, per setup (FMD: the 9 non-wide-field setups) or wavelength (W2S),
+training fields only (never FMD field 19 or the W2S test split):
+1. **Noise model.** Per-pixel temporal mean vs variance over the raw repeats; fit Poisson-Gaussian
+   (a, b); R², share of unclipped pixels, (a, b) spread across fields. FMD wide-field failed this
+   (a, b 10–20× Table 1, 45–82% unclipped), and W2S is wide-field: the key question.
+2. **Saturation and clipping** fraction of raw pixels.
+3. **Gaussianity after the generalized Anscombe transform.** Residuals (frame − mean of the other
+   frames, scaled for the mean's own noise): std, skew, excess kurtosis, a normality test and QQ
+   plot, per intensity bin (photon-starved bins separately). Photons per pixel (from a).
+4. **Spatial correlation** of residuals at lags 1–2, horizontal and vertical.
+5. **Temporal effects.** Mean intensity vs frame index (photobleaching), frame-to-frame global
+   intensity fluctuation beyond the noise model (illumination), residual correlation between
+   consecutive frames, sub-pixel drift between frames.
+6. **Clean reference quality.** Noise left in the average (σ/√N) relative to signal; single-frame
+   vs average SNR; how far the average is from any single frame's signal (bleaching bias).
+7. **Real noise levels available** without adding noise: which averaging levels exist (FMD
+   avg2–16 overlap; W2S avg levels?) and whether they use disjoint frames.
+8. **Scale:** distinct fields, train/test sizes, number of 128 × 128 crops.
+
+Report in your note and to the lead: one comparison table over 1–8, matplotlib figures
+(mean–variance fits, QQ plots, bleaching curves) under your experiment folder, the job IDs, and a
+recommendation against the criteria above. Never fabricate a number; mark anything unmeasured.
+
+
 ## Done: rename ambient iMF to noise-robust iMF (human, 2026-12-06; main ac8f956, suite job 61990900 green)
 
 The method is **noise-robust iMF** everywhere from now on: code, configs, tests, docs, new
