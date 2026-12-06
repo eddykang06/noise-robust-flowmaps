@@ -59,7 +59,9 @@ final_eval:               # scripts/final_eval.py; not part of run_id. iMF's pro
       imf: weights/imf/imagenet_256_fid_stats.npz      # iMF's ImageNet-train statistics (primary)
       adm: adm/VIRTUAL_imagenet256_labeled.npz          # ADM's reference batch statistics
     images: adm/VIRTUAL_imagenet256_labeled.npz          # precision/recall reference batch (10k)
-  metrics: [fid, is, precision_recall]
+  metrics: [fid, is, precision_recall, nn_similarity]
+  nn_features: dinov2           # nearest-neighbour similarity to the training set (src/similarity.py)
+  nn_threshold: 0.95
 
 train:
   steps: 100000

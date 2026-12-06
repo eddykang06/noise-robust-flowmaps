@@ -1,12 +1,13 @@
-# Noise-Robust Flow Maps
+<h1 align="center">Noise-Robust Flow Maps</h1>
 
-Official implementation of "Noise-Robust Flow Maps": one- or few-step generators of clean
-samples, trained on partly noisy data. Built on improved MeanFlow (iMF; Geng et al., 2025) and
-exact ambient training on noisy data (Daras et al., 2024, "Consistent Diffusion Meets Tweedie").
+<p align="center"><img src="assets/method.png" alt="Method: (a) a noisy sample becomes a training point; (b) the flow map follows the learned ODE" width="100%"></p>
+
+Noise-robust flow maps train on corrupted data and learn to generate clean samples in few steps. We use
+improved MeanFlow (iMF; Geng et al., 2025) as our instantiation, with exact ambient training according to 
+(Daras et al., 2024). Each noisy sample supervises only times above its noise level, through an unbiased estimate of
+the conditional velocity.
 
 ## Setup
-
-Python 3.11 and an NVIDIA GPU (V100 or newer).
 
 ```sh
 git clone https://github.com/eddykang06/noise-robust-flowmaps.git && cd noise-robust-flowmaps
@@ -16,88 +17,63 @@ export NRFM_OUT=/path/to/runs     # run outputs
 export NRFM_DATA=/path/to/data    # datasets and metric networks (default: data/)
 ```
 
-Prepare datasets once (the spiral needs nothing):
+Prepare data once (the spiral needs none):
 
 ```sh
-python -m scripts.prepare_data mnist                            # MNIST + its metric classifier
 python -m scripts.prepare_data inception                        # Inception network for FID
 python -m scripts.prepare_data imagenet-download                # ImageNet VAE latents, 41 GB
 python -m scripts.prepare_data imagenet-assemble --split train  # then --split val
+python -m scripts.prepare_data fmd                              # FMD microscopy, 6.3 GB
+python -m scripts.prepare_data mnist                            # MNIST and its metric classifier
 ```
 
 ## Configs
 
-| config | data | model | GPU memory |
-|---|---|---|---|
-| `configs/imf.yaml` | two-armed spiral in 64-D | iMF (MLP) | small |
-| `configs/ambient_imf.yaml` | same | ambient iMF (MLP) | small |
-| `configs/mnist.yaml` | MNIST, class-conditional | iMF (DiT-B/4, batch 64) | ~17 GB |
-| `configs/imagenet.yaml` | ImageNet 256 latents, class-conditional | iMF (DiT-B/2, batch 32) | ~30 GB |
-| `configs/cifar10/*.yaml` | CIFAR-10, 10% clean, non-Gaussian corruptions (index: `configs/cifar10/README.md`) | ambient iMF (DiT-B, patch 4, batch 64) | see the index |
+| config | data | method |
+|---|---|---|
+| `configs/imf.yaml` | two-armed spiral in 64-D | iMF |
+| `configs/noise_robust_imf.yaml` | two-armed spiral in 64-D | noise-robust iMF |
+| `configs/fmd.yaml` | FMD fluorescence microscopy (real noise) | noise-robust iMF |
+| `configs/imagenet.yaml` | ImageNet 256 latents, class-conditional | iMF, DiT-B/2 |
+| `configs/mnist.yaml` | MNIST, class-conditional | iMF, DiT-B/4 |
+| `configs/cifar10/*.yaml` | CIFAR-10, 10% clean, Gaussian and non-Gaussian corruptions (index: `configs/cifar10/README.md`) | noise-robust MeanFlow, MeanFlow's U-Net (`ambient_mf`) |
 
-- **Ambient iMF** trains on each noisy sample only at times above its noise level, with a target
-  whose expectation is the clean one. Standard iMF treats noisy samples as clean.
-- **ImageNet** follows iMF exactly: SD-VAE ft-MSE posteriors (precomputed:
-  `ChocolateDave/imagenet-256-sd-vae-latents`), iMF's per-channel normalization, a fresh latent
-  each step, no flips. ImageNet's terms of use apply.
-- **Overrides:** any value as a dotted `key=value`, e.g. `train.steps=20000`.
-
-| to | override |
-|---|---|
-| add noise (Gaussian or uniform, fixed per sample) | `corruption="{name: gaussian, sigma: 1.0, clean_frac: 0.75}"` |
-| condition the spiral on its arm | `model.num_classes=2 objective.guidance=true` |
-| score several guidance scales | `sampler.omega="[1.0, 2.0, 3.0]"` (keys `<metric>@<steps>_w<omega>`) |
-
-**Metrics.** Spiral: W2 in 64-D (`wasserstein2_full`), in the plane (`wasserstein2`), and distance
-off the plane (`off_plane_rms`). Images: FID, precision, recall, Inception score. Conditional runs
-also report label accuracy (`arm_accuracy` on the spiral, `accuracy` on MNIST).
+Override any value with a dotted `key=value`, e.g. `train.steps=20000`. Corruption is `clean_frac`
+plus ordered `ops` (`src/corrupt.py`), e.g.
+`corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"`.
+ImageNet follows iMF exactly: SD-VAE latents, per-channel normalization, no flips.
 
 ## Usage
 
-Run from the repository root.
-
 ```sh
-python -m scripts.train --config configs/ambient_imf.yaml slug=demo seed=42 \
-  corruption="{name: gaussian, sigma: 1.0, clean_frac: 0.75}"     # train + evaluate
-python -m scripts.eval <run_dir> --steps 1 2                       # rescore a checkpoint
-python -m scripts.sample <run_dir> --n 10000 --steps 1 --omega 1.0 --seed 0
-python -m scripts.plot <run_dir> [<run_dir> ...] --out runs.png
-python -m pytest                                                   # tests; GPU tests skip without CUDA
+python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42 \
+  corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"
+python -m scripts.eval <run_dir> --steps 1 2            # rescore a checkpoint
+python -m scripts.final_eval <run_dir>                  # FID-50K and the rest, iMF protocol
+python -m scripts.sample <run_dir> --n 10000 --steps 1 --seed 0
+python -m pytest
 ```
 
-- Runs live in `$NRFM_OUT/<slug>/<run_id>/` (config, checkpoint, figure); metrics append to
-  `runs/<slug>.jsonl`. Rerunning a command resumes it; the same config and seed reproduce exactly
-  on the same hardware.
-- Samples are saved as `samples-<steps>step.pt`, with labels (class-balanced for conditional runs).
-- On Slurm, `scripts/train.sbatch` runs any command as one GPU job (logs in `logs/`):
-
-  ```sh
-  sbatch --export=ALL,CMD="python -m scripts.train --config configs/imf.yaml slug=demo seed=42" scripts/train.sbatch
-  ```
+Runs live in `$NRFM_OUT/<slug>/<run_id>/`; metrics append to `runs/<slug>.jsonl`; rerunning a
+command resumes it. On Slurm, `scripts/train.sbatch` runs any command as one GPU job:
+`sbatch --export=ALL,CMD="python -m scripts.train ..." scripts/train.sbatch`.
 
 ## Unknown noise levels
 
-When each corrupted sample's sigma is unknown but the clean samples are known, estimate sigma
-first, then train on the estimates (src/sigma_estimator.py; settings in the config's
-`sigma_estimator` section, which does not enter the run id):
+Estimate each noisy sample's σ from the clean subset, then train on the estimates (same data,
+corruption and seed for both; the labels file is fingerprinted):
 
 ```sh
-python -m scripts.estimate_sigma labels.pt --config configs/ambient_imf.yaml slug=demo seed=42 \
-  corruption="{name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}"   # fit, label, score
-python -m scripts.train --config configs/ambient_imf.yaml slug=demo seed=42 \
-  corruption="{name: gaussian_uniform_var, var_max: 1.0, clean_frac: 0.5}" data.sigma_hat=labels.pt
+C='corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}'
+python -m scripts.estimate_sigma labels.pt --config configs/noise_robust_imf.yaml slug=demo seed=42 "$C"
+python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42 "$C" data.sigma_hat=labels.pt
 ```
-
-The estimator trains on the clean points only and labels each noisy point once; its scores
-against the true sigma go to the runs file. Training must use the same data, corruption and
-seed as the estimate: the labels file carries a fingerprint of them and `build_dataset` rejects
-a mismatch. `sigma_estimator.uncertainty: true` also predicts each estimate's uncertainty.
 
 ## Layout
 
 ```
-configs/   experiment configs (above)
+configs/   experiment configs
 src/       datasets, corruption, models, objectives, sampling, metrics, training loop
-scripts/   train, eval, sample, plot, prepare_data, Slurm template
+scripts/   train, eval, final_eval, sample, prepare_data, estimate_sigma, Slurm template
 tests/     pytest suite; tests/reference holds upstream iMF reference outputs
 ```

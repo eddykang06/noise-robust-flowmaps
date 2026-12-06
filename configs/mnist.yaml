@@ -54,7 +54,9 @@ final_eval:               # scripts/final_eval.py; not part of run_id
   omega: [1.0]
   interval: [0.0, 1.0]       # guidance interval [t_min, t_max]
   reference: test         # the whole test split
-  metrics: [fid, is, precision_recall, accuracy]
+  metrics: [fid, is, precision_recall, accuracy, nn_similarity]
+  nn_features: dinov2           # nearest-neighbour similarity to the training set (src/similarity.py)
+  nn_threshold: 0.95
 
 train:
   steps: 50000

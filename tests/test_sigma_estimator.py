@@ -24,10 +24,11 @@ SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
          "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}"]
 
 
-MAIN_RUN_IDS = {  # slug=test; changed deliberately by the corruption pipeline (new `corruption` section format)
-    "configs/ambient_imf.yaml": "ambient_imf-s42-1ad94d6b", "configs/imagenet.yaml": "imf-s42-f3a3d75c",
+MAIN_RUN_IDS = {  # slug=test; changed deliberately by the corruption pipeline and the noise-robust rename
+    "configs/noise_robust_imf.yaml": "noise_robust_imf-s42-df00404d", "configs/imagenet.yaml": "imf-s42-f3a3d75c",
     "configs/imf.yaml": "imf-s42-84122166", "configs/mnist.yaml": "imf-s42-f1f00261",
-    "configs/fmd.yaml": "ambient_imf-s42-751226d4"}  # new with FMD (no earlier run)
+    "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9"}
+BEFORE_RENAME = {"configs/noise_robust_imf.yaml": "ambient_imf-s42-1ad94d6b", "configs/fmd.yaml": "ambient_imf-s42-751226d4"}
 
 
 def test_every_config_keeps_mains_run_id():
@@ -36,8 +37,14 @@ def test_every_config_keeps_mains_run_id():
         assert load(config, ["slug=test"]).run_id == run_id, config
 
 
+def test_renamed_configs_differ_only_in_the_objective_name():
+    """With the old objective name they give the run ids they had before the rename (2026-12-06)."""
+    for config, run_id in BEFORE_RENAME.items():
+        assert load(config, ["slug=test", "objective.name=ambient_imf"]).run_id == run_id, config
+
+
 def test_estimator_settings_stay_out_of_the_run_id():
-    cfg = load("configs/ambient_imf.yaml", SMALL)
+    cfg = load("configs/noise_robust_imf.yaml", SMALL)
     assert cfg.run_id == replace(cfg, sigma_estimator=None).run_id
     assert cfg.run_id == replace(cfg, sigma_estimator={**cfg.sigma_estimator, "max_steps": 1}).run_id
 
@@ -61,7 +68,7 @@ def fit_and_label(cfg):
 
 
 def test_default_prior_draws_the_objectives_times():
-    cfg = load("configs/ambient_imf.yaml", SMALL)
+    cfg = load("configs/noise_robust_imf.yaml", SMALL)
     o = cfg.objective
     torch.manual_seed(0)
     sigma = PRIORS[cfg.sigma_estimator["prior"]](1000, cfg, None, "cpu")
@@ -73,7 +80,7 @@ def test_default_prior_draws_the_objectives_times():
 @pytest.mark.parametrize("prior", sorted(PRIORS))
 @pytest.mark.parametrize("uncertainty", [False, True])
 def test_fit_and_label(prior, uncertainty):
-    val, labels = fit_and_label(load("configs/ambient_imf.yaml", SMALL + short(20) + [
+    val, labels = fit_and_label(load("configs/noise_robust_imf.yaml", SMALL + short(20) + [
         "sigma_estimator.batch=64", f"sigma_estimator.prior={prior}",
         f"sigma_estimator.uncertainty={uncertainty}"]))
     assert ("covered" in val) == uncertainty and ("s" in labels) == uncertainty
@@ -87,7 +94,7 @@ def test_short_cnn_fit_on_images(data_root, config):  # noqa: F811
 
 
 def test_build_dataset_reads_sigma_hat_before_dropping_noisy(tmp_path):
-    cfg = load("configs/ambient_imf.yaml", SMALL)
+    cfg = load("configs/noise_robust_imf.yaml", SMALL)
     data = build_dataset(cfg)
     sigma_hat = torch.where(data.sigma > 0, torch.full_like(data.sigma, 0.3), data.sigma)
     torch.save({"sigma_hat": sigma_hat, "fingerprint": fingerprint(cfg)}, tmp_path / "labels.pt")
@@ -103,8 +110,8 @@ def test_build_dataset_reads_sigma_hat_before_dropping_noisy(tmp_path):
 
 def test_labels_from_another_corruption_are_rejected(tmp_path):
     """Same seed and split sizes, other var_max: the fingerprint must catch it."""
-    cfg = load("configs/ambient_imf.yaml", SMALL)
-    other = load("configs/ambient_imf.yaml", SMALL[:-1] + [
+    cfg = load("configs/noise_robust_imf.yaml", SMALL)
+    other = load("configs/noise_robust_imf.yaml", SMALL[:-1] + [
         "corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 0.5}]}"])
     data = build_dataset(other)
     torch.save({"sigma_hat": data.sigma, "fingerprint": fingerprint(other)}, tmp_path / "other.pt")
@@ -134,7 +141,7 @@ def test_likelihood_stays_finite_when_s_is_pushed_to_zero():
 
 def test_labels_come_from_the_ema_weights():
     """With decay 1 the EMA never moves, so the returned network is g at initialization."""
-    cfg = load("configs/ambient_imf.yaml", SMALL + short(5) + ["sigma_estimator.batch=64",
+    cfg = load("configs/noise_robust_imf.yaml", SMALL + short(5) + ["sigma_estimator.batch=64",
                                                     "sigma_estimator.ema=1.0"])
     torch.manual_seed(cfg.seed)
     data = build_dataset(cfg)
@@ -146,14 +153,14 @@ def test_labels_come_from_the_ema_weights():
 
 
 def fit_small(*overrides):
-    cfg = load("configs/ambient_imf.yaml", SMALL + ["sigma_estimator.batch=64", *overrides])
+    cfg = load("configs/noise_robust_imf.yaml", SMALL + ["sigma_estimator.batch=64", *overrides])
     torch.manual_seed(cfg.seed)
     data = build_dataset(cfg)
     return fit(data, torch.nonzero(data.sigma == 0).squeeze(1), cfg, "cpu")[1]
 
 
 def test_validation_is_fixed_and_leaves_the_rng_alone():
-    cfg = load("configs/ambient_imf.yaml", SMALL)
+    cfg = load("configs/noise_robust_imf.yaml", SMALL)
     data = build_dataset(cfg)
     g, hold = ESTIMATORS["mlp"]((16,), True), torch.arange(100)
     state = torch.get_rng_state()

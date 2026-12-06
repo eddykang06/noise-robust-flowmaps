@@ -50,7 +50,7 @@ def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
     if nongaussian not in ("refuse", "as_gaussian"):
         raise ValueError(f"objective.nongaussian is refuse or as_gaussian, not {nongaussian!r}")
     if nongaussian == "refuse" and batch.nongaussian is not None and batch.nongaussian.any():
-        raise ValueError("samples with a non-Gaussian corruption (blur) reached the ambient objective, "
+        raise ValueError("samples with a non-Gaussian corruption (blur) reached the noise-robust objective, "
                          "which assumes additive Gaussian noise; set objective.nongaussian=as_gaussian to train them as Gaussian")
     y, sigma = batch.x, batch.sigma
     n, device = len(y), y.device

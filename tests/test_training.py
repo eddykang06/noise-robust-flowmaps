@@ -84,7 +84,7 @@ UNIFORM = "corruption={clean_frac: 0.75, ops: [{name: additive, noise: uniform, 
 
 @pytest.mark.parametrize("name, extra, config", [
     ("conditional", [], "configs/imf.yaml"),
-    ("ambient-conditional", [GAUSSIAN], "configs/ambient_imf.yaml"),
+    ("noise-robust-conditional", [GAUSSIAN], "configs/noise_robust_imf.yaml"),
 ])
 def test_conditional_run_follows_the_requested_arm(tmp, name, extra, config):
     """Trained on arm labels, the samples land on the requested arm, with and without guidance,
@@ -105,8 +105,8 @@ def test_conditional_run_follows_the_requested_arm(tmp, name, extra, config):
 @pytest.mark.parametrize("name, extra, config", [
     ("gaussian", [GAUSSIAN], "configs/imf.yaml"),
     ("clean-only", [GAUSSIAN, "data.keep_noisy=false"], "configs/imf.yaml"),
-    ("ambient-gaussian", [GAUSSIAN], "configs/ambient_imf.yaml"),
-    ("ambient-uniform", [UNIFORM], "configs/ambient_imf.yaml"),
+    ("noise-robust-gaussian", [GAUSSIAN], "configs/noise_robust_imf.yaml"),
+    ("noise-robust-uniform", [UNIFORM], "configs/noise_robust_imf.yaml"),
     ("bf16", ["train.precision=bf16"], "configs/imf.yaml"),
     ("2-D", ["data.dim=2", "model.dim=2"], "configs/imf.yaml"),
 ])

@@ -1,6 +1,6 @@
 """MeanFlow (Geng et al. 2025, arXiv 2505.13447; official PyTorch code github.com/Gsunshine/py-meanflow,
 `models/meanflow.py`, `models/time_sampler.py`, `training/train_loop.py`) trained on partly noisy data
-with the ambient target of src/objectives/ambient_imf.py.
+with the ambient target of src/objectives/noise_robust_imf.py.
 
 MeanFlow: (t, r) from `sample_tr_v0` (the paper's sampler), z_t = (1 - t) x + t e, v = e - x, and
 u(z_t, t, h = t - r) regressed onto sg(v - (t - r) du/dt), with du/dt = d_z u . v + d_t u by one JVP
@@ -8,7 +8,7 @@ along (v, 1, 0), in fp32; squared error summed over the pixels, weighted by
 1 / sg(loss + norm_eps)^norm_p, averaged over the batch. One network output (no auxiliary head).
 
 Ambient: a sample observed as y = x + sigma * eta (sigma = 0 if clean) is noised to z_t with
-src/objectives/ambient_imf.py's `ambient_noising`, and its unbiased velocity v_hat (E[v_hat | z_t] =
+src/objectives/noise_robust_imf.py's `ambient_noising`, and its unbiased velocity v_hat (E[v_hat | z_t] =
 E[e - x | z_t]) replaces v both in the target and as the JVP tangent. The target is linear in v given
 z_t, so it stays unbiased under plain squared error (norm_p = 0); with norm_p > 0 its minimiser is
 a loss-weighted mean. Noisy samples train only at t > sigma / (1 + sigma) + t_margin and are masked
@@ -22,7 +22,7 @@ as clean samples), `flip` (the flips only, which permute pixels and so keep i.i.
 i.i.d. with the same sigma; the pipe's scaling and translation interpolate, which would change the
 noise's level and correlation), or `none`.
 
-`nongaussian`: as src/objectives/ambient_imf.py (refuse, or as_gaussian).
+`nongaussian`: as src/objectives/noise_robust_imf.py (refuse, or as_gaussian).
 """
 
 from functools import cache
@@ -30,7 +30,7 @@ from functools import cache
 import torch
 
 from src.data import Batch
-from src.objectives.ambient_imf import ambient_noising
+from src.objectives.noise_robust_imf import ambient_noising
 from src.path import bcast, sq_err
 
 

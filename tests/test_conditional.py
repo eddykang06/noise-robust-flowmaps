@@ -1,4 +1,4 @@
-"""Class-conditional generation: spiral arm labels, guided ambient iMF, which labels sampling
+"""Class-conditional generation: spiral arm labels, guided noise-robust iMF, which labels sampling
 uses, guidance-scale lists, the arm-accuracy metric and the class-balanced ImageNet reference."""
 
 import numpy as np
@@ -10,7 +10,7 @@ from src.data import Batch
 from src.datasets import spiral
 from src.metrics import spiral_scores
 from src.models import MLP
-from src.objectives import ambient_imf, imf
+from src.objectives import imf, noise_robust_imf
 from src.training import draw, reference, samples
 
 COND = ["model.num_classes=2", "objective.guidance=true"]
@@ -45,26 +45,26 @@ def test_spiral_labels_are_the_arms():
 
 
 @pytest.mark.parametrize("seed", [1, 2])
-def test_guided_ambient_loss_equals_guided_imf_on_clean_data(seed):
+def test_guided_noise_robust_loss_equals_guided_imf_on_clean_data(seed):
     batch = Batch(x=torch.randn(256, 2), sigma=torch.zeros(256), cond=torch.randint(0, 2, (256,)))
     torch.manual_seed(seed)
-    ours, logs = ambient_imf.loss(mlp(), batch, t_margin=0.05, **LOSS)
+    ours, logs = noise_robust_imf.loss(mlp(), batch, t_margin=0.05, **LOSS)
     torch.manual_seed(seed)
     ref, _ = imf.loss(mlp(), batch, **LOSS)
     assert logs["valid"] == 1 and torch.allclose(ours, ref, rtol=1e-6)
 
 
-def test_guided_ambient_loss_is_finite_with_masked_samples():
+def test_guided_noise_robust_loss_is_finite_with_masked_samples():
     net = mlp()
     batch = Batch(x=torch.randn(512, 2), sigma=torch.full((512,), 5.0), cond=torch.randint(0, 2, (512,)))
     torch.manual_seed(2)
-    loss, logs = ambient_imf.loss(net, batch, t_margin=0.05, **LOSS)
+    loss, logs = noise_robust_imf.loss(net, batch, t_margin=0.05, **LOSS)
     loss.backward()
     assert 0 < logs["valid"] < 0.5 and torch.isfinite(loss)
     assert all(torch.isfinite(p.grad).all() for p in net.parameters() if p.grad is not None)
 
 
-@pytest.mark.parametrize("config", ["configs/imf.yaml", "configs/ambient_imf.yaml"])
+@pytest.mark.parametrize("config", ["configs/imf.yaml", "configs/noise_robust_imf.yaml"])
 def test_unconditional_runs_sample_the_null_class(config):
     cfg = load(config, ["slug=test", "data.dim=2", "model.dim=2"])
     ref = reference(cfg)
