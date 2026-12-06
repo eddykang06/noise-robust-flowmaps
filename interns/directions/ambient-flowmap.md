@@ -59,7 +59,18 @@ training fields only (never FMD field 19 or the W2S test split):
    avg2–16 overlap; W2S avg levels?) and whether they use disjoint frames.
 8. **Scale:** distinct fields, train/test sizes, number of 128 × 128 crops.
 
-Report in your note and to the lead: one comparison table over 1–8, matplotlib figures
+**Update (human, 2026-12-06): σ will come from our σ estimator, not from calibration.** Known
+per-sample σ is not required, only a clean (or roughly clean) subset; the repeats' measured σ
+is ground truth to score the estimator. So weigh most: the clean subset's quality (6) and the
+noise shape after the transform (3): close to Gaussian and about one σ per image, since the
+estimator predicts a single σ per sample. Add:
+9. **Homogeneity within an image:** after the transform, residual std across intensity bins and
+   image regions; how well one σ per image describes the noise.
+10. **Calibration dependence:** the transform needs per-setup (a, b). Say whether (a, b) from a
+   few clean or repeated fields transfer to the rest, and how sensitive the transformed σ
+   (and Gaussianity) is to a 10–20% error in (a, b).
+
+Report in your note and to the lead: one comparison table over 1–10, matplotlib figures
 (mean–variance fits, QQ plots, bleaching curves) under your experiment folder, the job IDs, and a
 recommendation against the criteria above. Never fabricate a number; mark anything unmeasured.
 
