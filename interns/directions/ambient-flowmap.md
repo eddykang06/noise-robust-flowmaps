@@ -75,9 +75,17 @@ cleanup above goes ahead (your local cb4c34b). Add in the same PR:
   (Gaussian σ 0.25/0.5/0.75, Laplace and uniform σ 0.5, blur 0.8) as `corruption=` overrides of
   `configs/cifar10.yaml`, listed in `configs/cifar10/README.md`, not as new near-duplicate files.
 - **Tests:** the iMF CIFAR config builds, its run id is pinned, a CPU loss step with a tiny DiT runs;
-  one ~15 min GPU smoke through `interns/bin/submit`. **No training budget is set: no runs beyond the
-  smoke** until the human sets steps and batch size. Size the test job's `--mem` from the queued suite
+  one ~15 min GPU smoke through `interns/bin/submit`. Size the test job's `--mem` from the queued suite
   jobs (4G OOMed on the CIFAR tests).
+- **Budget (human, 2026-12-06: "reasonable, from the papers, within our hardware"):** in
+  `configs/cifar10.yaml`: global `batch_size: 256` (iMF/MeanFlow's ImageNet batch; MeanFlow's CIFAR
+  1024 does not fit this DiT), `steps: 100000` (25.6M images, ~3% of MeanFlow's 800k × 1024 CIFAR
+  budget, sized for the Dec 11/15 deadlines), our iMF optimizer defaults (`configs/imagenet.yaml`:
+  lr 1e-4, Adam β₂ 0.95, warm-up 1000, EMA 0.9999), `eval_every: 20000`. Layout: 8 GPUs × 32 on
+  40–48 GB cards or 4 × 64 on 80 GB A100s (ImageNet B/2 peaks at 30 GiB for 32 per GPU in fp32).
+  The GPU smoke must run the multi-GPU path (2 GPUs, a few hundred steps) and report measured step
+  time, peak memory per GPU and GPU type, so the lead can give the human a time per run. **Still no
+  run beyond the smoke** until the lead relays the measured cost and the human says go.
 
 
 ## Now: FMD vs W2S data diagnostics (human, 2026-12-06)
