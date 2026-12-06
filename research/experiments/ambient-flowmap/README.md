@@ -205,14 +205,15 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
-- 2026-12-06: CIFAR cleanup PR on HOLD (lead, relaying the human; not yet in the brief): CIFAR may move to
-  noise_robust_imf and drop ambient_mf/mf_unet; a new spec will come. Branch claude/cifar-cleanup (cb4c34b) kept
-  local, unpushed.
+- 2026-12-06: CIFAR PR resumed (brief): cleanup kept; add configs/cifar10.yaml on noise-robust iMF (iMF-B/2, pixels,
+  unconditional, norm_p 0, tf32, budget 100k steps x 256), settings as overrides in configs/cifar10/README.md, a
+  2-GPU smoke; no real run until the human approves the measured cost. The run-id "collision" I reported is not one:
+  the classifier writes under its own slug and classifier id, so no shared directory (now tested: distinct slugs).
 - 2026-12-06: CIFAR-10 decisions (human, brief): norm_p 0 in every CIFAR config (divergence report an open risk), TF32 by
   opt-in and deterministic false / compile true stay; run_all.sh, prepare_data flags, licence still undecided.
 - 2026-12-06: CIFAR-10 cleanup of #17 (brief): ambient_mf → noise_robust_mf (alias kept), reuse imf helpers, augmentation
   docs, atomic write_manifest, behaviour-preserving tests; one PR off main (branch claude/cifar-cleanup). FMD/W2S keeps
-  priority. Found on main, left as is: classifier_blur0.8 and clean10_blur0.8_naive share run id ambient_mf-s42-bb9a30c5.
+  priority.
 - 2026-12-06: FMD vs W2S data diagnostics (brief): items 1–10 on training fields only, no training, no change to
   main; σ will come from our σ estimator, so weigh clean-subset quality (6) and post-transform noise shape (3)
   most, plus one-σ-per-image homogeneity (9) and calibration transfer/sensitivity (10). W2S's 240/120 split has
@@ -425,7 +426,10 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62012224 | same on the cleanup branch | `pr-cpu.sbatch` | 4G / 0:20 | OOM-killed at the same test |
 | 62012400 | suite at main e104e4e | `pr-cpu.sbatch` | 12G / 0:20 | 180 passed, 13 skipped; peak 4.4 GB |
 | 62012402 | suite on the cleanup branch (norm_p 0) | `pr-cpu.sbatch` | 12G / 0:20 | 185 passed, 1 failed: my manifest test (per-process sha256 cache); peak 4.6 GB |
-| 62012570 | same after the test fix (41eee18; PR on hold) | `pr-cpu.sbatch` | 7G / 0:20 | running |
+| 62012570 | same after the test fix (41eee18) | `pr-cpu.sbatch` | 7G / 0:20 | 186 passed, 13 skipped; peak 4.0 GB |
+| 62012900 | CIFAR-10 data and 10% split into nrfm-data (short) | `cifar-data.sbatch` | 4G / 0:30 | running |
+| 62012901 | CIFAR PR (43b4563): run ids and CPU suite | `pr-cpu.sbatch` | 7G / 0:20 | running |
+| 62012902 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps (after 62012900) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | queued |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
