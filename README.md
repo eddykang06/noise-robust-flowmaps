@@ -36,6 +36,7 @@ python -m scripts.prepare_data mnist                            # MNIST and its 
 | `configs/fmd.yaml` | FMD fluorescence microscopy (real noise) | noise-robust iMF |
 | `configs/imagenet.yaml` | ImageNet 256 latents, class-conditional | iMF, DiT-B/2 |
 | `configs/mnist.yaml` | MNIST, class-conditional | iMF, DiT-B/4 |
+| `configs/cifar10/*.yaml` | CIFAR-10, 10% clean, Gaussian and non-Gaussian corruptions (index: `configs/cifar10/README.md`) | noise-robust MeanFlow, MeanFlow's U-Net (`ambient_mf`) |
 
 Override any value with a dotted `key=value`, e.g. `train.steps=20000`. Corruption is `clean_frac`
 plus ordered `ops` (`src/corrupt.py`), e.g.

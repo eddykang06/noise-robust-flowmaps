@@ -15,6 +15,12 @@ cancellation at small t. Noisy samples with t <= t_n + t_margin are masked out
 (the target's variance grows as 1 / (1 - c)).
 For sigma = 0 everything reduces to iMF.
 
+Samples a non-Gaussian corruption touched (`Batch.nongaussian`: blur) are refused unless
+`nongaussian: as_gaussian`, which trains them as if their observation were Gaussian noise of their
+recorded sigma: as clean at sigma 0 (blur treated as clean), or above their level with the Gaussian
+target (Ambient Omni's front end: blur plus Gaussian noise at an annotated level). This is the
+experiment, not a correction: the target is unbiased only for Gaussian observations.
+
 `guidance=True` trains class-conditionally as iMF does (src/objectives/imf.py), with v_hat in
 place of e - x: the guided target is v_hat + (1 - 1/omega)(v_cond - v_uncond). The guidance term
 is the network's own prediction at z_t, so E[target | z_t] is iMF's guided target and the
@@ -40,10 +46,12 @@ def ambient_noising(y, sigma, t, e):
 
 def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
          cfg_beta: float, class_dropout_prob: float, norm_p: float, norm_eps: float,
-         guidance: bool, t_margin: float):
-    if batch.nongaussian is not None and batch.nongaussian.any():
+         guidance: bool, t_margin: float, nongaussian: str = "refuse"):
+    if nongaussian not in ("refuse", "as_gaussian"):
+        raise ValueError(f"objective.nongaussian is refuse or as_gaussian, not {nongaussian!r}")
+    if nongaussian == "refuse" and batch.nongaussian is not None and batch.nongaussian.any():
         raise ValueError("samples with a non-Gaussian corruption (blur) reached the noise-robust objective, "
-                         "which assumes additive Gaussian noise; no method is chosen for them yet")
+                         "which assumes additive Gaussian noise; set objective.nongaussian=as_gaussian to train them as Gaussian")
     y, sigma = batch.x, batch.sigma
     n, device = len(y), y.device
     labels = batch.cond if guidance else torch.full((n,), net.num_classes, device=device)

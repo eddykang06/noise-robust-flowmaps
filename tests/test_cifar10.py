@@ -1,0 +1,252 @@
+"""The CIFAR-10 robustness experiments (configs/cifar10/): fixed splits, seeded and per-sample-level
+noise, Laplace noise, the controls' configs, the objective's opt-in for blur, and the Omni classifier."""
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+import pytest
+import torch
+
+from src import corrupt as corrupt_module
+from src.config import kwargs, load
+from src.corrupt import QUANTILES, corrupt, save_split
+from src.data import Batch
+from src.objectives import OBJECTIVES
+from src.omni_classifier import Classifier, annotate_levels, grid, pools, summary, to_sigma
+
+CONFIGS = Path("configs/cifar10")
+RUNS = {  # run number in the brief -> config
+    1: "clean10_only", 2: "clean100", 3: "clean10_gauss-std0.25_known", 4: "clean10_gauss-std0.50_known",
+    5: "clean10_gauss-std0.75_known", 6: "clean10_laplace-std0.50_as-gauss", 7: "clean10_uniform-std0.50_as-gauss",
+    8: "clean10_blur0.8_naive", 9: "clean10_blur0.8_omni", 10: "clean10_noblur-gauss-omnilevels_twin"}
+
+
+@pytest.fixture
+def data_root(tmp_path, monkeypatch):
+    monkeypatch.setenv("NRFM_DATA", str(tmp_path))
+    corrupt_module.load_levels.cache_clear()
+    yield tmp_path
+    corrupt_module.load_levels.cache_clear()
+
+
+def images(n, gen):
+    return Batch(x=torch.rand(n, 3, 8, 8, generator=gen) * 2 - 1, sigma=torch.zeros(n), cond=torch.arange(n) % 10)
+
+
+def config(run: int):
+    return load(str(CONFIGS / f"{RUNS[run]}.yaml"))
+
+
+def diff(a: dict, b: dict, prefix="") -> set:
+    """Dotted keys at which two nested dicts (and lists, by position) differ."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set().union(*[diff(a.get(k), b.get(k), f"{prefix}{k}.") for k in a.keys() | b.keys()])
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return set().union(set(), *[diff(x, y, f"{prefix}{i}.") for i, (x, y) in enumerate(zip(a, b))])
+    return set() if a == b else {prefix[:-1]}
+
+
+def run_diff(i: int, j: int) -> set:
+    a, b = asdict(config(i)), asdict(config(j))
+    return diff(a, b) - {"slug"}
+
+
+# --- noise ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("noise,kurtosis", [("gaussian", 0.0), ("uniform", -1.2), ("laplace", 3.0)])
+def test_noise_has_the_stated_std_and_shape(gen, noise, kurtosis):
+    for seed in (None, 7):
+        clean = Batch(x=torch.zeros(400, 3, 16, 16), sigma=torch.zeros(400))
+        spec = {"clean_frac": 0.0, "ops": [{"name": "additive", "noise": noise, "sigma": 0.5,
+                                            **({} if seed is None else {"seed": seed})}]}
+        z = corrupt(clean, spec, gen(0)).x.double().flatten()
+        assert abs(z.std() - 0.5) < 0.005 and abs(z.mean()) < 0.003
+        assert abs(((z / z.std()) ** 4).mean() - 3 - kurtosis) < 0.1, noise
+        if noise == "uniform":
+            assert z.abs().max() <= 0.5 * 3 ** 0.5 + 1e-6
+
+
+def test_quantiles_are_finite_and_unit_variance():
+    u = torch.cat([torch.tensor([corrupt_module.U_MIN, 0.5, 1 - 2 ** -53], dtype=torch.float64), torch.rand(1_000_000, dtype=torch.float64)])
+    for noise, q in QUANTILES.items():
+        z = q(u)
+        assert torch.isfinite(z).all() and abs(z[3:].var() - 1) < 0.01, noise
+
+
+def test_seeded_noise_depends_on_the_sample_only(gen):
+    """Sample i's draw is the same whatever the split, a preceding op, the level or the distribution's
+    monotone map: Gaussian, uniform and Laplace noise of one seed share their uniforms."""
+    clean = images(64, gen(0))
+    op = lambda **kw: {"name": "additive", "seed": 3, **kw}
+    a = corrupt(clean, {"clean_frac": 0.5, "ops": [op(noise="gaussian", sigma=0.5)]}, gen(1))
+    b = corrupt(clean, {"clean_frac": 0.0, "ops": [op(noise="gaussian", sigma=0.25)]}, gen(2))
+    both = a.sigma > 0
+    assert torch.allclose((a.x - clean.x)[both] / 0.5, (b.x - clean.x)[both] / 0.25, atol=1e-5)
+    blurred = corrupt(clean, {"clean_frac": 0.0, "ops": [{"name": "blur", "sigma_px": 0.8}, op(noise="gaussian", sigma=0.25)]}, gen(3))
+    only_blur = corrupt(clean, {"clean_frac": 0.0, "ops": [{"name": "blur", "sigma_px": 0.8}]}, gen(4))
+    assert torch.allclose(blurred.x - only_blur.x, b.x - clean.x, atol=1e-5)
+    zeros = Batch(x=torch.zeros(64, 3, 8, 8), sigma=torch.zeros(64))
+    g, l, u = (corrupt(zeros, {"clean_frac": 0.0, "ops": [op(noise=noise, sigma=1.0)]}, gen(5)).x.flatten()
+               for noise in ("gaussian", "laplace", "uniform"))
+    for other in (l, u):  # one monotone map of the other: sorted by the Gaussian draw, never decreasing
+        assert (other[g.argsort()].diff() >= -1e-6).all()
+
+
+# --- split and levels ----------------------------------------------------------------------------
+
+def test_split_is_class_stratified_and_fixes_the_corrupted_samples(data_root, gen):
+    labels = torch.arange(1000) % 10
+    save_split(data_root / "s.json", labels, 0.1, seed=42)
+    split = json.loads((data_root / "s.json").read_text())
+    clean = torch.tensor(split["clean"])
+    assert len(clean) == 100 and torch.equal(torch.bincount(labels[clean]), torch.full((10,), 10))
+    data = images(1000, gen(0))
+    spec = {"clean_frac": 0.1, "split": "s.json", "ops": [{"name": "additive", "noise": "gaussian", "sigma": 0.5}]}
+    a, b = corrupt(data, spec, gen(1)), corrupt(data, spec, gen(2))
+    assert torch.equal(torch.nonzero(a.sigma == 0).squeeze(1), clean) and torch.equal(a.sigma, b.sigma)
+    with pytest.raises(ValueError, match="keeps 0.1 clean"):
+        corrupt(data, {**spec, "clean_frac": 0.2}, gen(1))
+    with pytest.raises(ValueError, match="not a split"):
+        corrupt(images(999, gen(0)), spec, gen(1))
+
+
+def test_levels_give_each_sample_its_sigma(data_root, gen):
+    n = 50
+    noisy = torch.arange(n) % 5 != 0
+    sigma = torch.where(noisy, torch.linspace(0.1, 3.0, n), 0.0).double()
+    torch.save({"sigma": sigma, "noisy": noisy}, data_root / "levels.pt")
+    (data_root / "s.json").write_text(json.dumps({"clean_frac": 0.2, "clean": torch.nonzero(~noisy).squeeze(1).tolist(),
+                                                  "noisy": torch.nonzero(noisy).squeeze(1).tolist()}))
+    spec = {"clean_frac": 0.2, "split": "s.json", "ops": [{"name": "additive", "noise": "gaussian", "levels": "levels.pt", "seed": 1}]}
+    obs = corrupt(images(n, gen(0)), spec, gen(1))
+    assert torch.allclose(obs.sigma, sigma.float())
+    with pytest.raises(ValueError, match="no level"):
+        corrupt(images(n, gen(0)), {"clean_frac": 0.0, "ops": spec["ops"]}, gen(1))
+    with pytest.raises(ValueError, match="exactly one"):
+        corrupt(images(n, gen(0)), {"clean_frac": 0.0, "ops": [{"name": "additive", "noise": "gaussian", "sigma": 1.0, "levels": "levels.pt"}]}, gen(1))
+
+
+# --- configs -------------------------------------------------------------------------------------
+
+def test_slugs_are_unique_and_every_run_trains_the_same_way():
+    cfgs = {i: config(i) for i in RUNS}
+    assert len({c.slug for c in cfgs.values()}) == len(RUNS)
+    for i, c in cfgs.items():
+        assert c.slug == f"cifar10_{RUNS[i]}"
+        for section in ("seed", "model", "objective", "sampler", "metric", "train", "final_eval"):
+            assert getattr(c, section) == getattr(cfgs[4], section), (i, section)
+
+
+def test_every_config_keeps_meanflows_adaptive_weight():
+    """MeanFlow's CIFAR-10 norm_p (py-meanflow scripts/cifar10_v0.sh); plain squared error (0) diverged."""
+    for path in CONFIGS.glob("*.yaml"):
+        assert load(str(path)).objective["norm_p"] == 0.75, path.name
+
+
+@pytest.mark.parametrize("a,b,expected", [
+    (6, 4, {"corruption.ops.0.noise"}),                         # wrong noise shape: only the distribution
+    (7, 4, {"corruption.ops.0.noise"}),
+    (3, 4, {"corruption.ops.0.sigma"}),                         # Gaussian levels
+    (5, 4, {"corruption.ops.0.sigma"}),
+    (1, 4, {"data.keep_noisy"}),                                # clean 10% only: run 4's split, noisy dropped
+])
+def test_controls_differ_in_exactly_one_thing(a, b, expected):
+    assert run_diff(a, b) == expected
+
+
+def test_omni_and_its_twin_differ_only_by_the_blur():
+    omni, twin = config(9).corruption, config(10).corruption
+    assert omni["ops"][0] == {"name": "blur", "sigma_px": 0.8} and omni["ops"][1:] == twin["ops"]
+    assert {k: v for k, v in omni.items() if k != "ops"} == {k: v for k, v in twin.items() if k != "ops"}
+    assert run_diff(9, 10) == {"corruption.ops"}  # and, above, only by the leading blur op
+    naive = config(8).corruption
+    assert naive["ops"] == omni["ops"][:1] and naive["split"] == omni["split"]
+
+
+def test_classifier_reads_the_naive_blur_training_set():
+    from src.sigma_estimator import fingerprint
+    cls, naive, omni = load(str(CONFIGS / "classifier_blur0.8.yaml")), config(8), config(9)
+    assert fingerprint(cls) == fingerprint(naive) and cls.model == naive.model and cls.train == naive.train
+    assert cls.classifier["annotate"]["levels"] == omni.corruption["ops"][1]["levels"]
+
+
+# --- objective and classifier --------------------------------------------------------------------
+
+def test_ambient_objective_trains_blurred_samples_only_when_asked():
+    cfg = config(8)
+    net = None  # both checks raise before the network is called
+    batch = Batch(x=torch.zeros(4, 3, 32, 32), sigma=torch.zeros(4), cond=torch.zeros(4, dtype=torch.long),
+                  nongaussian=torch.tensor([False, True, False, False]))
+    with pytest.raises(ValueError, match="non-Gaussian"):
+        OBJECTIVES[cfg.objective["name"]](net, batch, **{**kwargs(cfg.objective), "nongaussian": "refuse"})
+    with pytest.raises(ValueError, match="refuse or as_gaussian"):
+        OBJECTIVES[cfg.objective["name"]](net, batch, **{**kwargs(cfg.objective), "nongaussian": "maybe"})
+
+
+def test_classifier_is_the_flow_maps_encoder_with_one_logit():
+    net = Classifier(config(8).model)
+    assert hasattr(net, "unet") and not hasattr(net.unet, "dec")  # Ambient Omni's Half-UNet
+    assert net(torch.randn(3, 3, 32, 32), torch.rand(3)).shape == (3,)
+
+
+def test_ambient_mf_is_meanflow_on_clean_data():
+    """At sigma = 0, without augmentation: upstream's loss (py-meanflow models/meanflow.py) on the same
+    draws, with its adaptive weight."""
+    from src.objectives.ambient_mf import sample_tr_v0
+    o = {k: v for k, v in kwargs(config(2).objective).items() if k not in ("augment", "nongaussian")}
+    o["norm_p"] = 0.75
+    torch.manual_seed(0)
+    net = __import__("src.models", fromlist=["MODELS"]).MODELS["mf_unet"](dropout=0.0, augment_dim=0)
+    x = torch.rand(4, 3, 32, 32) * 2 - 1
+    torch.manual_seed(1)
+    ours, _ = OBJECTIVES["ambient_mf"](net, Batch(x=x, sigma=torch.zeros(4)), **o)
+    torch.manual_seed(1)
+    t, r = sample_tr_v0(4, o["P_mean_t"], o["P_std_t"], o["P_mean_r"], o["P_std_r"], o["ratio"], "cpu")
+    e = torch.randn_like(x)
+    t4, r4 = t.view(-1, 1, 1, 1), r.view(-1, 1, 1, 1)
+    z, v = (1 - t4) * x + t4 * e, e - x
+    u, dudt = torch.func.jvp(lambda z, t, r: net.net(z, (t.view(-1), (t - r).view(-1))), (z, t4, r4),
+                             (v, torch.ones_like(t4), torch.zeros_like(r4)))
+    l = ((u - (v - (t4 - r4) * dudt).detach()) ** 2).sum((1, 2, 3))
+    upstream = (l / (l.detach() + o["norm_eps"]) ** 0.75).mean()
+    assert torch.allclose(ours, upstream, rtol=1e-5)
+
+
+def test_corrupted_images_get_only_noise_preserving_flips():
+    from src.objectives.ambient_mf import apply_augment
+    torch.manual_seed(0)
+    x = torch.randn(256, 3, 32, 32)
+    corrupted = torch.arange(256) % 2 == 0
+    pipe = config(4).objective["augment"]["pipe"]
+    out, labels = apply_augment(x, corrupted, pipe, "flip")
+    c = out[corrupted]
+    same, flipped = (c == x[corrupted]).flatten(1).all(1), (c == x[corrupted].flip(-1)).flatten(1).all(1)
+    assert (same | flipped).all() and (labels[corrupted][:, 1:] == 0).all()
+    assert not (out[~corrupted] == x[~corrupted]).flatten(1).all(1).all()  # clean images: the full pipe
+
+
+class Threshold(torch.nn.Module):
+    """A fake classifier: clean probability 0.5 once t exceeds the sample's mean pixel."""
+    def forward(self, z, t):
+        return torch.where(t > self.cut, 0.0, -10.0)
+
+
+def test_annotation_takes_the_first_crossing_and_flags_samples_that_never_cross():
+    net = Threshold()
+    ts = grid({"t_step": 0.1, "t_max": 0.5})
+    net.cut = torch.tensor(0.25)
+    t, crossed, last = annotate_levels(net, torch.zeros(5, 3, 4, 4), ts, 3, 0.45, 2, torch.Generator().manual_seed(0), "cpu")
+    assert torch.allclose(t, torch.full((5,), 0.3, dtype=torch.float64)) and crossed.all()
+    net.cut = torch.tensor(0.9)
+    t, crossed, _ = annotate_levels(net, torch.zeros(5, 3, 4, 4), ts, 3, 0.45, 2, torch.Generator().manual_seed(0), "cpu")
+    assert (t == 0.5).all() and not crossed.any()
+    s = summary(to_sigma(t), crossed)
+    assert s["n_never_crossed"] == 5 and abs(s["mean_sigma"] - 1.0) < 1e-9
+
+
+def test_pools_split_clean_from_blurred():
+    batch = Batch(x=torch.zeros(4, 1), sigma=torch.tensor([0.0, 0.0, 0.5, 0.0]),
+                  nongaussian=torch.tensor([False, True, False, False]))
+    clean, corrupted = pools(batch)
+    assert clean.tolist() == [0, 3] and corrupted.tolist() == [1, 2]

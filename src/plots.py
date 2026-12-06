@@ -54,9 +54,11 @@ def save(runs: list[dict], out):
     plt.close(fig)
 
 
-def image_grid(true, generated: dict, path):
-    """uint8 images `[B, 3, H, W]`: a row of true images, then one row per sampler step count."""
-    rows = {"true": true, **{f"{steps}-step" if steps == 1 else f"{steps}-steps": x for steps, x in generated.items()}}
+def image_grid(true, generated: dict, path, top: str = "true"):
+    """uint8 images `[B, 3, H, W]`: a row of true images (labelled `top`), then one row per sampler step
+    count (a key that does not start with a digit labels its row as it is)."""
+    label = lambda k: k if isinstance(k, str) and not k[:1].isdigit() else f"{k}-step" if k == 1 else f"{k}-steps"
+    rows = {top: true, **{label(k): x for k, x in generated.items()}}
     fig, axes = plt.subplots(len(rows), len(true), figsize=(1.2 * len(true), 1.3 * len(rows)), squeeze=False)
     for ax_row, (label, images) in zip(axes, rows.items()):
         for ax, image in zip(ax_row, images.cpu()):
