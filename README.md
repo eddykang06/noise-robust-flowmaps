@@ -1,11 +1,11 @@
-# Noise-Robust Flow Maps
+<h1 align="center">Noise-Robust Flow Maps</h1>
+
+<p align="center"><img src="assets/method.png" alt="Method: (a) a noisy sample becomes a training point; (b) the flow map follows the learned ODE" width="100%"></p>
 
 Noise-robust flow maps train on corrupted data and learn to generate clean samples in few steps. We use
 improved MeanFlow (iMF; Geng et al., 2025) as our instantiation, with exact ambient training according to 
 (Daras et al., 2024). Each noisy sample supervises only times above its noise level, through an unbiased estimate of
 the conditional velocity.
-
-<p align="center"><img src="assets/method.png" alt="Method: (a) a noisy sample becomes a training point; (b) the flow map follows the learned ODE" width="100%"></p>
 
 ## Setup
 
