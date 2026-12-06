@@ -28,6 +28,33 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: rename ambient iMF to noise-robust iMF (human, 2026-12-06)
+
+The method is **noise-robust iMF** everywhere from now on: code, configs, tests, docs, new
+run ids, your note and the runs file. Nothing else changes. **No PR (human, 2026-12-06):**
+branch off main, and once every test below passes push it to main directly as a
+fast-forward (never force), then report the commit to the lead, who reviews it on main.
+
+- Objective `noise_robust_imf` (`src/objectives/noise_robust_imf.py`, via `git mv`), config
+  `configs/noise_robust_imf.yaml`; `configs/fmd.yaml`, `scripts/estimate_sigma.py`, tests,
+  comments and README use the new name ("noise-robust iMF" in prose; README already does,
+  so only its config paths change).
+- **Back-compatibility.** Keep `ambient_imf` in `OBJECTIVES` as an alias of the same function,
+  so existing run directories (stored `config.yaml`), checkpoints and `runs/*.jsonl` still
+  load, evaluate, sample, final-eval and resume. Old configs keep their old run ids
+  (the run id hashes the config, name included); new runs get `noise_robust_imf-s…` ids.
+- **Proof that nothing breaks, as tests:** (1) the full suite passes; (2) for the same seed
+  and batch, `noise_robust_imf` and `ambient_imf` give bitwise-identical losses and
+  gradients; (3) the run id of an `ambient_imf` config is unchanged (pin
+  `ambient_imf-s42-ed9ba52b` for `configs/ambient_imf.yaml` at main with `slug=demo seed=42`
+  and corruption `{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}`);
+  (4) the new config equals the old one except the objective name; (5) an existing
+  `ambient_imf` run directory loads through eval and sample. CPU tests first; a ~15 min GPU
+  smoke through `interns/bin/submit` only if a GPU path changed.
+- The direction slug (`ambient-flowmap`), its branch and existing run directories keep
+  their names.
+
+
 ## Next experiment: unknown σ, separate estimator (2026-12-01)
 
 **Question.** If each noisy sample's σ is unknown, does ambient iMF trained on σ
@@ -402,3 +429,7 @@ is the **Needs you** section). `research/bin/` is gone: submit with
   and tells the human when a PR is ready.
 - 2026-12-01: baselines are optional (`interns/README.md`); compare against the
   arms this brief names.
+- 2026-12-06: the method is named noise-robust iMF (`noise_robust_imf`) in code,
+  configs, run ids and writing (human); `ambient_imf` remains only as a load alias. The
+  rename goes to main directly as a fast-forward, without a PR (human); other work still
+  goes through PRs the human merges.
