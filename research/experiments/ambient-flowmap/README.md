@@ -205,6 +205,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-06: CIFAR spec replaced (brief, human go): iMF only, MeanFlow removed; branch claude/cifar-imf off main
+  (claude/cifar-cleanup kept local as a record). Extra checks: GPU suite, bitwise single-GPU parity vs 5c634b0.
+  Never touch the teammate's branch kondylisjg.
 - 2026-12-06: CIFAR PR resumed (brief): cleanup kept; add configs/cifar10.yaml on noise-robust iMF (iMF-B/2, pixels,
   unconditional, norm_p 0, tf32, budget 100k steps x 256), settings as overrides in configs/cifar10/README.md, a
   2-GPU smoke; no real run until the human approves the measured cost. The run-id "collision" I reported is not one:
@@ -427,9 +430,13 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62012400 | suite at main e104e4e | `pr-cpu.sbatch` | 12G / 0:20 | 180 passed, 13 skipped; peak 4.4 GB |
 | 62012402 | suite on the cleanup branch (norm_p 0) | `pr-cpu.sbatch` | 12G / 0:20 | 185 passed, 1 failed: my manifest test (per-process sha256 cache); peak 4.6 GB |
 | 62012570 | same after the test fix (41eee18) | `pr-cpu.sbatch` | 7G / 0:20 | 186 passed, 13 skipped; peak 4.0 GB |
-| 62012900 | CIFAR-10 data and 10% split into nrfm-data (short) | `cifar-data.sbatch` | 4G / 0:30 | running |
-| 62012901 | CIFAR PR (43b4563): run ids and CPU suite | `pr-cpu.sbatch` | 7G / 0:20 | running |
-| 62012902 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps (after 62012900) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | queued |
+| 62012900 | CIFAR-10 data and 10% split into nrfm-data (short) | `cifar-data.sbatch` | 4G / 0:30 | cancelled: server at ~80 KB/s |
+| 62013550 | same, resumable curl | `cifar-data.sbatch` | 4G / 2:00 | running |
+| 62012901 | CIFAR PR (43b4563): run ids and CPU suite | `pr-cpu.sbatch` | 7G / 0:20 | 2 failed (unpinned id; README parser), superseded |
+| 62012902 | CIFAR iMF GPU smoke (old spec) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | cancelled before start: spec replaced |
+| 62013531 | CIFAR iMF PR (16a3187): CPU suite and run ids | `pr-cpu.sbatch` | 7G / 0:20 | running |
+| 62013532 | bitwise single-GPU parity vs 5c634b0, imf + noise_robust_imf, 300 steps | `parity.sbatch` | 4G / 0:45 | running |
+| 62013628 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps, steps 1/2/4/8 (after 62013550) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | queued |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
