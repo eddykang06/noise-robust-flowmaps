@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # FMD vs W2S data diagnostics (brief, 2026-12-06): micro_diag.py on one dataset ($DATASET: fmd or w2s), training
 # fields only; JSON + figures to the experiment folder's figures/. CPU. Memory: FMD peaked at 1.5 GB (62011169);
-# a W2S field is 400 frames (0.4 GB as float32, a few copies at once), read one at a time from the zip: 6G.
+# W2S at 6G was OOM-killed (62015614, 4.5 GB sampled): its pooled residuals are 4.4x FMD's (80 fields x 5 frames)
+# and are copied to float64 for the moments: 16G.
 #   DATASET=fmd|w2s DESC=... interns/bin/submit <this>
 #SBATCH --partition=short
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=6G
+#SBATCH --mem=16G
 #SBATCH --time=06:00:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail

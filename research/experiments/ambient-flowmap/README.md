@@ -427,7 +427,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61783590 | IS gap: iMF's scorer (jax_fid, CPU), compute_stats without the gather | `is-gap-score.sbatch` | 32G / 4:00 | 36 min, peak 4.5 GB: on our 50k FID 3.3961, IS 254.40 (published 3.39 / 255.3) |
 | 62010168 | W2S raw download (43.7 GB), listing, layout (short) | `w2s-download.sbatch` | 4G / 6:00 | failed at 8.4 GB (curl 92, HTTP/2 stream error); peak 22 MB |
 | 62011555 | same, resumed over HTTP/1.1 with a retry loop | `w2s-download.sbatch` | 1G / 6:00 | 54 min, 43.7 GB complete; layout raw/ImageNNN/wf_channel{0,1,2}.npy (400 × 512², uint16); readme: FOVs 1–80 train, 81–120 test |
-| 62015614 | W2S diagnostics, 3 channels, FOVs 1–80 read from the zip (short) | `micro-diag.sbatch` | 6G / 6:00 | running |
+| 62015614 | W2S diagnostics, 3 channels, FOVs 1–80 read from the zip (short) | `micro-diag.sbatch` | 6G / 6:00 | OOM-killed at 14 min |
+| 62016766 | same at 16G | `micro-diag.sbatch` | 16G / 6:00 | running |
 | 62012061 | CIFAR cleanup: run ids (incl. configs/cifar10) and CPU suite at main e104e4e | `pr-cpu.sbatch` | 4G / 0:20 | run ids pinned; suite OOM-killed in the CIFAR-10 tests |
 | 62012224 | same on the cleanup branch | `pr-cpu.sbatch` | 4G / 0:20 | OOM-killed at the same test |
 | 62012400 | suite at main e104e4e | `pr-cpu.sbatch` | 12G / 0:20 | 180 passed, 13 skipped; peak 4.4 GB |
