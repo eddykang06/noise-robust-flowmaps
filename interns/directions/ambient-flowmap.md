@@ -28,6 +28,31 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: clean up the CIFAR-10 merge (PR #17), behaviour-preserving (human, 2026-12-06)
+
+A teammate merged CIFAR-10 (MeanFlow U-Net, `ambient_mf`). The lead's review found the old
+pipeline intact (run ids, `corrupt`, iMF/noise-robust losses bitwise equal). Clean up without
+changing any training behaviour. One PR off main; the human merges.
+
+- **Rename** the objective `ambient_mf` → `noise_robust_mf` (`git mv` the module; configs/cifar10/*,
+  README, `configs/cifar10/README.md`, tests, docstrings). Keep `ambient_mf` as an `OBJECTIVES` load
+  alias, as for `ambient_imf`.
+- **Remove duplication in that module only, by importing what already exists**: `imf.adp_wt_fn`
+  (replaces the inline weight), `imf.logit_normal_dist` (replaces `logit_normal`). `src/objectives/imf.py`
+  and `src/objectives/noise_robust_imf.py` must stay byte-identical: do not edit them; a duplicated
+  check that would need editing them stays as is.
+- **Docs:** `src/datasets/cifar10.py`'s docstring says there is no augmentation; it lives in the
+  objective (`augment`): say so in both places.
+- **`write_manifest`:** write to a temp file and rename it into place (two concurrent builds).
+- **Tests:** add a CPU test of `write_manifest`. Prove nothing changes: for a small `mf_unet` on CPU and
+  a fixed seed, `noise_robust_mf` gives bitwise the same loss and gradients as `ambient_mf` at main
+  e104e4e; CIFAR config run ids change only in the objective-name prefix (old name → old ids, as in
+  `test_renamed_configs_differ_only_in_the_objective_name`); the full suite passes.
+- **Leave untouched until the human decides:** `precision: tf32`, `norm_p: 0.75` (and the test that pins
+  it), `deterministic: false`, `compile: true`, `run_all.sh`, the CIFAR-only `prepare_data` flags,
+  licensing of `src/models/meanflow/`.
+
+
 ## Now: FMD vs W2S data diagnostics (human, 2026-12-06)
 
 Decide which microscopy dataset is the main real-noise application. Candidates: FMD (already
