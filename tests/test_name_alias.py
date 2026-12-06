@@ -55,6 +55,6 @@ def test_a_run_dir_from_before_the_rename_loads_evaluates_and_samples(tmp_path):
     loaded, net, step = load_run(run)
     assert loaded.objective["name"] == "ambient_imf" and loaded.run_id == cfg.run_id and step == 3
     assert all(torch.isfinite(torch.tensor(v)) for v in evaluate(net, loaded, reference(loaded).to(DEVICE)).values())
-    assert draw(net, loaded, torch.randn(8, cfg.data["dim"]), 1, None, 1.0).shape == (8, cfg.data["dim"])
+    assert draw(net, loaded, torch.randn(8, cfg.data["dim"], device=DEVICE), 1, None, 1.0).shape == (8, cfg.data["dim"])
     final_eval(run, ["final_eval.n_samples=64", "final_eval.steps=[1]", "final_eval.metrics=[wasserstein2]"])
     assert '"kind": "final_eval"' in (tmp_path / "test.jsonl").read_text()
