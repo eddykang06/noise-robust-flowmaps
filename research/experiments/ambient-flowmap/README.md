@@ -61,6 +61,31 @@ ImageNet is ready for real runs on GPUs with at least 40 GB. The next experiment
 - **Data-size caveat:** 19 training fields per setup, so very few distinct clean scenes; any generative
   metric will be noisy and memorization likely; pooling setups is an option.
 
+### FMD vs W2S diagnostics (brief 2026-12-06): FMD half (62011169, 672d275); W2S pending (download 62011555)
+
+Nine non-wide-field FMD setups, training fields 1–18, 50 frames each; GAT with the pooled (a, b); residuals = frame
+minus the mean of the other 49 (unit std if the GAT stabilized). `figures/micro-diag/fmd.json`, `fmd-diagnostics.png`.
+- **1 Noise model:** Poisson-Gaussian R² 0.994–0.9997; a varies 0.4–6.6% across fields (CV); b < 0 everywhere (a
+  dark offset of ~3–4 codes). **2 Clipping:** no pixel ever reads 0 (the lead's dark-pixel concern does not arise);
+  saturated pixels 0.0004–1.3% (two-photon BPAE B highest), so the fit uses ≥ 98.7% of pixels.
+- **3 Gaussianity after GAT (weighted most):** photons per pixel median 0.24 (zebrafish) and 1.2–4.6 (others).
+  Residual std 0.45 (zebrafish), 0.71–0.76 (confocal BPAE B/R, two-photon BPAE R), 0.89–0.97 (rest), never 1: below
+  ~1 photon the 8-bit quantized counts are not stabilized (std 0.36–0.47 there; ≈1.0 above 5 photons). Skew
+  −0.28 to 1.3; excess kurtosis −0.22 to 5.9 (zebrafish). Normality rejected for all (n = 5000).
+- **4 Spatial correlation:** horizontal lag 1 0.05–0.12 vs vertical 0.001–0.05 (scan direction); lag 2 ≤ 0.05.
+- **5 Temporal:** bleaching over 50 frames ≤ 10% (two-photon BPAE G 0.90); per-frame global fluctuation 1.4–12×
+  (confocal) and 43–98× (two-photon) the shot-noise expectation of a frame mean; consecutive-frame residual
+  correlation ≤ 0.1; drift 0.08–0.94 px between the first and last 5 frames (confocal BPAE highest).
+- **6 Clean reference:** avg50 residual noise 5–7% of the bright-pixel mean (zebrafish 16%); bleaching biases it
+  by up to 16% (two-photon BPAE G), drift blurs it by up to ~0.9 px.
+- **9 One σ per image:** residual std CV over 4×4 regions 0.003–0.08 (zebrafish 0.35); across photon bins the
+  std varies 1.0–2.6× (two-photon BPAE B/G and mouse ≈ 1.0–1.2; the others 2.2–2.6).
+- **10 Calibration:** (a, b) from fields 1–3 applied to 4–18 changes residual std by ≤ 0.04 and kurtosis by ≤ 1.3
+  (zebrafish). A 20% error in a changes residual std by 15–25% (×0.8 → ≈ +45% at the low-photon setups) and
+  kurtosis by up to 1; a 20% error in b changes std by ≤ 10%.
+- **7, 8 (documentation):** single frames only; avg2–16 are overlapping consecutive averages (not disjoint frames).
+  18 training fields × 50 frames per setup, 512² (16 non-overlapping 128² crops each).
+
 ### M4Raw analysis (2026-12-03; jobs 61622990, 61624029; one training exam, 2022061003)
 
 - **Data** (huggingface.co/datasets/mylyu/M4Raw_brain v1.6.0, CC-BY-4.0, byte-identical to Zenodo 8056074):
@@ -386,8 +411,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61778497 | IS gap: our PyTorch decode of the 50k, streamed into a memmap (any GPU, 2 CPUs) | `is-gap-decode.sbatch` | 8G / 1:15 | 30 min, peak 2.0 GB: (50000, 3, 256, 256) uint8 |
 | 61778498 | IS gap: iMF's jax_fid scorer on CPU (short, 16 CPUs) | `is-gap-score.sbatch` | 32G / 4:00 | failed after 50 min (features done): compute_stats' multihost gather breaks on a CPU backend; peak 23.9 GB |
 | 61783590 | IS gap: iMF's scorer (jax_fid, CPU), compute_stats without the gather | `is-gap-score.sbatch` | 32G / 4:00 | 36 min, peak 4.5 GB: on our 50k FID 3.3961, IS 254.40 (published 3.39 / 255.3) |
-| 62010168 | W2S raw download (43.7 GB), listing, layout (short) | `w2s-download.sbatch` | 4G / 6:00 | running |
-| 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | running |
+| 62010168 | W2S raw download (43.7 GB), listing, layout (short) | `w2s-download.sbatch` | 4G / 6:00 | failed at 8.4 GB (curl 92, HTTP/2 stream error); peak 22 MB |
+| 62011555 | same, resumed over HTTP/1.1 with a retry loop | `w2s-download.sbatch` | 1G / 6:00 | running |
+| 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
 
