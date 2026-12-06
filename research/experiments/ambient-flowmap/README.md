@@ -205,6 +205,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-06: CIFAR cleanup PR on HOLD (lead, relaying the human; not yet in the brief): CIFAR may move to
+  noise_robust_imf and drop ambient_mf/mf_unet; a new spec will come. Branch claude/cifar-cleanup (cb4c34b) kept
+  local, unpushed.
 - 2026-12-06: CIFAR-10 decisions (human, brief): norm_p 0 in every CIFAR config (divergence report an open risk), TF32 by
   opt-in and deterministic false / compile true stay; run_all.sh, prepare_data flags, licence still undecided.
 - 2026-12-06: CIFAR-10 cleanup of #17 (brief): ambient_mf → noise_robust_mf (alias kept), reuse imf helpers, augmentation
