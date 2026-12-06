@@ -205,6 +205,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-06: CIFAR-10 decisions (human, brief): norm_p 0 in every CIFAR config (divergence report an open risk), TF32 by
+  opt-in and deterministic false / compile true stay; run_all.sh, prepare_data flags, licence still undecided.
 - 2026-12-06: CIFAR-10 cleanup of #17 (brief): ambient_mf → noise_robust_mf (alias kept), reuse imf helpers, augmentation
   docs, atomic write_manifest, behaviour-preserving tests; one PR off main (branch claude/cifar-cleanup). FMD/W2S keeps
   priority. Found on main, left as is: classifier_blur0.8 and clean10_blur0.8_naive share run id ambient_mf-s42-bb9a30c5.
@@ -416,8 +418,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 61783590 | IS gap: iMF's scorer (jax_fid, CPU), compute_stats without the gather | `is-gap-score.sbatch` | 32G / 4:00 | 36 min, peak 4.5 GB: on our 50k FID 3.3961, IS 254.40 (published 3.39 / 255.3) |
 | 62010168 | W2S raw download (43.7 GB), listing, layout (short) | `w2s-download.sbatch` | 4G / 6:00 | failed at 8.4 GB (curl 92, HTTP/2 stream error); peak 22 MB |
 | 62011555 | same, resumed over HTTP/1.1 with a retry loop | `w2s-download.sbatch` | 1G / 6:00 | running |
-| 62012061 | CIFAR cleanup: run ids (incl. configs/cifar10) and CPU suite at main e104e4e | `pr-cpu.sbatch` | 4G / 0:20 | running |
-| 62012224 | same on the cleanup branch | `pr-cpu.sbatch` | 4G / 0:20 | running |
+| 62012061 | CIFAR cleanup: run ids (incl. configs/cifar10) and CPU suite at main e104e4e | `pr-cpu.sbatch` | 4G / 0:20 | run ids pinned; suite OOM-killed in the CIFAR-10 tests |
+| 62012224 | same on the cleanup branch | `pr-cpu.sbatch` | 4G / 0:20 | OOM-killed at the same test |
+| 62012400, 62012402 | suites at e104e4e and on the cleanup branch (with norm_p 0) | `pr-cpu.sbatch` | 12G / 0:20 | running |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
