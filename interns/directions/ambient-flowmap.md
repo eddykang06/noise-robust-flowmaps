@@ -28,64 +28,35 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
-## Now: clean up the CIFAR-10 merge (PR #17), behaviour-preserving (human, 2026-12-06)
+## Now: CIFAR-10 on iMF only; remove MeanFlow (human, 2026-12-06)
 
-A teammate merged CIFAR-10 (MeanFlow U-Net, `ambient_mf`). The lead's review found the old
-pipeline intact (run ids, `corrupt`, iMF/noise-robust losses bitwise equal). Clean up without
-changing any training behaviour. One PR off main; the human merges.
+The flow-map instantiation is **iMF only**. Supersedes the earlier CIFAR cleanup spec. One PR off
+main; the human merges. Build on your local branch (43b4563) where useful.
 
-- **Rename** the objective `ambient_mf` → `noise_robust_mf` (`git mv` the module; configs/cifar10/*,
-  README, `configs/cifar10/README.md`, tests, docstrings). Keep `ambient_mf` as an `OBJECTIVES` load
-  alias, as for `ambient_imf`.
-- **Remove duplication in that module only, by importing what already exists**: `imf.adp_wt_fn`
-  (replaces the inline weight), `imf.logit_normal_dist` (replaces `logit_normal`). `src/objectives/imf.py`
-  and `src/objectives/noise_robust_imf.py` must stay byte-identical: do not edit them; a duplicated
-  check that would need editing them stays as is.
-- **Docs:** `src/datasets/cifar10.py`'s docstring says there is no augmentation; it lives in the
-  objective (`augment`): say so in both places.
-- **`write_manifest`:** write to a temp file and rename it into place (two concurrent builds).
-- **Tests:** add a CPU test of `write_manifest`. Prove nothing changes: for a small `mf_unet` on CPU and
-  a fixed seed, `noise_robust_mf` gives bitwise the same loss and gradients as `ambient_mf` at main
-  e104e4e; CIFAR config run ids change only in the objective-name prefix (old name → old ids, as in
-  `test_renamed_configs_differ_only_in_the_objective_name`); the full suite passes.
-- **Decided (human, 2026-12-06):**
-  - **`norm_p: 0` strictly** in every CIFAR config (plain squared error, so the target stays exact);
-    flip `tests/test_cifar10.py`'s assertions to 0 and drop the "[user decision]" comment. The test's
-    claim that norm_p 0 diverged is unverified: no training in this PR; report it as an open risk.
-  - **`precision: tf32` stays** (TF32 now allowed, `interns/README.md`).
-  - **`deterministic: false` and `compile: true` stay** for CIFAR (standard PyTorch practice and
-    MeanFlow's); other configs keep the deterministic default.
-- **Still undecided, leave as is:** `run_all.sh`, the CIFAR-only `prepare_data` flags, licensing of
-  `src/models/meanflow/`.
-
-**Update (human, 2026-12-06): resume this PR, and add CIFAR on improved MeanFlow.** The MeanFlow
-pieces (`noise_robust_mf`, `mf_unet`, its augmentation) stay for now (likely cut later), so the
-cleanup above goes ahead (your local cb4c34b). Add in the same PR:
-- **Run-id collision:** `configs/cifar10/classifier_blur0.8.yaml` and `clean10_blur0.8_naive.yaml` share
-  run id `…bb9a30c5` (the `classifier` section is unhashed). Give the classifier config its own
-  `slug` so the two can never share a run directory.
-- **CIFAR-10 on iMF, the project's method everywhere:** one base config `configs/cifar10.yaml`:
-  `data: cifar10`; the existing iMF model `imfDiT_B_2` with `input_size: 32`, `in_channels: 3`,
-  `num_classes: 0`; objective `noise_robust_imf` with iMF's defaults as in `configs/imagenet.yaml`
-  except unconditional (`guidance: false`) and `norm_p: 0`; no augmentation; `precision: tf32`;
-  10% clean via the class-stratified split. Training and model code unchanged: config only.
-- **Corruptions are repo-wide options, not CIFAR's:** the teammate's additions to `src/corrupt.py`
-  (Laplace noise, `levels`, per-sample `seed`, `split`) stay general ops; check nothing in them
-  depends on CIFAR, document them in README's corruption paragraph, and express the CIFAR settings
-  (Gaussian σ 0.25/0.5/0.75, Laplace and uniform σ 0.5, blur 0.8) as `corruption=` overrides of
-  `configs/cifar10.yaml`, listed in `configs/cifar10/README.md`, not as new near-duplicate files.
-- **Tests:** the iMF CIFAR config builds, its run id is pinned, a CPU loss step with a tiny DiT runs;
-  one ~15 min GPU smoke through `interns/bin/submit`. Size the test job's `--mem` from the queued suite
-  jobs (4G OOMed on the CIFAR tests).
-- **Budget (human, 2026-12-06: "reasonable, from the papers, within our hardware"):** in
-  `configs/cifar10.yaml`: global `batch_size: 256` (iMF/MeanFlow's ImageNet batch; MeanFlow's CIFAR
-  1024 does not fit this DiT), `steps: 100000` (25.6M images, ~3% of MeanFlow's 800k × 1024 CIFAR
-  budget, sized for the Dec 11/15 deadlines), our iMF optimizer defaults (`configs/imagenet.yaml`:
-  lr 1e-4, Adam β₂ 0.95, warm-up 1000, EMA 0.9999), `eval_every: 20000`. Layout: 8 GPUs × 32 on
-  40–48 GB cards or 4 × 64 on 80 GB A100s (ImageNet B/2 peaks at 30 GiB for 32 per GPU in fp32).
-  The GPU smoke must run the multi-GPU path (2 GPUs, a few hundred steps) and report measured step
-  time, peak memory per GPU and GPU type, so the lead can give the human a time per run. **Still no
-  run beyond the smoke** until the lead relays the measured cost and the human says go.
+- **Remove MeanFlow entirely:** `src/objectives/noise_robust_mf.py` (and the `ambient_mf` /
+  `noise_robust_mf` entries in `OBJECTIVES`), its augmentation, `mf_unet` and `src/models/meanflow/`
+  (vendored, CC BY-NC-SA), the 11 MeanFlow configs in `configs/cifar10/`, `configs/cifar10/run_all.sh`,
+  MeanFlow tests and `tests/reference/ambient_mf_e104e4e.py`, the MeanFlow branch of
+  `omni_classifier.draw_t`, and README/docstring mentions. The `train.deterministic` and
+  `train.compile` switches existed only for MeanFlow: remove them (training is deterministic, as
+  before PR #17). Keep `precision: tf32` (allowed globally).
+- **Keep (general):** corruption ops (Laplace, `levels`, per-sample `seed`, `split`; documented as
+  repo-wide), `save_split`/`prepare_data cifar10`, `src/datasets/cifar10.py`, the multi-GPU path,
+  `write_manifest` (atomic write). The Omni classifier tool stays only if it works with the iMF
+  objective unchanged; otherwise remove it too and say so.
+- **`configs/cifar10.yaml`** (as on your branch): iMF-B/2, 3 channels, unconditional;
+  `noise_robust_imf`, `norm_p: 0`; tf32; no augmentation; 10% clean split; batch 256, 100k steps,
+  iMF optimizer defaults, `eval_every: 20000`. **Sampling steps 1, 2, 4, 8** in `sampler.steps` and
+  `final_eval.steps`. Corruption settings as `corruption=` overrides listed in
+  `configs/cifar10/README.md` (Gaussian σ 0.25/0.5/0.75, Laplace and uniform σ 0.5, blur 0.8).
+- **Unchanged, byte for byte:** `src/objectives/imf.py`, `src/objectives/noise_robust_imf.py`,
+  `src/sampling.py`, `src/metrics.py`, `src/data.py`, `src/config.py`, the iMF models; every
+  non-CIFAR config and its run id (pinned in tests). After removing the switches, `train` must behave
+  exactly as at main 5c634b0 on one GPU (same seed, determinism, checkpoint keys).
+- **Tests:** full suite green; the CIFAR config builds, its run id is pinned, every listed override
+  builds, a CPU step with a tiny DiT runs; the 2-GPU smoke (step time, peak memory per GPU, GPU type)
+  with steps [1, 2, 4, 8]. **No run beyond the smoke** until the lead relays the cost and the human
+  approves.
 
 
 ## Now: FMD vs W2S data diagnostics (human, 2026-12-06)
