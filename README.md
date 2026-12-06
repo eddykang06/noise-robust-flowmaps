@@ -7,6 +7,8 @@ improved MeanFlow (iMF; Geng et al., 2025) as our instantiation, with exact ambi
 (Daras et al., 2024). Each noisy sample supervises only times above its noise level, through an unbiased estimate of
 the conditional velocity.
 
+Project page: <https://eddykang06.github.io/noise-robust-flowmaps>
+
 ## Setup
 
 ```sh
