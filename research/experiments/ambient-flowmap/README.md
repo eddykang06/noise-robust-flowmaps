@@ -441,7 +441,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62013531 | CIFAR iMF PR (16a3187): CPU suite and run ids | `pr-cpu.sbatch` | 7G / 0:20 | 4 failed (test-side: json import, nongaussian None, unpinned id) |
 | 62014643 | CPU suite on 4340950 (fixes) | `pr-cpu.sbatch` | 7G / 0:20 | 172 passed, 14 skipped; peak 0.77 GB |
 | 62014644 | full suite on a GPU node, 4340950 | `pr-gpu.sbatch` | 7G / 0:30 | queued |
-| 62013532 | bitwise single-GPU parity vs 5c634b0, imf + noise_robust_imf, 300 steps | `parity.sbatch` | 4G / 0:45 | running |
+| 62013532 | bitwise single-GPU parity vs 5c634b0, imf + noise_robust_imf, 300 steps | `parity.sbatch` | 4G / 0:45 | 6 min, peak 1.1 GB: losses and every ckpt tensor (net, ema, opt, sched, rng) bitwise equal for both |
 | 62013628 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps, steps 1/2/4/8 (after 62013550) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | queued |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
