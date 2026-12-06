@@ -423,7 +423,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62011555 | same, resumed over HTTP/1.1 with a retry loop | `w2s-download.sbatch` | 1G / 6:00 | running |
 | 62012061 | CIFAR cleanup: run ids (incl. configs/cifar10) and CPU suite at main e104e4e | `pr-cpu.sbatch` | 4G / 0:20 | run ids pinned; suite OOM-killed in the CIFAR-10 tests |
 | 62012224 | same on the cleanup branch | `pr-cpu.sbatch` | 4G / 0:20 | OOM-killed at the same test |
-| 62012400, 62012402 | suites at e104e4e and on the cleanup branch (with norm_p 0) | `pr-cpu.sbatch` | 12G / 0:20 | running |
+| 62012400 | suite at main e104e4e | `pr-cpu.sbatch` | 12G / 0:20 | 180 passed, 13 skipped; peak 4.4 GB |
+| 62012402 | suite on the cleanup branch (norm_p 0) | `pr-cpu.sbatch` | 12G / 0:20 | 185 passed, 1 failed: my manifest test (per-process sha256 cache); peak 4.6 GB |
+| 62012570 | same after the test fix (41eee18; PR on hold) | `pr-cpu.sbatch` | 7G / 0:20 | running |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
