@@ -2,7 +2,9 @@
 
 The flow map is MeanFlow (Geng et al. 2025) with its CIFAR-10 U-Net and recipe, trained with this
 repo's ambient target (`src/objectives/ambient_mf.py`): a noisy sample y = x + σ·η is used only at path
-times t > σ/(1+σ) + 0.05, with a target that is unbiased only when η is Gaussian with the σ it is told. These runs test what happens when the
+times t > σ/(1+σ) + 0.05, with a target whose conditional mean is the clean one only when η is Gaussian with the σ it is told. The loss
+keeps MeanFlow's adaptive weighting (`norm_p` 0.75), so its optimum is a loss-weighted mean rather than that conditional mean
+(see "Where the settings come from"). These runs test what happens when the
 assumption fails: noise of the wrong shape (runs 6–7), then a corruption that is not noise at all
 (blur, runs 8–10). Every non-Gaussian run has a Gaussian control that differs from it in exactly one
 thing; `tests/test_cifar10.py` checks those differences in the configs.
@@ -109,8 +111,8 @@ fresh `NRFM_OUT` or delete its directory.
 |---|---|---|
 | model | MeanFlow's CIFAR-10 U-Net (EDM SongUNet, NCSN++ form, t and h embeddings), 55.9M parameters, dropout 0.2, unconditional | MF: py-meanflow `models/model_configs.py`, `models/unet.py` (vendored unchanged, `src/models/meanflow/`) |
 | (t, r) sampler | v0: t, r ~ logit-normal(−2, 2), t ≥ r, r ≠ t for 75% | MF paper; `scripts/cifar10_v0.sh` |
-| loss | MeanFlow's u-target by JVP along (v̂, 1, 0), summed squared error | MF `models/meanflow.py`, with the ambient v̂ |
-| norm_p, norm_eps | 0 (plain squared error), 1e-3 | p = 0: this repo, required for the ambient target to stay unbiased (MF uses 0.75); eps: MF |
+| loss | MeanFlow's u-target by JVP along (v̂, 1, 0), squared error summed over pixels, adaptively weighted per image | MF `models/meanflow.py`, with the ambient v̂ |
+| norm_p, norm_eps | 0.75, 1e-3: weight 1/sg(err + 1e-3)^0.75 | MF (`cifar10_v0.sh`); user decision after p = 0 diverged (below). With p > 0 the noisy samples' optimum is a loss-weighted mean, so the ambient target is no longer exactly unbiased, and noisy samples (larger errors) weigh less than clean ones. This robust weighting may also soften the heavy-tailed noise of run 6 |
 | t_margin | 0.05 | this repo |
 | optimizer | Adam (0.9, 0.999), lr 6e-4, no weight decay, 10k-step linear warm-up then constant | MF |
 | batch | 1024 global, 128 per GPU on 8 GPUs (data-parallel, `src/training.py`) | MF (8 × 128) |
@@ -124,4 +126,9 @@ fresh `NRFM_OUT` or delete its directory.
 | annotation: threshold, draws, grid | 0.45, 4, t step 0.005 to 0.99 | 0.45: Omni and the brief; 4 draws: Omni's `annotate.py` default; grid: **guess** |
 
 Earlier configs used improved MeanFlow (iMF: DiT-B/4, iMF's ablation recipe); the user switched to
-MeanFlow after a 15k-step clean run reached only FID ~400 (EMA) / ~220 (raw weights).
+MeanFlow after a 15k-step clean run reached only FID ~400 (EMA) / ~220 (raw weights). The first MeanFlow
+campaign (December 4–5) used plain squared error (`norm_p` 0) to keep the ambient target unbiased: run 2
+reached FID-10k 85 at 40k steps and then degraded to 290 by 60k, and run 4 reached 87 at 50k and ended at
+FID-50K 418. The corrupted-MNIST studies had found adaptive weighting decisive (MNIST-feature Fréchet 55.5
+→ 14.1 on clean data), so the campaign restarted with MeanFlow's `norm_p` 0.75; the aborted runs are kept
+under `runs/aborted-normp0-2026-12-05/` and their logs under `logs/cifar10-aborted-normp0-2026-12-05/`.

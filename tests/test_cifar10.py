@@ -138,6 +138,12 @@ def test_slugs_are_unique_and_every_run_trains_the_same_way():
             assert getattr(c, section) == getattr(cfgs[4], section), (i, section)
 
 
+def test_every_config_keeps_meanflows_adaptive_weight():
+    """MeanFlow's CIFAR-10 norm_p (py-meanflow scripts/cifar10_v0.sh); plain squared error (0) diverged."""
+    for path in CONFIGS.glob("*.yaml"):
+        assert load(str(path)).objective["norm_p"] == 0.75, path.name
+
+
 @pytest.mark.parametrize("a,b,expected", [
     (6, 4, {"corruption.ops.0.noise"}),                         # wrong noise shape: only the distribution
     (7, 4, {"corruption.ops.0.noise"}),

@@ -29,7 +29,7 @@ objective:                # MeanFlow's loss with the ambient target (src/objecti
   P_mean_r: -2.0
   P_std_r: 2.0
   ratio: 0.75             # share of samples with r != t [MF]
-  norm_p: 0.0             # plain squared error, keeps the ambient target unbiased [repo; MF: 0.75]
+  norm_p: 0.75            # MeanFlow's adaptive weight 1/sg(err + eps)^p [MF cifar10_v0.sh]; the noisy-sample optimum becomes a weighted mean [user decision]
   norm_eps: 0.001         # [MF]
   t_margin: 0.05          # noisy samples train only at t > sigma / (1 + sigma) + t_margin [repo]
   guidance: false         # unconditional [MF]
