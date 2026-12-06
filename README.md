@@ -1,9 +1,9 @@
 # Noise-Robust Flow Maps
 
-One- or few-step generators of clean samples, trained on partly noisy data without a teacher.
-**Noise-robust iMF** extends improved MeanFlow (iMF; Geng et al., 2025) with exact ambient training
-(Daras et al., 2024): each noisy sample supervises only times above its noise level, through a
-target whose expectation is the clean one.
+Noise-robust flow maps train on corrupted data and learn to generate clean samples in few steps. We use
+improved MeanFlow (iMF; Geng et al., 2025) as our instantiation, with exact ambient training according to 
+(Daras et al., 2024). Each noisy sample supervises only times above its noise level, through an unbiased estimate of
+the conditional velocity.
 
 <p align="center"><img src="assets/method.png" alt="Method: (a) a noisy sample becomes a training point; (b) the flow map follows the learned ODE" width="100%"></p>
 
