@@ -2,7 +2,7 @@
 The image holds main (TREE), w2s_pilot.py and the averages from w2s_tiles.py (PILOT); a Volume holds NRFM_DATA/OUT.
 `--mode dry`: arm A on 1 x H100 at 32 per GPU (the full run's per-GPU load; 128 on one H100 ran out of memory) for
 200 steps (snapshots every 100), then the evaluation: a cheap end-to-end check.
-`--mode full`: arms A and B in parallel, each 4 x H100, global batch 128, 20k steps, snapshots at every 5k (train()
+`--mode full` (`--mode A` or `B`: that arm alone): arms A and B in parallel, each 4 x H100, global batch 128, 20k steps, snapshots at every 5k (train()
 checkpoints at eval_every; each new ckpt.pt is copied once complete); then each arm's evaluation on 1 x H100.
 256 x 256 tiles, iMF-B/2 at patch 16 (256 tokens), objective noise_robust_imf_d8 (w2s_pilot.py).
 Cost bound from the timeouts: 2 x 4 x $4.29 x 93/60 + 2 x $4.29 x 20/60 + CPU and memory, about $59.
@@ -121,8 +121,8 @@ def main(mode: str = "dry"):
     if mode == "dry":
         runs = [train_dry.remote("A")]
         files = [evaluate.remote("A", runs[0]["run"], [100, 200])]
-    else:
-        calls = [train_full.spawn(a) for a in ("A", "B")]
+    else:   # "full": both arms in parallel; "A" or "B": that arm alone
+        calls = [train_full.spawn(a) for a in (("A", "B") if mode == "full" else (mode,))]
         runs = [c.get() for c in calls]
         files = [c.get() for c in [evaluate.spawn(r["arm"], r["run"], [5000, 10000, 20000]) for r in runs]]
     for f in files:
