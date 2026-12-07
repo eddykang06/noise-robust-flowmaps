@@ -122,7 +122,7 @@ not used. `figures/candidates/{hagen,emdiffuse}-{crops,pairs}.png`, `{hagen,emdi
 | 1 crops (non-overlapping 256²) | 64 per field (≈ 13× W2S's pixel area); test 20 fields = 1,280; clean 5/10/25% of 80 = 4/8/20 fields = 256/512/1,280 crops; background share unmeasured (many empty crops) | 48 per region; test 3 regions = 144; clean 5/10/25% of 70 = 4/7/18 = 192/336/864 |
 | 2 scale | 325 nm px (paper, not re-checked); by eye cells 200–400 px, nuclei 40–60 px: 256² holds whole cells | pixel size unmeasured; dense tissue (mitochondria ~50–150 px, synapses): every crop structured |
 | 3 clean vs noisy SNR | actin 30 vs 2.2 (noisy shows clear actin); mito 23 vs 0.2, and the residual is structure (lag-1 0.97): mito pairs inconsistent | clean itself 3.7; noisy 0.2–1.0; `2w` series different field or scale (shifts 21–104 px, R² 0.06) |
-| 4 noise model | actin: Poisson-Gaussian R² 0.93; after GAT std 0.84 (dim) / 0.89 (bright), kurtosis 0.2 / 0.5, normality rejected; residual lag-1 0.33; one σ per image (block CV 0.04); shift ≤ 0.1 px; rescale α ≈ 0.033, β ≈ 99 | not Poisson-Gaussian: variance falls with signal (a < 0 in every pair), GAT not applicable, Gaussianity after VST unmeasured; `4w` shifts 7–12 px |
+| 4 noise model | actin: Poisson-Gaussian R² 0.93; after GAT std 0.84 (dim) / 0.89 (bright), kurtosis 0.2 / 0.5, normality rejected; residual lag-1 0.33 (rescale artefact; noise white, 62050141); one σ per image (block CV 0.04); shift ≤ 0.1 px; rescale α ≈ 0.033, β ≈ 99 | not Poisson-Gaussian: variance falls with signal (a < 0 in every pair), GAT not applicable, Gaussianity after VST unmeasured; `4w` shifts 7–12 px |
 
 **Hagen actin lag-1 0.33 explained (62050141, hagen_lag.py; `figures/candidates/hagen-nps.png`):** the noise is white (low-exposure background, 2–37% of each field: lag-1 h/v 0.025/0.019, lag-2 0.018/0.015, all ≤ 0.04; flat spectrum, high/low-frequency power 0.95; a weak row/column pattern, 2× power on the axis lines). The residual's correlation is signal mismatch: on bright pixels lag-1 0.29 = lag-2 0.29 (no decay with lag) even with α, β fitted on bright pixels; 0.03 on background. So it is a rescale (signal-model) artefact, not correlated noise. The high-exposure background's 0.27 (also flat with lag) is faint real signal, not camera noise.
 
@@ -130,8 +130,9 @@ not used. `figures/candidates/{hagen,emdiffuse}-{crops,pairs}.png`, `{hagen,emdi
 
 **Recommendation: Hagen 20x actin** as the W2S replacement, with mito as a clean-only second channel or dropped:
 13× W2S's pixel area, 256² crops hold whole cells, registered pairs, near-Gaussian after GAT, one σ per image.
-Caveats: overlapping fields must be de-duplicated; empty crops need the background filter; residual lag-1 0.33
-(correlated camera noise or rescale mismatch, unresolved); mito low-SNR images are unusable as noisy samples.
+Caveats: overlapping fields must be de-duplicated; empty crops need the background filter; the residual lag-1 0.33
+is a rescale (signal-model) artefact, the noise itself is white (62050141, below); mito low-SNR images are unusable
+as noisy samples.
 EMDiffuse fails criterion 4 (non-Poisson-Gaussian noise, noisy clean reference, registration needed).
 
 ### M4Raw analysis (2026-12-03; jobs 61622990, 61624029; one training exam, 2022061003)
@@ -653,10 +654,9 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 Merged: #20 (CIFAR on iMF only) and #21 (package layout: `src/nrfm`, `scripts/eval`, `scripts/tools`).
 Real data (human scope: one dataset, one clean fraction, clean-only / naive / noise-robust / all-clean, one run each):
 the W2S memorization pilot's arm A did not learn (patch-16 pixel DiT outputs patch-grid noise; $8.13 spent), so
-memorization is untested. Waiting on the human (via the lead): the model setup for pixels (x-prediction, smaller
-patches, or SD-VAE latents) before rerunning arm A, then the dataset (W2S or Hagen 20x actin, both diagnosed).
-O2 smoke 62030696 (2 × L40S, est. Dec 12) stays queued until the human decides to cancel it; its code tree
-.wt/cifar-cleanup stays at 96ba33e meanwhile.
+memorization is untested. Human decision (brief, 2026-12-07): x-prediction as a model option
+(latents ruled out), then rerun arm A with only the prediction changed; the dataset (W2S or Hagen 20x) waits for it.
+O2 smoke 62030696 cancelled (human, 2026-12-07); .wt/cifar-cleanup is free.
 
 ## Blocked on
 
