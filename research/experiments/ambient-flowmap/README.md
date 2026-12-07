@@ -256,9 +256,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-07: CIFAR PR **#20** opened (claude/cifar-imf, 84a203c): iMF only, MeanFlow removed; full run extrapolated
   from the Modal smoke: 8 × H100 ≈ 5.6 h; 8 × L40S ≤ 28 h (fp32 bound); A100 ≈ 10–17 h (estimate). No run until the human approves.
 - 2026-12-07: package layout refactor (brief): src/nrfm, scripts/eval, scripts/tools, configs/cifar10/ folded into
-  its config; branch claude/pkg-layout (ab504d3). CPU suite 62057985: 176 passed, 14 skipped, every run id
-  unchanged; GPU suite 62057986 running; parity vs main e833c30 + old run dir and labels file: 62058618 (62057987
-  failed at start: the submit environment sets $BASE; the script now reads $BASE_TREE). The W2S pilot keeps priority.
+  its config; branch claude/pkg-layout (3aaa829). CPU suite 176 passed, 14 skipped, run ids unchanged (62058721);
+  GPU suite 189 passed + 1 test-subprocess path failure (62057986), fixed in conftest, rerun 62058720; bitwise
+  parity vs main e833c30 and old run dir + labels file load (62058900). The W2S pilot keeps priority.
 - 2026-12-06: real-data scope (human, brief): minimal: one dataset (W2S if the pilot passes, else Hagen 20x), one clean
   fraction, arms clean-only / naive / noise-robust / all-clean, one run each; no sweeps.
 - 2026-12-06: microscopy dataset is **W2S only** (human, brief); FMD's pipeline stays but is not reported.
