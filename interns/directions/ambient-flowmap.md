@@ -28,6 +28,19 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: exact inverse-variance weighting, as a PR to main (human, 2026-12-07)
+
+Derivation (lead): given x_0 and tilde x_t, y is Gaussian, so E[hat v | x_0, tilde x_t] = (tilde x_t - x_0)/t
+(the clean conditional velocity) and Var(hat v | x_0, tilde x_t) = c_t/(1 - c_t) per dimension, with
+c_t = sigma^2 (1-t)^2 / t^2. Hence Var(hat v | tilde x_t) = Var(eps - x_0 | x_t = tilde x_t) + d c_t/(1 - c_t):
+a clean part that does not depend on sigma, plus an exact noise excess. Check this numerically (Monte Carlo
+on the GMM, where the clean part is computable) and in a unit test.
+Implement a weighting option, off by default (run ids unchanged): w(t, sigma) = 1/(V_clean(t) + d c_t/(1 - c_t)),
+V_clean(t) a running mean of the clean samples' (sigma = 0) per-sample loss in t bins, from past batches only
+(never the current example), normalised to mean 1 over the batch, stop-gradient. Generic: no dataset names.
+One PR to main; the human merges. Do not change the GMM runs in flight; propose the exact variant as a
+fourth GMM arm (cost estimate) once they finish.
+
 ## Now: nonzero LayerScale init, then one overfit check (human, 2026-12-07)
 
 T1 found the cause: the zero-initialised attention gates (attn_scale) stay near 0 in our short runs (about 0.01
