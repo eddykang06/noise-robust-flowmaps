@@ -9,10 +9,8 @@ level is the first t of an increasing grid at which c's "clean" probability, ave
 noise draws, exceeds `threshold`, as sigma = t / (1 - t) (src/path.py: noise_level): y + sigma * eta,
 rescaled by 1 / (1 + sigma), is z_t. Samples that never cross take the grid's last level, `crossed` False.
 
-The network is the first half of the flow map's network (`model` section), pooled and normalized
-to one logit. For MeanFlow's U-Net (`mf_unet`) it is its encoder, as Ambient Omni's "Half-UNet": the
-time mapping with t in the t slot and h = 0, and every encoder block, without augmentation labels; the
-last feature map is average-pooled. For imfDiT it is its patch embedder and conditioning tokens, t
+The network is the first half of the flow map's network (`model` section, an imfDiT), pooled and
+normalized to one logit, as Ambient Omni's "Half-UNet": its patch embedder and conditioning tokens, t
 through the time embedder that carries h = t - r in the flow map, the null class, guidance scale 1 and
 interval [0, 1], and the first depth / 2 transformer blocks of the u-path (the shared blocks, then
 u-head blocks), the image tokens mean-pooled.
@@ -26,8 +24,6 @@ from torch import nn
 from src.config import kwargs
 from src.data import Batch
 from src.models import MODELS, imfDiT
-from src.models.meanflow import CONFIG as UNET_CONFIG
-from src.models.meanflow.unet import SongUNet, UNetBlock
 from src.objectives.imf import sample_tr
 from src.path import interpolate, noise_level
 
@@ -35,33 +31,13 @@ from src.path import interpolate, noise_level
 class Classifier(nn.Module):
     def __init__(self, model: dict):
         super().__init__()
-        options = kwargs(model)
-        if model["name"] == "mf_unet":
-            self.unet = SongUNet(**UNET_CONFIG, dropout=options.get("dropout", 0.0), augment_dim=0)
-            del self.unet.dec   # the encoder half
-            width = [b for b in self.unet.enc.values() if isinstance(b, UNetBlock)][-1].out_channels
-        else:
-            full = {**MODELS[model["name"]].keywords, **options}
-            self.backbone = imfDiT.imfDiT(**{**full, "depth": full["depth"] // 2, "aux_head_depth": 0})
-            del self.backbone.u_final_layer, self.backbone.v_final_layer   # pooled to a logit instead
-            width = self.backbone.hidden_size
-        self.norm = nn.LayerNorm(width)
-        self.head = nn.Linear(width, 1)
-
-    def unet_features(self, z: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        """SongUNet.forward's mapping and encoder (upstream unet.py), at (t, h = 0), average-pooled."""
-        u = self.unet
-        emb = [u.map_noise(s) for s in (t, torch.zeros_like(t))]
-        emb = torch.cat([e.reshape(e.shape[0], 2, -1).flip(1).reshape(*e.shape) for e in emb], dim=1)  # swap sin/cos
-        emb = nn.functional.silu(u.map_layer1(nn.functional.silu(u.map_layer0(emb))))
-        x = z
-        for block in u.enc.values():  # standard encoder: no aux branches
-            x = block(x, emb) if isinstance(block, UNetBlock) else block(x)
-        return x.mean((2, 3))
+        full = {**MODELS[model["name"]].keywords, **kwargs(model)}
+        self.backbone = imfDiT.imfDiT(**{**full, "depth": full["depth"] // 2, "aux_head_depth": 0})
+        del self.backbone.u_final_layer, self.backbone.v_final_layer   # pooled to a logit instead
+        self.norm = nn.LayerNorm(self.backbone.hidden_size)
+        self.head = nn.Linear(self.backbone.hidden_size, 1)
 
     def forward(self, z: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        if hasattr(self, "unet"):
-            return self.head(self.norm(self.unet_features(z, t))).squeeze(1)
         b, zero, one = self.backbone, torch.zeros_like(t), torch.ones_like(t)
         seq = b._build_sequence(z, t, one, zero, one, torch.full_like(t, b.num_classes, dtype=torch.long))
         for block in b.shared_blocks:
@@ -87,11 +63,8 @@ def draw_batch(data: Batch, clean, corrupted, n: int, gen: torch.Generator, devi
 
 
 def draw_t(objective: dict, n: int, device) -> torch.Tensor:
-    """t as the flow-map objective draws it: MeanFlow's v0 sampler (ambient_mf) or iMF's (global RNG)."""
+    """t as the flow-map objective (iMF's sampler) draws it (global RNG)."""
     o = objective
-    if o["name"] == "ambient_mf":
-        from src.objectives.ambient_mf import sample_tr_v0
-        return sample_tr_v0(n, o["P_mean_t"], o["P_std_t"], o["P_mean_r"], o["P_std_r"], o["ratio"], device)[0]
     return sample_tr(n, o["P_mean"], o["P_std"], o["data_proportion"], device)[0]
 
 

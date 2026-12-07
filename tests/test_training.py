@@ -115,3 +115,27 @@ def test_arms_run(tmp, name, extra, config):
     last = metrics(tmp, name)[-1]
     assert all(math.isfinite(m) for m in last.values())
     assert ("off_plane_rms@1" in last) == ("wasserstein2_full@1" in last) == (name != "2-D")
+
+
+def test_write_manifest_writes_once_atomically_and_refuses_changed_files(tmp_path, monkeypatch):
+    from src.data import Batch
+    from src.datasets import sha256
+    from src.training import write_manifest
+    monkeypatch.setenv("NRFM_DATA", str(tmp_path))
+    (tmp_path / "split.json").write_text("[0, 1]")
+    cfg = load("configs/noise_robust_imf.yaml", ["slug=test", "corruption={clean_frac: 0.5, split: split.json, "
+                                                 "ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"])
+    data = Batch(x=torch.zeros(4, 2), sigma=torch.tensor([0.0, 0.0, 1.0, 1.0]))
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    write_manifest(cfg, cache, data)
+    first = (cache / "manifest.json").read_text()
+    record = json.loads(first)
+    assert record["n"] == 4 and record["n_sigma_positive"] == 2 and list(record["files"]) == ["split.json"]
+    assert [p.name for p in cache.iterdir()] == ["manifest.json"]  # no temp file left behind
+    write_manifest(cfg, cache, data)
+    assert (cache / "manifest.json").read_text() == first  # written once
+    (tmp_path / "split.json").write_text("[0, 2]")
+    sha256.cache_clear()  # checksums are cached per process; a later build is a new process
+    with pytest.raises(ValueError, match="other versions"):
+        write_manifest(cfg, cache, data)

@@ -1,10 +1,13 @@
-"""The CIFAR-10 robustness experiments (configs/cifar10/): fixed splits, seeded and per-sample-level
-noise, Laplace noise, the controls' configs, the objective's opt-in for blur, and the Omni classifier."""
+"""CIFAR-10 on noise-robust iMF (configs/cifar10.yaml): seeded and per-sample-level noise, Laplace and
+uniform noise, fixed splits, the config and every setting of configs/cifar10/README.md as overrides of it
+(on synthetic CIFAR-10 files), a CPU training step with a tiny DiT, the objective's opt-in for blur, and
+the Omni classifier."""
 
 import json
-from dataclasses import asdict
+import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
@@ -12,14 +15,13 @@ from src import corrupt as corrupt_module
 from src.config import kwargs, load
 from src.corrupt import QUANTILES, corrupt, save_split
 from src.data import Batch
+from src.datasets import cifar10
+from src.models import imfDiT
 from src.objectives import OBJECTIVES
 from src.omni_classifier import Classifier, annotate_levels, grid, pools, summary, to_sigma
+from src.training import build_dataset
 
-CONFIGS = Path("configs/cifar10")
-RUNS = {  # run number in the brief -> config
-    1: "clean10_only", 2: "clean100", 3: "clean10_gauss-std0.25_known", 4: "clean10_gauss-std0.50_known",
-    5: "clean10_gauss-std0.75_known", 6: "clean10_laplace-std0.50_as-gauss", 7: "clean10_uniform-std0.50_as-gauss",
-    8: "clean10_blur0.8_naive", 9: "clean10_blur0.8_omni", 10: "clean10_noblur-gauss-omnilevels_twin"}
+CONFIG = "configs/cifar10.yaml"
 
 
 @pytest.fixture
@@ -30,26 +32,29 @@ def data_root(tmp_path, monkeypatch):
     corrupt_module.load_levels.cache_clear()
 
 
+@pytest.fixture
+def cifar_files(data_root):
+    """100 training images (10 per class), 20 test images, and the class-stratified 10% split."""
+    rng = np.random.default_rng(0)
+    (data_root / "cifar10").mkdir()
+    for split, n in [("train", 100), ("test", 20)]:
+        np.savez(data_root / "cifar10" / f"{split}.npz", images=rng.integers(0, 256, (n, 32, 32, 3), dtype=np.uint8),
+                 labels=np.arange(n) % 10)
+    save_split(data_root / "cifar10/splits/clean0.10-seed42.json", torch.arange(100) % 10, 0.1, seed=42)
+    cifar10.load.cache_clear()
+    yield data_root
+    cifar10.load.cache_clear()
+
+
 def images(n, gen):
     return Batch(x=torch.rand(n, 3, 8, 8, generator=gen) * 2 - 1, sigma=torch.zeros(n), cond=torch.arange(n) % 10)
 
 
-def config(run: int):
-    return load(str(CONFIGS / f"{RUNS[run]}.yaml"))
-
-
-def diff(a: dict, b: dict, prefix="") -> set:
-    """Dotted keys at which two nested dicts (and lists, by position) differ."""
-    if isinstance(a, dict) and isinstance(b, dict):
-        return set().union(*[diff(a.get(k), b.get(k), f"{prefix}{k}.") for k in a.keys() | b.keys()])
-    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
-        return set().union(set(), *[diff(x, y, f"{prefix}{i}.") for i, (x, y) in enumerate(zip(a, b))])
-    return set() if a == b else {prefix[:-1]}
-
-
-def run_diff(i: int, j: int) -> set:
-    a, b = asdict(config(i)), asdict(config(j))
-    return diff(a, b) - {"slug"}
+def settings() -> dict:
+    """configs/cifar10/README.md's settings table: setting -> its overrides."""
+    text = Path("configs/cifar10/README.md").read_text().split("## Settings")[1].split("\n## ")[0]
+    rows = [line.split(" | ", 1) for line in text.splitlines() if line.startswith("| ") and not line.startswith("| setting")]
+    return {name[2:]: re.findall(r"`([^`]+)`", rest) for name, rest in rows}
 
 
 # --- noise ---------------------------------------------------------------------------------------
@@ -127,54 +132,61 @@ def test_levels_give_each_sample_its_sigma(data_root, gen):
         corrupt(images(n, gen(0)), {"clean_frac": 0.0, "ops": [{"name": "additive", "noise": "gaussian", "sigma": 1.0, "levels": "levels.pt"}]}, gen(1))
 
 
-# --- configs -------------------------------------------------------------------------------------
+# --- config and settings -------------------------------------------------------------------------
 
-def test_slugs_are_unique_and_every_run_trains_the_same_way():
-    cfgs = {i: config(i) for i in RUNS}
-    assert len({c.slug for c in cfgs.values()}) == len(RUNS)
-    for i, c in cfgs.items():
-        assert c.slug == f"cifar10_{RUNS[i]}"
-        for section in ("seed", "model", "objective", "sampler", "metric", "train", "final_eval"):
-            assert getattr(c, section) == getattr(cfgs[4], section), (i, section)
-
-
-def test_every_config_keeps_meanflows_adaptive_weight():
-    """MeanFlow's CIFAR-10 norm_p (py-meanflow scripts/cifar10_v0.sh); plain squared error (0) diverged."""
-    for path in CONFIGS.glob("*.yaml"):
-        assert load(str(path)).objective["norm_p"] == 0.75, path.name
-
-
-@pytest.mark.parametrize("a,b,expected", [
-    (6, 4, {"corruption.ops.0.noise"}),                         # wrong noise shape: only the distribution
-    (7, 4, {"corruption.ops.0.noise"}),
-    (3, 4, {"corruption.ops.0.sigma"}),                         # Gaussian levels
-    (5, 4, {"corruption.ops.0.sigma"}),
-    (1, 4, {"data.keep_noisy"}),                                # clean 10% only: run 4's split, noisy dropped
-])
-def test_controls_differ_in_exactly_one_thing(a, b, expected):
-    assert run_diff(a, b) == expected
+def test_config_is_unconditional_noise_robust_imf_on_pixels():
+    cfg = load(CONFIG, ["slug=test"])
+    assert cfg.model == {"name": "imfDiT_B_2", "input_size": 32, "in_channels": 3, "num_classes": 0}
+    assert cfg.objective["name"] == "noise_robust_imf" and not cfg.objective["guidance"]
+    assert cfg.objective["norm_p"] == 0 and cfg.train["precision"] == "tf32"
+    assert cfg.sampler["steps"] == cfg.final_eval["steps"] == [1, 2, 4, 8]
+    assert (cfg.train["batch_size"], cfg.train["steps"]) == (256, 100000)
+    imagenet = load("configs/imagenet.yaml", ["slug=test"])
+    shared = ("P_mean", "P_std", "data_proportion", "cfg_beta", "class_dropout_prob", "norm_p", "norm_eps")
+    assert all(cfg.objective[k] == imagenet.objective[k] for k in shared)
+    assert all(cfg.train[k] == imagenet.train[k] for k in ("lr", "adam_b2", "warmup_steps", "ema", "eval_every"))
+    assert cfg.corruption["clean_frac"] == 0.1 and cfg.corruption["split"].endswith("clean0.10-seed42.json")
 
 
-def test_omni_and_its_twin_differ_only_by_the_blur():
-    omni, twin = config(9).corruption, config(10).corruption
-    assert omni["ops"][0] == {"name": "blur", "sigma_px": 0.8} and omni["ops"][1:] == twin["ops"]
-    assert {k: v for k, v in omni.items() if k != "ops"} == {k: v for k, v in twin.items() if k != "ops"}
-    assert run_diff(9, 10) == {"corruption.ops"}  # and, above, only by the leading blur op
-    naive = config(8).corruption
-    assert naive["ops"] == omni["ops"][:1] and naive["split"] == omni["split"]
+def test_every_readme_setting_loads_and_builds(cifar_files):
+    rows = settings()
+    assert len(rows) == 8 and rows["Gaussian, std 0.50"] == []
+    for name, overrides in rows.items():
+        data = build_dataset(load(CONFIG, ["slug=test", *overrides]))
+        corrupted = data.sigma > 0  # nongaussian is None without ops
+        if data.nongaussian is not None:
+            corrupted |= data.nongaussian
+        if name == "all clean":
+            assert len(data) == 100 and not corrupted.any(), name
+        elif name == "clean 10% only":
+            assert len(data) == 10 and not corrupted.any(), name
+        else:
+            assert corrupted.sum() == 90, name
+            assert torch.equal(torch.bincount(data.cond[~corrupted], minlength=10), torch.ones(10, dtype=torch.long)), name
+    base = build_dataset(load(CONFIG, ["slug=test"]))
+    assert torch.allclose(base.sigma[base.sigma > 0], torch.tensor(0.5))
 
 
-def test_classifier_reads_the_naive_blur_training_set():
-    from src.sigma_estimator import fingerprint
-    cls, naive, omni = load(str(CONFIGS / "classifier_blur0.8.yaml")), config(8), config(9)
-    assert fingerprint(cls) == fingerprint(naive) and cls.model == naive.model and cls.train == naive.train
-    assert cls.classifier["annotate"]["levels"] == omni.corruption["ops"][1]["levels"]
+def test_a_cpu_training_step_with_a_tiny_dit(cifar_files):
+    cfg = load(CONFIG, ["slug=test"])
+    batch = build_dataset(cfg)[torch.arange(0, 100, 10)]  # one image per class
+    assert (batch.sigma > 0).any() and (batch.sigma == 0).any()
+    torch.manual_seed(0)
+    net = imfDiT.imfDiT(input_size=32, patch_size=4, in_channels=3, hidden_size=64, depth=2, num_heads=4,
+                        num_classes=cfg.model["num_classes"], aux_head_depth=1)
+    before = [p.detach().clone() for p in net.parameters()]
+    opt = torch.optim.Adam(net.parameters(), lr=cfg.train["lr"])
+    loss, _ = OBJECTIVES[cfg.objective["name"]](net, batch, **kwargs(cfg.objective))
+    loss.backward()
+    assert torch.isfinite(loss) and all(torch.isfinite(p.grad).all() for p in net.parameters() if p.grad is not None)
+    opt.step()
+    assert any(not torch.equal(a, b) for a, b in zip(before, net.parameters()))
 
 
 # --- objective and classifier --------------------------------------------------------------------
 
 def test_ambient_objective_trains_blurred_samples_only_when_asked():
-    cfg = config(8)
+    cfg = load(CONFIG, ["slug=test"])
     net = None  # both checks raise before the network is called
     batch = Batch(x=torch.zeros(4, 3, 32, 32), sigma=torch.zeros(4), cond=torch.zeros(4, dtype=torch.long),
                   nongaussian=torch.tensor([False, True, False, False]))
@@ -184,46 +196,11 @@ def test_ambient_objective_trains_blurred_samples_only_when_asked():
         OBJECTIVES[cfg.objective["name"]](net, batch, **{**kwargs(cfg.objective), "nongaussian": "maybe"})
 
 
-def test_classifier_is_the_flow_maps_encoder_with_one_logit():
-    net = Classifier(config(8).model)
-    assert hasattr(net, "unet") and not hasattr(net.unet, "dec")  # Ambient Omni's Half-UNet
+def test_classifier_is_the_first_half_of_the_flow_maps_dit_with_one_logit():
+    model = load(CONFIG, ["slug=test"]).model
+    net = Classifier(model)
+    assert len(net.backbone.shared_blocks) == 6 and not hasattr(net.backbone, "u_final_layer")  # B/2: 12 blocks
     assert net(torch.randn(3, 3, 32, 32), torch.rand(3)).shape == (3,)
-
-
-def test_ambient_mf_is_meanflow_on_clean_data():
-    """At sigma = 0, without augmentation: upstream's loss (py-meanflow models/meanflow.py) on the same
-    draws, with its adaptive weight."""
-    from src.objectives.ambient_mf import sample_tr_v0
-    o = {k: v for k, v in kwargs(config(2).objective).items() if k not in ("augment", "nongaussian")}
-    o["norm_p"] = 0.75
-    torch.manual_seed(0)
-    net = __import__("src.models", fromlist=["MODELS"]).MODELS["mf_unet"](dropout=0.0, augment_dim=0)
-    x = torch.rand(4, 3, 32, 32) * 2 - 1
-    torch.manual_seed(1)
-    ours, _ = OBJECTIVES["ambient_mf"](net, Batch(x=x, sigma=torch.zeros(4)), **o)
-    torch.manual_seed(1)
-    t, r = sample_tr_v0(4, o["P_mean_t"], o["P_std_t"], o["P_mean_r"], o["P_std_r"], o["ratio"], "cpu")
-    e = torch.randn_like(x)
-    t4, r4 = t.view(-1, 1, 1, 1), r.view(-1, 1, 1, 1)
-    z, v = (1 - t4) * x + t4 * e, e - x
-    u, dudt = torch.func.jvp(lambda z, t, r: net.net(z, (t.view(-1), (t - r).view(-1))), (z, t4, r4),
-                             (v, torch.ones_like(t4), torch.zeros_like(r4)))
-    l = ((u - (v - (t4 - r4) * dudt).detach()) ** 2).sum((1, 2, 3))
-    upstream = (l / (l.detach() + o["norm_eps"]) ** 0.75).mean()
-    assert torch.allclose(ours, upstream, rtol=1e-5)
-
-
-def test_corrupted_images_get_only_noise_preserving_flips():
-    from src.objectives.ambient_mf import apply_augment
-    torch.manual_seed(0)
-    x = torch.randn(256, 3, 32, 32)
-    corrupted = torch.arange(256) % 2 == 0
-    pipe = config(4).objective["augment"]["pipe"]
-    out, labels = apply_augment(x, corrupted, pipe, "flip")
-    c = out[corrupted]
-    same, flipped = (c == x[corrupted]).flatten(1).all(1), (c == x[corrupted].flip(-1)).flatten(1).all(1)
-    assert (same | flipped).all() and (labels[corrupted][:, 1:] == 0).all()
-    assert not (out[~corrupted] == x[~corrupted]).flatten(1).all(1).all()  # clean images: the full pipe
 
 
 class Threshold(torch.nn.Module):

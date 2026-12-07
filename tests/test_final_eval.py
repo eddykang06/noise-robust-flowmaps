@@ -96,7 +96,7 @@ def test_clear_errors_without_a_final_eval_section_or_reference(run_dir, tmp_pat
 
 def test_class_balance_is_exact():
     cfg = load("configs/imagenet.yaml", ["slug=test"])
-    assert torch.equal(labels(cfg, 50_000).bincount(), torch.full((1000,), 50))
+    assert torch.equal(labels(cfg, 50_000).cpu().bincount(), torch.full((1000,), 50))
     with pytest.raises(AssertionError, match="multiple"):
         labels(cfg, 50_001)
     assert labels(load("configs/imf.yaml", ["slug=test"]), 96) is None
