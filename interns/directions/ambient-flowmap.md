@@ -28,6 +28,23 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now, top priority: find why pixel samples are patch grids; full Hagen run done before Dec 11 (human, 2026-12-07)
+
+The presentation is Dec 11, so a full Hagen run must finish by Dec 10. Clue (human): MNIST samples look fine
+with the same imfDiT-B at patch 4 (16 values per token); W2S (768 values per token) and Hagen 512
+(1,024 per token) fail with independent token blocks. Leading hypothesis: patch dimension at or above the
+hidden width (768), not training length. Tests, in order, reporting after each:
+T1 (CPU, minutes): token-mixing sensitivity (perturb one input patch, measure every output token) for the
+   hagen and mnist configs, at init and on the pilot checkpoint; check the positional embedding's grid
+   matches the token grid.
+T2 (GPU, short): the patch-size ladder on 2x2-averaged 256 Hagen tiles, x-prediction, only the patch size
+   varying: patch 4 (16 values), 8 (64), 16 (256). Overfit 8 fixed tiles for 3k steps each; show the 1-step
+   samples next to the tiles. The smallest-cost patch that reproduces whole, coherent tiles wins.
+T3 (only if all fail): the same ladder on MNIST-size crops, to separate the model from the data path.
+Compute for T2/T3 (human, "do some tests"): O2 if a GPU starts within 1 h, else Modal 1 x H100, cap $10 total.
+Then: the full four-arm run at the winning patch size (needs the human's approval of a budget; give an
+estimate with step time, steps and cost as soon as T2 picks a patch size).
+
 ## Now: Hagen pilot failed (patch-grid samples); diagnose, then averaged 256 (human, 2026-12-07)
 
 1. Diagnose first, on O2, no cost: the CPU token-mixing test (perturb one input patch, measure every output
