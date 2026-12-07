@@ -1,4 +1,4 @@
-"""Estimate each noisy training point's sigma (src/sigma_estimator.py) and save the labels.
+"""Estimate each noisy training point's sigma (src/nrfm/sigma_estimator.py) and save the labels.
 
     python -m scripts.estimate_sigma <labels.pt> --config configs/noise_robust_imf.yaml [key=value ...]
 
@@ -16,10 +16,10 @@ from pathlib import Path
 
 import torch
 
-from src.config import REPO, load
-from src.datasets import DATASETS
-from src.sigma_estimator import checks, fingerprint, fit, label, predict
-from src.training import build_dataset, git_state
+from nrfm.config import REPO, load
+from nrfm.datasets import DATASETS
+from nrfm.sigma_estimator import checks, fingerprint, fit, label, predict
+from nrfm.training import build_dataset, git_state
 
 parser = argparse.ArgumentParser()
 parser.add_argument("labels")

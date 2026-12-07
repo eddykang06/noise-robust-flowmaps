@@ -1,4 +1,4 @@
-# iMF on ImageNet 256 as SD-VAE ft-MSE latents (src/datasets/imagenet.py), class-conditional, as
+# iMF on ImageNet 256 as SD-VAE ft-MSE latents (src/nrfm/datasets/imagenet.py), class-conditional, as
 # in iMF. `slug` is set per run on the command line. Needs `python -m scripts.prepare_data`
 # `imagenet-download`, `imagenet-assemble` for the train and val splits, and `inception`.
 # Objective and optimizer as configs/imf.yaml; iMF-B/2 trains for 240 epochs at batch 256
@@ -12,7 +12,7 @@ data:
   n: null                 # all 1,281,167 training images; an integer takes a seeded subset
   keep_noisy: true        # false drops corrupted samples (clean-only training)
 
-corruption:               # src/corrupt.py: `ops` in order on all but a `clean_frac` share; [] = none
+corruption:               # src/nrfm/corrupt.py: `ops` in order on all but a `clean_frac` share; [] = none
   clean_frac: 1.0
   ops: []                 # e.g. [{name: additive, noise: gaussian, sigma: 0.3}] or var_max: 1.0 in place
                           # of sigma; [{name: blur, sigma_px: [0.5, 2.0]}] (images; not Gaussian noise)
@@ -48,7 +48,7 @@ metric:
   features: inception
   n_samples: 10000        # FID-10k against the val split during training
 
-final_eval:               # scripts/final_eval.py; not part of run_id. iMF's protocol (ADM's evaluator)
+final_eval:               # scripts/eval/final_eval.py; not part of run_id. iMF's protocol (ADM's evaluator)
   n_samples: 50000        # FID-50K
   class_balanced: true    # 50 per class
   steps: [1, 2]
@@ -60,7 +60,7 @@ final_eval:               # scripts/final_eval.py; not part of run_id. iMF's pro
       adm: adm/VIRTUAL_imagenet256_labeled.npz          # ADM's reference batch statistics
     images: adm/VIRTUAL_imagenet256_labeled.npz          # precision/recall reference batch (10k)
   metrics: [fid, is, precision_recall, nn_similarity]
-  nn_features: dinov2           # nearest-neighbour similarity to the training set (src/similarity.py)
+  nn_features: dinov2           # nearest-neighbour similarity to the training set (src/nrfm/similarity.py)
   nn_threshold: 0.95
 
 train:
@@ -74,11 +74,11 @@ train:
   log_every: 1000
   eval_every: 20000
 
-sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
+sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
   name: cnn               # images [B, C, H, W]
   prior: flow_schedule     # training noise levels: t as the objective draws it, sigma = t/(1-t);
                           # or log_uniform / uniform_t on [sigma_min, sigma_max]
-  max_steps: 200000       # train until the validation error plateaus (src/sigma_estimator.fit):
+  max_steps: 200000       # train until the validation error plateaus (src/nrfm/sigma_estimator.fit):
   min_steps: 5000
   eval_every: 1000        # score the EMA weights on the held-out 10% every eval_every steps;
   patience: 20            # stop after patience evaluations without a relative improvement

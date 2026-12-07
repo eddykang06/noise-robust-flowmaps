@@ -11,14 +11,14 @@ import pyarrow.parquet as pq
 import pytest
 import torch
 
-from src.config import load
-from src import corrupt as corrupt_module
-from src.corrupt import corrupt
-from src.data import Batch
-from src.datasets import imagenet, mnist
-from src.metrics import class_score, frechet, precision_recall
-from src.models import MODELS
-from src.training import build_dataset, draw, reference, train
+from nrfm.config import load
+from nrfm import corrupt as corrupt_module
+from nrfm.corrupt import corrupt
+from nrfm.data import Batch
+from nrfm.datasets import imagenet, mnist
+from nrfm.metrics import class_score, frechet, precision_recall
+from nrfm.models import MODELS
+from nrfm.training import build_dataset, draw, reference, train
 
 
 @pytest.fixture

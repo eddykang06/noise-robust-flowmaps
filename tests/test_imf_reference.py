@@ -1,10 +1,10 @@
 """Our iMF port against the official code itself, not against our reading of it.
 
-- Objective: `src.objectives.imf.loss` reproduces the official JAX `iMeanFlow.forward`
+- Objective: `nrfm.objectives.imf.loss` reproduces the official JAX `iMeanFlow.forward`
   (golden outputs in tests/reference/imf_reference.npz, made by
   tests/reference/make_imf_reference.py) given the same network and the same random
   draws: loss, both loss terms and every parameter gradient.
-- Sampler: `src.sampling.imf` reproduces the official PyTorch `iMeanFlow.generate`
+- Sampler: `nrfm.sampling.imf` reproduces the official PyTorch `iMeanFlow.generate`
   (tests/reference/upstream_imf_torch.py), run here.
 - Networks: like imfDiT, the toy MLP does not condition on t, only on h = t - r.
 """
@@ -19,10 +19,10 @@ import numpy as np
 import pytest
 import torch
 
-from src.data import Batch
-from src.models import MLP, imfDiT
-from src.objectives import imf
-from src.sampling import imf as sample
+from nrfm.data import Batch
+from nrfm.models import MLP, imfDiT
+from nrfm.objectives import imf
+from nrfm.sampling import imf as sample
 
 REF_DIR = Path(__file__).resolve().parent / "reference"
 UPSTREAM_SHA256 = {  # github.com/Lyy-iiis/imeanflow: imf.py on main (bf60cd7) and torch (0468798)

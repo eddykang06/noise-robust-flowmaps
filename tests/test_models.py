@@ -4,11 +4,11 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.data import Batch
-from src.models import MLP, imfDiT
-from src.objectives import imf
+from nrfm.data import Batch
+from nrfm.models import MLP, imfDiT
+from nrfm.objectives import imf
 
-VENDORED = Path(__file__).resolve().parents[1] / "src" / "models"
+VENDORED = Path(__file__).resolve().parents[1] / "src" / "nrfm" / "models"
 UPSTREAM_SHA256 = {
     "imfDiT.py": "9e607b251e58264403d61574fb99ed86dbe3e5fbc4eb21aa38f8dcad14c64309",
     "embedder.py": "e8975428281faea5cb05b807a408c65609628230ca34dfad01dd84d46fc5d676",

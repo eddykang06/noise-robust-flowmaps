@@ -5,10 +5,10 @@ E[e - x | z_t] = z_t (t - (1 - t) A^2) / s_t^2."""
 import pytest
 import torch
 
-from src.data import Batch
-from src.models import MLP
-from src.objectives import imf, noise_robust_imf
-from src.path import interpolate
+from nrfm.data import Batch
+from nrfm.models import MLP
+from nrfm.objectives import imf, noise_robust_imf
+from nrfm.path import interpolate
 
 A, N = 0.5, 2_000_000
 IMF = dict(P_mean=-0.4, P_std=1.0, data_proportion=0.5, norm_p=1.0, norm_eps=0.01)

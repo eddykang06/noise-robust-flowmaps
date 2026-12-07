@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.config import load
-from src.metrics import wasserstein2
-from src.training import evaluate, load_run, reference, train
+from nrfm.config import load
+from nrfm.metrics import wasserstein2
+from nrfm.training import evaluate, load_run, reference, train
 
 pytestmark = pytest.mark.gpu
 FAST = ["train.steps=4000", "train.eval_every=2000", "train.lr=1.0e-3", "train.ema=0.99"]
@@ -118,9 +118,9 @@ def test_arms_run(tmp, name, extra, config):
 
 
 def test_write_manifest_writes_once_atomically_and_refuses_changed_files(tmp_path, monkeypatch):
-    from src.data import Batch
-    from src.datasets import sha256
-    from src.training import write_manifest
+    from nrfm.data import Batch
+    from nrfm.datasets import sha256
+    from nrfm.training import write_manifest
     monkeypatch.setenv("NRFM_DATA", str(tmp_path))
     (tmp_path / "split.json").write_text("[0, 1]")
     cfg = load("configs/noise_robust_imf.yaml", ["slug=test", "corruption={clean_frac: 0.5, split: split.json, "

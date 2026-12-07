@@ -1,4 +1,4 @@
-"""scripts/final_eval.py and its metrics, on CPU: an untrained toy network written as a run
+"""scripts/eval/final_eval.py and its metrics, on CPU: an untrained toy network written as a run
 directory, small synthetic reference files under a temporary $NRFM_DATA, fake feature networks."""
 
 import json
@@ -10,15 +10,15 @@ import pytest
 import torch
 import yaml
 
-from scripts.final_eval import final_eval, labels, nn_references
-from src.config import kwargs, load
-from src.data import Batch
-from src.datasets import imagenet, mnist, sha256, spiral
-from src.metrics import (FEATURES, class_score, fid_scores, frechet, frechet_stats, inception_score,
+from scripts.eval.final_eval import final_eval, labels, nn_references
+from nrfm.config import kwargs, load
+from nrfm.data import Batch
+from nrfm.datasets import imagenet, mnist, sha256, spiral
+from nrfm.metrics import (FEATURES, class_score, fid_scores, frechet, frechet_stats, inception_score,
                          mean_cov, nn_scores, precision_recall)
-from src.similarity import cached_features
-from src.training import build_dataset
-from src.models import MODELS
+from nrfm.similarity import cached_features
+from nrfm.training import build_dataset
+from nrfm.models import MODELS
 
 SMALL = ["final_eval.n_samples=96", "final_eval.steps=[1, 2]"]
 
@@ -69,7 +69,7 @@ def test_samples_are_saved_and_reused(run_dir, tmp_path, monkeypatch):
     final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]"])
     saved = list((run_dir / "final_eval").glob("*.pt"))
     assert len(saved) == 1
-    import scripts.final_eval as script
+    import scripts.eval.final_eval as script
     monkeypatch.setattr(script, "draw", lambda *a, **k: pytest.fail("sampled again"))
     final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/b", "final_eval.steps=[1]"])
     assert records(tmp_path, "a")[0]["metrics"] == records(tmp_path, "b")[0]["metrics"]

@@ -7,12 +7,12 @@ from dataclasses import asdict
 import torch
 import yaml
 
-from scripts.final_eval import final_eval
-from src.config import kwargs, load
-from src.data import DEVICE
-from src.models import MODELS
-from src.objectives import OBJECTIVES
-from src.training import build_dataset, draw, evaluate, load_run, reference
+from scripts.eval.final_eval import final_eval
+from nrfm.config import kwargs, load
+from nrfm.data import DEVICE
+from nrfm.models import MODELS
+from nrfm.objectives import OBJECTIVES
+from nrfm.training import build_dataset, draw, evaluate, load_run, reference
 
 GAUSS = "corruption={clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"
 

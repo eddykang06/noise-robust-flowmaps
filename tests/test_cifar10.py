@@ -1,5 +1,5 @@
 """CIFAR-10 on noise-robust iMF (configs/cifar10.yaml): seeded and per-sample-level noise, Laplace and
-uniform noise, fixed splits, the config and every setting of configs/cifar10/README.md as overrides of it
+uniform noise, fixed splits, the config and every setting in configs/cifar10.yaml's header as overrides of it
 (on synthetic CIFAR-10 files), a CPU training step with a tiny DiT, the objective's opt-in for blur, and
 the Omni classifier."""
 
@@ -11,15 +11,15 @@ import numpy as np
 import pytest
 import torch
 
-from src import corrupt as corrupt_module
-from src.config import kwargs, load
-from src.corrupt import QUANTILES, corrupt, save_split
-from src.data import Batch
-from src.datasets import cifar10
-from src.models import imfDiT
-from src.objectives import OBJECTIVES
-from src.omni_classifier import Classifier, annotate_levels, grid, pools, summary, to_sigma
-from src.training import build_dataset
+from nrfm import corrupt as corrupt_module
+from nrfm.config import kwargs, load
+from nrfm.corrupt import QUANTILES, corrupt, save_split
+from nrfm.data import Batch
+from nrfm.datasets import cifar10
+from nrfm.models import imfDiT
+from nrfm.objectives import OBJECTIVES
+from nrfm.omni_classifier import Classifier, annotate_levels, grid, pools, summary, to_sigma
+from nrfm.training import build_dataset
 
 CONFIG = "configs/cifar10.yaml"
 
@@ -51,9 +51,9 @@ def images(n, gen):
 
 
 def settings() -> dict:
-    """configs/cifar10/README.md's settings table: setting -> its overrides."""
-    text = Path("configs/cifar10/README.md").read_text().split("## Settings")[1].split("\n## ")[0]
-    rows = [line.split(" | ", 1) for line in text.splitlines() if line.startswith("| ") and not line.startswith("| setting")]
+    """configs/cifar10.yaml's header table: setting -> its overrides."""
+    rows = [line[2:].split(" | ", 1) for line in Path(CONFIG).read_text().splitlines()
+            if line.startswith("# | ") and not line.startswith("# | setting")]
     return {name[2:]: re.findall(r"`([^`]+)`", rest) for name, rest in rows}
 
 
