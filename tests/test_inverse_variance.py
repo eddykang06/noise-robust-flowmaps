@@ -3,6 +3,7 @@ and past batches only; (b) it keeps the minimiser; (c) Var(v_hat | z_t) is the c
 d sigma^2 / (t^2 (1 - c)). (b) and (c) on a self-contained 1-D Gaussian x_0, where v(z) and Var(eps - x_0 | z) are
 closed-form."""
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -11,7 +12,7 @@ import torch
 from nrfm.config import kwargs, load
 from nrfm.models import MODELS
 from nrfm.objectives import OBJECTIVES, noise_robust_imf
-from nrfm.training import build_dataset
+from nrfm.training import build_dataset, train
 
 M, S, T = 0.5, 0.8, 0.7   # x_0 ~ N(M, S^2) in 1-D, at one time T
 D = (1 - T) ** 2 * S ** 2 + T ** 2   # Var(z)
@@ -50,7 +51,7 @@ def test_b_the_weighting_keeps_the_minimiser():
     without, both reach the exact coefficients."""
     sigma, z, v_hat, _ = toy(1_000_000, 1)
     net = torch.nn.Linear(1, 1)
-    noise_robust_imf._clean[net] = torch.full((noise_robust_imf.T_BINS,), V_CLEAN, dtype=torch.float64)
+    noise_robust_imf._clean[net] = {"v_clean": torch.full((noise_robust_imf.T_BINS,), V_CLEAN, dtype=torch.float64), "waited": 1}
     w = noise_robust_imf.inverse_variance(net, torch.full_like(z, T), sigma, torch.ones_like(z, dtype=torch.bool), 1)
     assert w[sigma == 0].mean() > w[sigma == 0.3].mean() > w[sigma == 0.6].mean()
     exact = torch.tensor([SLOPE, -SLOPE * (1 - T) * M - M], dtype=torch.float64)
@@ -72,19 +73,69 @@ def test_a_the_weight_depends_on_t_sigma_and_past_batches_only(monkeypatch):
     t = 0.05 + 0.9 * torch.rand(len(batch.sigma), generator=gen)
     tr = (t, t * torch.rand(len(t), generator=gen), torch.zeros(len(t), dtype=torch.bool))
     monkeypatch.setattr(noise_robust_imf, "sample_tr", lambda *a: tr)
-    state = 1 + torch.rand(noise_robust_imf.T_BINS, generator=gen)
+    state = {"v_clean": 1 + torch.rand(noise_robust_imf.T_BINS, generator=gen), "waited": 1}
     weights, inverse_variance = [], noise_robust_imf.inverse_variance
     monkeypatch.setattr(noise_robust_imf, "inverse_variance", lambda *a: weights.append(inverse_variance(*a)) or weights[-1])
     for x, seed in ((batch.x, 1), (batch.x + 0.5, 1), (batch.x, 2)):   # then y changed, then eps changed
-        noise_robust_imf._clean[net] = state.clone()
+        noise_robust_imf._clean[net] = {"v_clean": state["v_clean"].clone(), "waited": 1}
         torch.manual_seed(seed)
         OBJECTIVES[cfg.objective["name"]](net, replace(batch, x=x), **kwargs(cfg.objective))
-        assert not torch.equal(noise_robust_imf._clean[net], state)
+        assert not torch.equal(noise_robust_imf._clean[net]["v_clean"], state["v_clean"])
     assert torch.equal(weights[0], weights[1]) and torch.equal(weights[0], weights[2])
     valid = (batch.sigma == 0) | (t > batch.sigma / (1 + batch.sigma) + cfg.objective["t_margin"])
-    noise_robust_imf._clean[net] = state.clone()
-    assert torch.equal(weights[0], inverse_variance(net, t, batch.sigma, valid, batch.x[0].numel()))
+    noise_robust_imf._clean[net] = {"v_clean": state["v_clean"].clone(), "waited": 1}
+    assert torch.equal(weights[0], inverse_variance(net, t, batch.sigma, valid, noise_robust_imf.real_entries(batch.x, None)))
     assert torch.allclose(weights[0][valid].mean(), torch.tensor(1.0)) and (weights[0][~valid] == 0).all()
+
+
+def test_the_excess_counts_only_real_entries_of_a_masked_batch(monkeypatch):
+    cfg = load("configs/noise_robust_imf.yaml", NOISY)
+    batch = build_dataset(cfg)
+    mask = torch.rand(batch.x.shape, generator=torch.Generator().manual_seed(3)) < 0.7
+    seen = []
+    monkeypatch.setattr(noise_robust_imf, "noise_excess", lambda t, sigma, d: seen.append(d) or 0 * t)
+    torch.manual_seed(0)
+    net = MODELS[cfg.model["name"]](**kwargs(cfg.model))
+    noise_robust_imf._clean[net] = {"v_clean": torch.ones(noise_robust_imf.T_BINS), "waited": 1}
+    OBJECTIVES[cfg.objective["name"]](net, replace(batch, mask=mask), **kwargs(cfg.objective))
+    assert torch.equal(seen[0], mask.flatten(1).sum(1).float())
+
+
+def test_training_without_clean_samples_raises(monkeypatch):
+    cfg = load("configs/noise_robust_imf.yaml", [*NOISY[:3], "corruption={clean_frac: 0.0, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}"])
+    batch = build_dataset(cfg)
+    assert (batch.sigma > 0).all()
+    monkeypatch.setattr(noise_robust_imf, "CLEAN_WAIT", 3)
+    torch.manual_seed(0)
+    net = MODELS[cfg.model["name"]](**kwargs(cfg.model))
+    for _ in range(2):
+        OBJECTIVES[cfg.objective["name"]](net, batch, **kwargs(cfg.objective))
+    with pytest.raises(ValueError, match="clean"):
+        OBJECTIVES[cfg.objective["name"]](net, batch, **kwargs(cfg.objective))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_a_weighted_run_resumes_bitwise(tmp_path, monkeypatch):
+    """Interrupted at its first checkpoint and resumed, a weighted run ends with the same records and the same
+    checkpoint, running state included, as an uninterrupted one."""
+    extra = [*NOISY[2:], "train.steps=400", "train.eval_every=200", "train.lr=1.0e-3", "metric.n_samples=256"]
+    run = lambda name: train(load("configs/noise_robust_imf.yaml", [f"slug={name}", f"out_root={tmp_path}/{name}",
+                                                                     f"runs_dir={tmp_path}", *extra]))
+    run("whole")
+    real_save = torch.save
+    def save_then_interrupt(obj, path):
+        real_save(obj, path)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(torch, "save", save_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run("resumed")
+    monkeypatch.undo()
+    run("resumed")
+    records = {n: [json.loads(l)["metrics"] for l in (tmp_path / f"{n}.jsonl").read_text().splitlines()] for n in ("whole", "resumed")}
+    assert records["whole"][-1] == records["resumed"][-1]   # the interrupted run stopped before its first record
+    ckpts = {n: torch.load(next((tmp_path / n).rglob("ckpt.pt")), map_location="cpu") for n in ("whole", "resumed")}
+    assert torch.equal(ckpts["whole"]["objective_states"][0]["v_clean"], ckpts["resumed"]["objective_states"][0]["v_clean"])
+    assert all(torch.equal(ckpts["whole"]["net"][k], ckpts["resumed"]["net"][k]) for k in ckpts["whole"]["net"])
 
 
 def test_the_option_is_off_by_default_and_refused_with_the_adaptive_weight():
@@ -115,4 +166,4 @@ def test_the_running_state_updates_under_deterministic_algorithms_on_cuda():
         noise_robust_imf.record_clean(on_gpu, loss_v.cuda(), t.cuda(), clean.cuda())
     finally:
         torch.use_deterministic_algorithms(False)
-    assert torch.allclose(noise_robust_imf._clean[on_gpu].cpu(), noise_robust_imf._clean[on_cpu], equal_nan=True)
+    assert torch.allclose(noise_robust_imf._clean[on_gpu]["v_clean"].cpu(), noise_robust_imf._clean[on_cpu]["v_clean"], equal_nan=True)
