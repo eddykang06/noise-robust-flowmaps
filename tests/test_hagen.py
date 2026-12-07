@@ -1,0 +1,158 @@
+"""Hagen 20x actin (nrfm.datasets.hagen) on synthetic TIFFs: the overlap-aware split, the transform, the tile filter,
+lazy crops, build_dataset with and without estimated sigma, a training step, the sigma estimator, and train.dihedral."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+import torch
+from PIL import Image
+
+from nrfm.config import kwargs, load
+from nrfm.datasets import hagen
+from nrfm.models import build as build_model
+from nrfm.objectives import OBJECTIVES
+from nrfm.sigma_estimator import fingerprint, fit
+from nrfm.training import build_dataset, dihedral
+
+SIZE, TILE, STRIDE = 128, 32, 16
+SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "model.input_size=32", "model.patch_size=8",
+         "sigma_estimator.batch=16", "sigma_estimator.eval_batch=32", "sigma_estimator.max_steps=3",
+         "sigma_estimator.min_steps=0", "sigma_estimator.eval_every=3", "sigma_estimator.patience=1"]
+
+
+def save_stack(path, images):
+    pages = [Image.fromarray(x.astype(np.uint16)) for x in images]
+    pages[0].save(path, save_all=True, append_images=pages[1:])
+
+
+@pytest.fixture(scope="module")
+def data_root(tmp_path_factory):
+    """100 fields of blobby cells; field 1 is field 0 shifted (an overlap); high = offset + signal, low = offset +
+    a Poisson count of a thirtieth of it, scaled by the gain 4."""
+    root = tmp_path_factory.mktemp("data")
+    rng = np.random.default_rng(0)
+    big = np.zeros((SIZE + 16, SIZE + 16))
+    fields = []
+    for k in range(100):
+        s = np.zeros((SIZE + 16, SIZE + 16))
+        for _ in range(4):
+            i, j = rng.integers(0, SIZE + 16, 2)
+            yy, xx = np.ogrid[:SIZE + 16, :SIZE + 16]
+            s += 3000 * np.exp(-((yy - i) ** 2 + (xx - j) ** 2) / (2 * rng.uniform(6, 14) ** 2))
+        big = s if k == 0 else big
+        fields.append(big[8:8 + SIZE, 16:16 + SIZE] if k == 1 else s[8:8 + SIZE, 8:8 + SIZE])
+    signal = np.stack(fields)
+    high = 100 + signal + rng.normal(0, 5, signal.shape)
+    low = 100 + 4 * rng.poisson(signal / 120) + rng.normal(0, 3, signal.shape)
+    (root / "hagen" / "raw").mkdir(parents=True)
+    save_stack(root / "hagen" / "raw" / hagen.FILES["clean"], np.clip(high, 0, 65535))
+    save_stack(root / "hagen" / "raw" / hagen.FILES["noisy"], np.clip(low, 0, 65535))
+    mp = pytest.MonkeyPatch()
+    mp.setenv("NRFM_DATA", str(root))
+    hagen.assemble()
+    yield root
+    mp.undo()
+
+
+@pytest.fixture
+def meta(data_root):
+    return hagen.load()[2]
+
+
+def config(*extra):
+    return load("configs/hagen.yaml", [*SMALL, *extra])
+
+
+def test_split_keeps_overlapping_fields_together(meta):
+    assert len(meta["train"]) == 80 and len(meta["test"]) == 20 and not set(meta["train"]) & set(meta["test"])
+    assert any({0, 1} <= set(g) for g in meta["groups"])
+    assert (0 in meta["train"]) == (1 in meta["train"])
+
+
+def test_the_map_puts_clean_train_percentiles_at_plus_minus_one(data_root, meta):
+    high = hagen.load()[0]
+    x = np.concatenate([hagen.transform(np.asarray(high[k]), k, "clean", meta)[::4, ::4].ravel() for k in meta["train"]])
+    assert np.allclose(np.quantile(x, [0.005, 0.995]), [-1, 1], atol=0.02)
+
+
+def test_tile_counts_and_the_filter_rule(data_root, meta):
+    every = build_dataset(config("data.fg_frac=0", "data.clean_frac=1.0"))
+    per = ((SIZE - TILE) // STRIDE + 1) ** 2
+    assert len(every) == 80 * per
+    high = hagen.load()[0]
+    k = meta["train"][0]
+    x = hagen.transform(np.asarray(high[k]), k, "clean", meta)
+    m0, s = meta["cut"]["clean"]
+    kept = hagen.positions(x, "clean", meta, TILE, STRIDE, 0.25)
+    brute = [(i, j) for i in range(0, SIZE - TILE + 1, STRIDE) for j in range(0, SIZE - TILE + 1, STRIDE)
+             if (x[i:i + TILE, j:j + TILE] > m0 + 3 * s).mean() >= 0.25]
+    assert [tuple(p) for p in kept.tolist()] == brute
+
+
+def test_crops_equal_explicit_slices(data_root, meta):
+    data = build_dataset(config("data.clean_frac=1.0"))
+    high = hagen.load()[0]
+    batch = data[torch.arange(0, len(data), max(len(data) // 7, 1))].crop()
+    order = sorted(meta["train"])   # clean_frac 1: every train field is clean, in sorted order
+    for x, (f, i, j) in zip(batch.x, data[torch.arange(0, len(data), max(len(data) // 7, 1))].pos.tolist()):
+        k = order[f]
+        assert torch.equal(x[0], torch.from_numpy(hagen.transform(np.asarray(high[k]), k, "clean", meta))[i:i + TILE, j:j + TILE])
+
+
+def test_sigma_labels_split_and_keep_noisy(data_root, meta):
+    data = build_dataset(config())
+    noisy = data.sigma > 0
+    assert torch.allclose(data.sigma[noisy], torch.tensor(2 / (meta["hi"] - meta["lo"])))
+    assert len(torch.unique(data.pos[~noisy, 0])) <= 8 and len(torch.unique(data.pos[noisy, 0])) <= 72
+    clean_only = build_dataset(config("data.keep_noisy=false"))
+    assert len(clean_only) == int((~noisy).sum()) and (clean_only.sigma == 0).all()
+
+
+def test_reference_comes_from_test_fields(data_root, meta):
+    ref = hagen.reference(config(), 16, torch.Generator().manual_seed(0))
+    assert ref.x.shape == (16, 1, TILE, TILE) and (ref.sigma == 0).all()
+
+
+def test_x_gives_shape_and_device_but_no_values(data_root):
+    data = build_dataset(config())
+    assert data.x.shape == (len(data), 1, TILE, TILE) and data.x.device == torch.device("cpu")
+    with pytest.raises(TypeError):
+        data.x[0]
+
+
+def test_build_dataset_takes_estimated_sigma(data_root, tmp_path):
+    cfg = config()
+    data = build_dataset(cfg)
+    sigma_hat = torch.where(data.sigma > 0, 0.5 * torch.ones(len(data)), torch.zeros(len(data)))
+    torch.save({"sigma_hat": sigma_hat, "fingerprint": fingerprint(cfg)}, tmp_path / "labels.pt")
+    labelled = build_dataset(config(f"data.sigma_hat={tmp_path / 'labels.pt'}"))
+    assert torch.equal(labelled.sigma, sigma_hat) and torch.equal(labelled.pos, data.pos)
+
+
+def test_a_cpu_training_step_with_a_tiny_x_prediction_dit(data_root):
+    cfg = config()
+    data = build_dataset(cfg)
+    batch = data[torch.randperm(len(data), generator=torch.Generator().manual_seed(0))[:4]].to("cpu")
+    torch.manual_seed(0)
+    net = build_model({**cfg.model, "hidden_size": 64, "depth": 2, "num_heads": 4, "aux_head_depth": 1})
+    loss, _ = OBJECTIVES[cfg.objective["name"]](net, replace(batch, x=dihedral(batch.x)), **kwargs(cfg.objective))
+    loss.backward()
+    assert torch.isfinite(loss)
+
+
+def test_the_sigma_estimator_fits_on_tiles(data_root):
+    cfg = config()
+    data = build_dataset(cfg)
+    g, val, n_fit, n_hold = fit(data, torch.nonzero(data.sigma == 0).squeeze(1), cfg, "cpu")
+    assert n_fit + n_hold > 0 and np.isfinite(val["rms_log_err"])
+
+
+def test_dihedral_gives_the_eight_symmetries():
+    x = torch.arange(16.0).view(1, 1, 4, 4).expand(400, 1, 4, 4).contiguous()
+    torch.manual_seed(0)
+    out = dihedral(x)
+    distinct = {tuple(o.flatten().tolist()) for o in out}
+    assert len(distinct) == 8 and all(sorted(o.flatten().tolist()) == list(range(16)) for o in out)
+    with pytest.raises(ValueError, match="square"):
+        dihedral(torch.zeros(2, 1, 4, 6))

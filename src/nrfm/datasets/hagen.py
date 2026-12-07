@@ -1,0 +1,253 @@
+"""Hagen et al. 2021 (GigaScience, doi 10.5524/100888, CC0), 20x widefield BPAE actin (the paper's dataset 3, GigaDB
+folder 04): 100 fields of view, each a high-SNR (clean) and a low-SNR (noisy) 2048 x 2048 uint16 exposure.
+
+Split (`assemble`): fields that overlap (pairwise phase-correlation peak above OVERLAP on 4x-downsampled clean images)
+are grouped, and groups go whole to one split: a seeded TEST_FIELDS test fields, the others train. Test fields are
+never read by `build`. `data.clean_frac` of the train fields (seeded by the run's seed) give clean samples, the others
+noisy ones; `data.keep_noisy: false` drops the noisy.
+
+Transform: the low exposure is z ~ a Poisson(.) + N(., .) in counts, (a, b) fit pooled over train fields from
+var(low - prediction) against the prediction, where per field low ~ alpha high + beta (least squares on 8 x 8-binned
+means of the brighter half). A clean sample is GAT(alpha high + beta), a noisy one GAT(low), with the generalized
+Anscombe transform GAT(z) = (2 / a) sqrt(max(a z + 3a^2/8 + b, 0)) (noise ~ N(0, 1)); one global affine map, fit once
+on the clean train fields (their 0.5th and 99.5th GAT percentiles to -1 and 1), puts every sample at unit scale. So a
+noisy sample has sigma = 2 / (hi - lo), a clean one 0. Below the camera offset (a z + b < 0) the GAT is clipped at 0.
+
+Tiles: `data.tile` squares at `data.stride`; a tile is kept if at least `data.fg_frac` of its pixels are foreground,
+above m0 + 3 s, with m0 the mode and s 1.4826 x the median deviation below it of the train images' pixels, per kind,
+judged on the tile's own image (noisy: after a 3 x 3 mean). The kept tiles are not materialized: `build` returns a
+`Tiles` set that crops them from the transformed fields when moved to a device; the 8 dihedral symmetries come from
+`train.dihedral`. With `corruption.ops: []`, as the noise is in the data, no corruption cache or manifest is written.
+`final_eval`'s nearest-neighbour references, which read a training set's `x`, are not supported here yet.
+"""
+
+import json
+import types
+import urllib.request
+from dataclasses import dataclass, replace
+
+import numpy as np
+import torch
+from PIL import Image
+from scipy import ndimage
+
+from nrfm.config import Config
+from nrfm.data import Batch
+from nrfm.datasets import root
+from nrfm.plots import image_grid
+
+PIXELS = True  # pixel images (after the variance-stabilizing transform)
+ON_DEVICE = False
+URL = "https://s3.ap-northeast-1.wasabisys.com/gigadb-datasets/live/pub/10.5524/100001_101000/100888/04-actin-20x-noise1"
+FILES = {"clean": "actin-20x-noise1-highsnr.tif", "noisy": "actin-20x-noise1-lowsnr.tif"}
+SEED, TEST_FIELDS, OVERLAP = 0, 20, 0.1
+DISPLAY = (-1.0, 1.0)
+
+
+def download():
+    out = root() / "hagen" / "raw"
+    out.mkdir(parents=True, exist_ok=True)
+    for name in FILES.values():
+        if not (out / name).exists():
+            urllib.request.urlretrieve(f"{URL}/{name}", out / name)
+
+
+def pages(path) -> np.ndarray:
+    im = Image.open(path)
+    out = []
+    for i in range(im.n_frames):
+        im.seek(i)
+        out.append(np.asarray(im, np.uint16))
+    return np.stack(out)
+
+
+def peak(a: np.ndarray, b: np.ndarray) -> float:
+    """Height of the phase-correlation peak between two images (about 0 for unrelated images, 1 for shifted copies)."""
+    f = np.fft.fft2(a - a.mean()) * np.conj(np.fft.fft2(b - b.mean()))
+    return float(np.real(np.fft.ifft2(f / (np.abs(f) + 1e-12))).max())
+
+
+def overlap_groups(clean: np.ndarray) -> list[list[int]]:
+    small = [ndimage.zoom(x.astype(np.float32), 0.25, order=1) for x in clean]
+    parent = list(range(len(small)))
+    find = lambda i: i if parent[i] == i else find(parent[i])
+    for i in range(len(small)):
+        for j in range(i + 1, len(small)):
+            if peak(small[i], small[j]) > OVERLAP:
+                parent[find(i)] = find(j)
+    groups = {}
+    for i in range(len(small)):
+        groups.setdefault(find(i), []).append(i)
+    return sorted(groups.values())
+
+
+def split(groups: list[list[int]]) -> tuple[list[int], list[int]]:
+    """Whole groups, in seeded order, to test until it holds TEST_FIELDS fields; the rest train."""
+    test = []
+    for k in np.random.default_rng(SEED).permutation(len(groups)):
+        if len(test) + len(groups[k]) <= TEST_FIELDS:
+            test += groups[k]
+    train = sorted(i for g in groups for i in g if i not in test)
+    return train, sorted(test)
+
+
+def gat(z: np.ndarray, a: float, b: float) -> np.ndarray:
+    return 2 / a * np.sqrt(np.maximum(a * z + 3 * a * a / 8 + b, 0))
+
+
+def bin8(x: np.ndarray) -> np.ndarray:
+    h, w = x.shape[0] // 8 * 8, x.shape[1] // 8 * 8
+    return x[:h, :w].reshape(h // 8, 8, w // 8, 8).mean((1, 3))
+
+
+def mode_mad(v: np.ndarray) -> tuple[float, float]:
+    hist, edges = np.histogram(v, 2000, range=tuple(np.quantile(v, [0.0005, 0.9])))
+    m0 = (edges[hist.argmax()] + edges[hist.argmax() + 1]) / 2
+    return float(m0), float(1.4826 * np.median(m0 - v[v < m0]))
+
+
+def assemble():
+    """The TIFFs -> <root>/hagen/{clean,noisy}.npy uint16 [field, H, W] and meta.json (split, rescale, noise fit,
+    affine map, foreground cuts; written last)."""
+    d = root() / "hagen"
+    high, low = pages(d / "raw" / FILES["clean"]), pages(d / "raw" / FILES["noisy"])
+    groups = overlap_groups(high)
+    train, test = split(groups)
+    rescale = []
+    for h, l in zip(high.astype(np.float64), low.astype(np.float64)):
+        bh, bl = bin8(h), bin8(l)
+        bright = bh > np.median(bh)
+        rescale.append([float(v) for v in np.polyfit(bh[bright], bl[bright], 1)])
+    means, variances = [], []
+    for k in train:
+        pred = rescale[k][0] * high[k].astype(np.float64) + rescale[k][1]
+        res = low[k] - pred
+        edges = np.quantile(pred, np.linspace(0, 1, 65))
+        idx = np.clip(np.searchsorted(edges, pred, side="right") - 1, 0, 63).ravel()
+        cnt = np.bincount(idx, minlength=64)
+        ok = cnt > 0
+        means.append(np.bincount(idx, pred.ravel(), 64)[ok] / cnt[ok])
+        variances.append(np.bincount(idx, (res ** 2).ravel(), 64)[ok] / cnt[ok])
+    a, b = (float(v) for v in np.polyfit(np.concatenate(means), np.concatenate(variances), 1))
+    meta = {"groups": groups, "train": train, "test": test, "rescale": rescale, "a": a, "b": b}
+    f = np.concatenate([gat(rescale[k][0] * high[k].astype(np.float64) + rescale[k][1], a, b)[::4, ::4].ravel()
+                        for k in train])
+    meta["lo"], meta["hi"] = (float(q) for q in np.quantile(f, [0.005, 0.995]))
+    meta["cut"] = {kind: mode_mad(np.concatenate([observed(transform(img[k], k, kind, meta), kind)[::4, ::4].ravel()
+                                                  for k in train]))
+                   for kind, img in (("clean", high), ("noisy", low))}
+    np.save(d / "clean.npy", high)
+    np.save(d / "noisy.npy", low)
+    (d / "meta.json").write_text(json.dumps(meta, indent=1))
+
+
+def load():
+    d = root() / "hagen"
+    meta = json.loads((d / "meta.json").read_text())
+    return np.load(d / "clean.npy", mmap_mode="r"), np.load(d / "noisy.npy", mmap_mode="r"), meta
+
+
+def transform(counts: np.ndarray, field: int, kind: str, meta: dict) -> np.ndarray:
+    """One field's counts -> the model's float32 values: GAT (clean: of its expected low exposure), then the map."""
+    z = counts.astype(np.float64)
+    if kind == "clean":
+        z = meta["rescale"][field][0] * z + meta["rescale"][field][1]
+    f = gat(z, meta["a"], meta["b"])
+    return (2 * (f - meta["lo"]) / (meta["hi"] - meta["lo"]) - 1).astype(np.float32)
+
+
+def observed(x: np.ndarray, kind: str) -> np.ndarray:
+    """What the foreground test sees: the image itself, or a noisy image after a 3 x 3 mean."""
+    return ndimage.uniform_filter(x, 3) if kind == "noisy" else x
+
+
+def positions(x: np.ndarray, kind: str, meta: dict, tile: int, stride: int, fg_frac: float) -> np.ndarray:
+    """(row, col) of the tiles of one transformed image kept by the foreground test."""
+    m0, s = meta["cut"][kind]
+    fg = observed(x, kind) > m0 + 3 * s
+    c = np.pad(fg.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    rows = np.arange(0, x.shape[0] - tile + 1, stride)
+    cols = np.arange(0, x.shape[1] - tile + 1, stride)
+    i, j = np.meshgrid(rows, cols, indexing="ij")
+    frac = (c[i + tile, j + tile] - c[i, j + tile] - c[i + tile, j] + c[i, j]) / tile ** 2
+    keep = frac >= fg_frac
+    return np.stack([i[keep], j[keep]], 1)
+
+
+@dataclass
+class Tiles:
+    """Tiles cropped on demand from transformed fields: `fields` [F, 1, H, W], `pos` [N, 3] (field, row, col),
+    `sigma` [N]. Indexing gives a subset; `.to(device)` crops it into a Batch. `x` gives only the tiles' shape
+    and device (for code that sizes or places things by it); reading values from it raises."""
+    fields: torch.Tensor
+    pos: torch.Tensor
+    sigma: torch.Tensor
+    size: int
+    nongaussian: None = None
+
+    def __len__(self):
+        return len(self.pos)
+
+    def __getitem__(self, idx):
+        return replace(self, pos=self.pos[idx], sigma=self.sigma[idx])
+
+    @property
+    def x(self):
+        return types.SimpleNamespace(shape=torch.Size((len(self), self.fields.shape[1], self.size, self.size)),
+                                     device=self.fields.device)
+
+    def crop(self) -> Batch:
+        t = self.size
+        x = torch.stack([self.fields[f, :, i:i + t, j:j + t] for f, i, j in self.pos.tolist()]) if len(self) else \
+            self.fields.new_zeros((0, self.fields.shape[1], t, t))
+        return Batch(x=x, sigma=self.sigma)
+
+    def to(self, device) -> Batch:
+        return self.crop().to(device)
+
+
+def tiles_of(fields: list[int], kind: str, counts: np.ndarray, meta: dict, cfg: Config, sigma: float) -> Tiles:
+    tile, stride, fg = cfg.data["tile"], cfg.data["stride"], cfg.data["fg_frac"]
+    images = [transform(np.asarray(counts[k]), k, kind, meta) for k in fields]
+    pos = [np.c_[np.full(len(p), n), p] for n, p in
+           enumerate(positions(x, kind, meta, tile, stride, fg) for x in images)]
+    pos = np.concatenate(pos) if pos else np.zeros((0, 3), np.int64)
+    return Tiles(fields=torch.from_numpy(np.stack(images)[:, None]), pos=torch.from_numpy(pos).long(),
+                 sigma=torch.full((len(pos),), sigma), size=tile)
+
+
+def build(cfg: Config, gen: torch.Generator) -> Tiles:
+    high, low, meta = load()
+    train = meta["train"]
+    order = [train[i] for i in torch.randperm(len(train), generator=gen)]
+    k = round(cfg.data["clean_frac"] * len(train))
+    clean, noisy = sorted(order[:k]), sorted(order[k:])
+    parts = [tiles_of(clean, "clean", high, meta, cfg, 0.0)]
+    if noisy:
+        parts.append(tiles_of(noisy, "noisy", low, meta, cfg, 2 / (meta["hi"] - meta["lo"])))
+    offset = torch.tensor([0, *[len(p.fields) for p in parts[:-1]]]).cumsum(0)
+    pos = torch.cat([p.pos + torch.tensor([o, 0, 0]) for p, o in zip(parts, offset)])
+    return Tiles(fields=torch.cat([p.fields for p in parts]), pos=pos, sigma=torch.cat([p.sigma for p in parts]),
+                 size=cfg.data["tile"])
+
+
+def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
+    """`n` seeded kept tiles of the clean test fields."""
+    high, _, meta = load()
+    test = tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
+    assert n <= len(test), f"metric.n_samples above the {len(test)} test tiles"
+    return test[torch.randperm(len(test), generator=gen)[:n]].crop()
+
+
+def final_reference(cfg: Config) -> dict:
+    raise NotImplementedError("hagen: final evaluation (nearest-neighbour references on lazy tiles) is not supported yet")
+
+
+def to_images(x: torch.Tensor) -> torch.Tensor:
+    """Normalized values -> uint8 [B, 3, H, W] over the fixed range DISPLAY (figures and image metrics)."""
+    lo, hi = DISPLAY
+    return ((x.clamp(lo, hi) - lo) / (hi - lo) * 255).round().to(torch.uint8).expand(-1, 3, -1, -1)
+
+
+def figure(cfg: Config, data, ref: Batch, generated: dict, path):
+    image_grid(to_images(ref.x[:8]), {k: to_images(x[:8]) for k, x in generated.items()}, path)

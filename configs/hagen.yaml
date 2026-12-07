@@ -1,0 +1,80 @@
+# Noise-robust iMF on Hagen et al. 2021 20x widefield actin (src/nrfm/datasets/hagen.py): real Poisson-Gaussian
+# noise, so corruption is none and each sample carries its sigma. 512 x 512 tiles of 2048 x 2048 fields, cropped on
+# demand; 80 train / 20 test fields after grouping overlapping fields. `slug` is set per run on the command line.
+# Needs `python -m scripts.prepare_data hagen` and `inception`. Budget values are placeholders until the human sets them.
+seed: 42
+out_root: $NRFM_OUT       # run directories; scripts/train.sbatch sets NRFM_OUT
+runs_dir: runs            # <slug>.jsonl evaluation records, relative to the repo root
+
+data:
+  name: hagen
+  clean_frac: 0.1         # share of the 80 train fields that give clean (high-SNR) samples, seeded; the rest noisy
+  tile: 512
+  stride: 64
+  fg_frac: 0.25           # keep a tile if at least this share of its pixels is foreground (above m0 + 3 s)
+  keep_noisy: true        # false drops noisy samples (clean-only training)
+
+corruption:
+  clean_frac: 1.0
+  ops: []                 # the noise is in the data
+
+model:
+  name: imfDiT_B_2
+  input_size: 512
+  patch_size: 32          # 256 tokens
+  in_channels: 1
+  num_classes: 0          # unconditional
+  prediction: x           # the heads estimate the clean image (pixel space, as pixel MeanFlow and JiT)
+
+objective:
+  name: noise_robust_imf  # noisy samples train only above their noise level (src/nrfm/objectives/noise_robust_imf.py)
+  P_mean: -0.4
+  P_std: 1.0
+  data_proportion: 0.5
+  cfg_beta: 1.0
+  class_dropout_prob: 0.1
+  norm_p: 0.0             # plain squared error: keeps the ambient target unbiased
+  norm_eps: 0.01
+  guidance: false
+  t_margin: 0.05
+
+sampler:
+  name: imf
+  steps: [1, 2, 4, 8]
+  omega: 1.0
+  t_min: 0.0
+  t_max: 1.0
+  batch: 64
+
+metric:
+  name: fid               # FID etc. against the clean test tiles, Inception features
+  features: inception
+  n_samples: 2000
+
+train:
+  steps: 20000            # placeholder: no budget set beyond the pilot
+  batch_size: 32
+  lr: 1.0e-4
+  adam_b2: 0.95
+  warmup_steps: 1000
+  ema: 0.9999
+  precision: tf32
+  dihedral: true          # a random symmetry of the square per training sample
+  log_every: 500
+  eval_every: 5000
+
+sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
+  name: cnn
+  prior: flow_schedule
+  max_steps: 200000
+  min_steps: 5000
+  eval_every: 1000
+  patience: 20
+  min_delta: 0.01
+  batch: 64
+  lr: 1.0e-3
+  ema: 0.999
+  sigma_min: 0.01
+  sigma_max: 2.0
+  uncertainty: false
+  eval_batch: 64
