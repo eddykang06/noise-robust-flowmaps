@@ -49,9 +49,11 @@ and every decision below must be enforced by a test. No training runs; a smoke a
   offset as in micro_diag; generalized Anscombe; then **one shared affine rescale across channels**, so
   a single frame's noise std is the same in every channel and each sample has one scalar sigma.
   A k-frame average has sigma_1 / sqrt(k). Estimated sigma goes through the existing `data.sigma_hat`.
-- **Tiles 64×64:** training at stride 32 (15 × 15 per image) × the 8 dihedral symmetries,
-  precomputed and cached (off-device, like FMD); validation and test at stride 64, no symmetries.
-- **Background filter (goal: drop pure-black background only):** per channel, from the tile means of
+- **Tiles 128×128 (human, 2026-12-06; 64×64 holds only fragments, see the crop-size figure):**
+  training at stride 32 (13 × 13 per image) × the 8 dihedral symmetries, precomputed and cached
+  (off-device, like FMD); validation and test at stride 128 (non-overlapping), no symmetries.
+- **Background filter (goal: drop pure-black background only; c = 3 checked visually, dropped tiles
+  are black on a fixed scale):** per channel, from the tile means of
   the clean training tiles (the 76 training FOVs' 400-frame averages): m0 = histogram mode, s = 1.4826 ×
   MAD of the tile means below m0 (mirrored: the empirical background spread), threshold = m0 + 3s; drop
   a tile only if its mean is below the threshold in **every** channel; the same rule, on each tile's own
@@ -59,7 +61,7 @@ and every decision below must be enforced by a test. No training runs; a smoke a
 - `prepare_data w2s` does the one-time work (it reads the archive; no network download needed if the
   zip is present).
 
-**Config `configs/w2s.yaml`:** `imfDiT_B_2` with `input_size: 64`, `patch_size: 4` (256 tokens),
+**Config `configs/w2s.yaml`:** `imfDiT_B_2` with `input_size: 128`, `patch_size: 8` (256 tokens),
 `in_channels: 3`, `num_classes: 0`; `noise_robust_imf`, unconditional, `norm_p: 0`; `precision: tf32`;
 sampler and final_eval steps [1, 2, 4, 8]; train budget left as clearly marked placeholders (the
 human sets it after the pilot). The 5 arms as overrides listed in a short `configs/w2s/README.md`
@@ -574,5 +576,5 @@ is the **Needs you** section). `research/bin/` is gone: submit with
   the direction branch (an exception to the no-launch-wrapper rule). Full runs on Modal need a
   separate go-ahead with a cost estimate.
 - 2026-12-06: W2S memorization pilot on Modal approved (human): arms A (8 clean FOVs) vs B (76),
-  clean data only, iMF-B/2 at 64×64×3, 4×H100, batch 128, 20k steps; cap $60. Pilot-only loader in a
+  clean data only, iMF-B/2 at 128×128×3 with patch 8 (256 tokens), 4×H100, batch 128, 20k steps; cap $60. Pilot-only loader in a
   branch script; the W2S pipeline itself is not built until the human finalizes the spec.
