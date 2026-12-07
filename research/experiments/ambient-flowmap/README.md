@@ -256,6 +256,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 - 2026-12-07: CIFAR PR **#20** opened (claude/cifar-imf, 84a203c): iMF only, MeanFlow removed; full run extrapolated
   from the Modal smoke: 8 × H100 ≈ 5.6 h; 8 × L40S ≤ 28 h (fp32 bound); A100 ≈ 10–17 h (estimate). No run until the human approves.
+- 2026-12-07: x-prediction (brief, human): W2S input-scaling check 62072170; `model.prediction: x` on branch
+  claude/x-prediction (d8306cc, off by default); checks 62072289 (CPU), 62072290 (GPU), 62072291 (parity vs main
+  2971f40). Then arm A on Modal from that branch, only the prediction changed (≈ $7, cap $10, 1 × H100).
 - 2026-12-07: package layout refactor (brief): src/nrfm, scripts/eval, scripts/tools, configs/cifar10/ folded into
   its config; branch claude/pkg-layout (3aaa829). CPU suite 176 passed, 14 skipped, run ids unchanged (62058721);
   GPU suite 189 passed + 1 test-subprocess path failure (62057986), fixed in conftest, rerun 31 passed (62058720);
