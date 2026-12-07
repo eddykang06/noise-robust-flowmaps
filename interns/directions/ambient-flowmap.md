@@ -28,6 +28,9 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Priority (human, 2026-12-07 ~13:20): Hagen first. GMM queue paused (stop ap-iQnog2G3OVMrzPwMoiDlmp) so the
+LayerScale check and T2 get the GPUs; relaunch the remaining GMM runs within the $35 cap after them.
+
 ## Now: exact inverse-variance weighting, as a PR to main (human, 2026-12-07)
 
 Derivation (lead): given x_0 and tilde x_t, y is Gaussian, so E[hat v | x_0, tilde x_t] = (tilde x_t - x_0)/t
