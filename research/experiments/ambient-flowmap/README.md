@@ -600,19 +600,13 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 ## Next step
 
-Merged by the human: #8 FMD, #9 final eval, #10 nn-similarity, #11 corruption, #12 iMF-B/2 parity, #13 nn_similarity
-in final_eval (main 47ab4ca; includes the crash-safe resumable cache and the #9/#10 fixes those merges missed).
-iMF-B/2 (1 step, ω 8) vs ImageNet train (DINOv2 cosine): median 0.708, p90 0.892, p99 0.946, 0.68% > 0.95
-(61667333; the 1.28M-image DINOv2 cache is on disk). Nothing in flight; awaiting the next brief item.
-**#12's IS gap resolved (2026-12-04): the scorer, not the samples.** Sampler parity: iMF's JAX one-step sample vs
-ours on the same noise and labels, relative L2 2.8e-6 (61772447). iMF's own scorer (jax_fid) on our 50k: FID 3.396,
-IS 254.40 vs published 3.39 / 255.3 (61783590); our ADM-standard evaluator on the same images: FID 3.398, IS 268.0.
-jax_fid's class probabilities differ from TF Inception's (pooled features agree). Nothing to fix; left as is
-(human). Recorded on #12. M4Raw stays on hold.
-FMD training cost (estimate for the human, 2026-12-06; not measured on FMD): configs/fmd.yaml is iMF-B/2 at 256
-tokens, batch 32, fp32 like ImageNet (L40S 1.01 s/step, 61374089), so ~1.2 L40S-days per 100k steps (~3–3.5 on
-RTX 8000/V100); convergence unmeasured (100k–300k steps; ~19 scenes per setup, expect early memorization).
-H100 in fp32 without TF32: ~1–1.5× an L40S (lower fp32 throughput, 4× bandwidth). A 10k-step pilot would measure it.
+Both 2026-12-06 items are done. **CIFAR PR #20 merged** (iMF only, MeanFlow removed; claude/cifar-imf 84a203c).
+Modal 2 × H100 smoke: ranks bitwise equal, 0.202 s/step at 32/GPU, **actual cost $0.46** (H100 $0.39; billing
+report). Full run (100k × 256): 8 × H100 ≈ 5.6 h (≈ $190 on Modal; needs a separate go-ahead), 8 × L40S ≤ 28 h
+(fp32 bound; TF32 unmeasured), A100 ≈ 10–17 h (estimate). **Microscopy: W2S only** (human), FMD not reported.
+In flight: 62030696, O2 2 × L40S smoke (est. Dec 8 18:30), kept to measure L40S with TF32 for O2 cost.
+Awaiting the next brief item: the CIFAR training run (budget approval) and a W2S data pipeline are the natural next
+steps; neither is started. Earlier results (IS gap, ImageNet NN similarity, FMD cost) are under Results.
 
 ## Blocked on
 
