@@ -124,6 +124,8 @@ not used. `figures/candidates/{hagen,emdiffuse}-{crops,pairs}.png`, `{hagen,emdi
 | 3 clean vs noisy SNR | actin 30 vs 2.2 (noisy shows clear actin); mito 23 vs 0.2, and the residual is structure (lag-1 0.97): mito pairs inconsistent | clean itself 3.7; noisy 0.2–1.0; `2w` series different field or scale (shifts 21–104 px, R² 0.06) |
 | 4 noise model | actin: Poisson-Gaussian R² 0.93; after GAT std 0.84 (dim) / 0.89 (bright), kurtosis 0.2 / 0.5, normality rejected; residual lag-1 0.33; one σ per image (block CV 0.04); shift ≤ 0.1 px; rescale α ≈ 0.033, β ≈ 99 | not Poisson-Gaussian: variance falls with signal (a < 0 in every pair), GAT not applicable, Gaussianity after VST unmeasured; `4w` shifts 7–12 px |
 
+**Hagen actin lag-1 0.33 explained (62050141, hagen_lag.py; `figures/candidates/hagen-nps.png`):** the noise is white (low-exposure background, 2–37% of each field: lag-1 h/v 0.025/0.019, lag-2 0.018/0.015, all ≤ 0.04; flat spectrum, high/low-frequency power 0.95; a weak row/column pattern, 2× power on the axis lines). The residual's correlation is signal mismatch: on bright pixels lag-1 0.29 = lag-2 0.29 (no decay with lag) even with α, β fitted on bright pixels; 0.03 on background. So it is a rescale (signal-model) artefact, not correlated noise. The high-exposure background's 0.27 (also flat with lag) is faint real signal, not camera noise.
+
 **Recommendation: Hagen 20x actin** as the W2S replacement, with mito as a clean-only second channel or dropped:
 13× W2S's pixel area, 256² crops hold whole cells, registered pairs, near-Gaussian after GAT, one σ per image.
 Caveats: overlapping fields must be de-duplicated; empty crops need the background filter; residual lag-1 0.33
