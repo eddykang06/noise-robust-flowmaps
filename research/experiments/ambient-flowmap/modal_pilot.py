@@ -4,7 +4,8 @@ The image holds main (TREE), w2s_pilot.py and the averages from w2s_tiles.py (PI
 200 steps (snapshots every 100), then the evaluation: a cheap end-to-end check.
 `--mode full`: arms A and B in parallel, each 4 x H100, global batch 128, 20k steps, snapshots at every 5k (train()
 checkpoints at eval_every; each new ckpt.pt is copied once complete); then each arm's evaluation on 1 x H100.
-Cost bound from the timeouts: 2 x 4 x $4.29 x 85/60 + 2 x $4.29 x 30/60 + CPU and memory, about $57.
+256 x 256 tiles, iMF-B/2 at patch 16 (256 tokens), objective noise_robust_imf_d8 (w2s_pilot.py).
+Cost bound from the timeouts: 2 x 4 x $4.29 x 93/60 + 2 x $4.29 x 20/60 + CPU and memory, about $59.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_pilot.py --mode dry"""
 import shutil
 import subprocess
@@ -33,7 +34,7 @@ image = (modal.Image.debian_slim(python_version="3.11")
 
 def overrides(arm, steps, every, batch):
     return [f"slug=w2s-pilot-{arm}", "seed=42", "data.name=w2s_pilot", "corruption={clean_frac: 1.0, ops: []}",
-            "model.input_size=64", "model.patch_size=4", f"train.batch_size={batch}", f"train.steps={steps}",
+            "model.input_size=256", "model.patch_size=16", "objective.name=noise_robust_imf_d8", f"train.batch_size={batch}", f"train.steps={steps}",
             f"train.eval_every={every}", f"train.log_every={min(500, every)}", "metric.n_samples=2000",
             "sampler.steps=[1, 8]", "sampler.batch=500", f"out_root={OUT}", f"runs_dir={OUT}/runs"]
 
@@ -85,7 +86,8 @@ def run_arm(arm, steps, every, gpus):   # 32 per GPU: global 128 on 4 GPUs
     vol.commit()
     t = {int(w[2]): float(w[0]) for w in (l.split() for l in log.splitlines()) if len(w) > 4 and w[1] == "step" and w[4] == "loss"}
     ks = sorted(t)
-    return {"arm": arm, "gpus": gpus, "wall_s": round(time.time() - t0),
+    run = max((OUT / f"w2s-pilot-{arm}").glob("*/ckpt.pt"), key=lambda p: p.stat().st_mtime).parent
+    return {"arm": arm, "run": str(run), "gpus": gpus, "wall_s": round(time.time() - t0),
             "s_per_step": (t[ks[-1]] - t[ks[1]]) / (ks[-1] - ks[1]) if len(ks) > 2 else None,
             "evals": [l for l in log.splitlines() if " fid@" in l]}
 
@@ -95,17 +97,17 @@ def train_dry(arm):
     return run_arm(arm, 200, 100, 1)
 
 
-@app.function(image=image, gpu="H100:4", volumes={"/vol": vol}, timeout=85 * 60, cpu=8, memory=98304)
+@app.function(image=image, gpu="H100:4", volumes={"/vol": vol}, timeout=93 * 60, cpu=8, memory=98304)
 def train_full(arm):
     return run_arm(arm, 20000, 5000, 4)
 
 
-@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=1800, cpu=4, memory=65536)
-def evaluate(arm, steps):
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=1200, cpu=4, memory=65536)
+def evaluate(arm, run, steps):
     vol.reload()
-    run = next((OUT / f"w2s-pilot-{arm}").glob("*/config.yaml")).parent
+    run = Path(run)
     snaps = [run / f"ckpt-step{s}.pt" for s in steps if (run / f"ckpt-step{s}.pt").exists()]
-    out = OUT / f"eval-{arm}"
+    out = run / "eval"
     sh(f"python w2s_pilot.py evaluate {run} {out} " + " ".join(map(str, snaps)))
     vol.commit()
     return {p.name: p.read_bytes() for p in out.iterdir() if p.suffix in (".json", ".png")}
@@ -118,11 +120,11 @@ def main(mode: str = "dry"):
     prepare.remote()
     if mode == "dry":
         runs = [train_dry.remote("A")]
-        files = [evaluate.remote("A", [100, 200])]
+        files = [evaluate.remote("A", runs[0]["run"], [100, 200])]
     else:
         calls = [train_full.spawn(a) for a in ("A", "B")]
         runs = [c.get() for c in calls]
-        files = [c.get() for c in [evaluate.spawn(a, [5000, 10000, 20000]) for a in ("A", "B")]]
+        files = [c.get() for c in [evaluate.spawn(r["arm"], r["run"], [5000, 10000, 20000]) for r in runs]]
     for f in files:
         for name, data in f.items():
             (dest / name).write_bytes(data)
