@@ -34,8 +34,28 @@ def gpu():
     return pytest("-q -rfEs --tb=short")
 
 
+NUMBERS = """
+from tests.test_inverse_variance import toy, excess, V_CLEAN, SIGMAS, T
+sigma, _, v_hat, v = toy(1_000_000, 0)
+print(f"t = {T}, Var(eps - x0 | z) = {V_CLEAN:.5f}")
+for s in SIGMAS:
+    r = (v_hat - v)[sigma == s]
+    print(f"sigma {s}: n {len(r)}  bias {r.mean().item():+.5f} (SE {r.std().item() / len(r) ** 0.5:.5f})  "
+          f"MC E[(v_hat - v)^2] {(r ** 2).mean().item():.5f}  clean + excess {V_CLEAN + excess(s):.5f} "
+          f"(excess {excess(s):.5f})")
+"""
+
+
+@app.function(image=image, cpu=2, memory=4096, timeout=10 * 60)
+def numbers():
+    return subprocess.run(["python", "-c", NUMBERS], cwd="/repo", capture_output=True, text=True).stdout
+
+
 @app.local_entrypoint()
-def main():
+def main(numbers_only: bool = False):
+    if numbers_only:
+        print(numbers.remote())
+        return
     calls = {"CPU": cpu.spawn(), "GPU (L4)": gpu.spawn()}
     for name, call in calls.items():
         try:
