@@ -111,12 +111,17 @@ def samples(net, cfg: Config, ref: Batch) -> dict:
     return {steps: draw(net, cfg, eps, steps, y, omega) for steps in cfg.sampler["steps"]}
 
 
-def evaluate(net, cfg: Config, ref: Batch) -> dict:
-    """Scores the samples of every sampler step count against the reference; a dataset with a known exact flow map
+def scores(net, cfg: Config, generated: dict, ref: Batch) -> dict:
+    """The metric of `generated` (net's samples) against the reference; a dataset with a known exact flow map
     (`exact_scores`, e.g. gmm) adds the network's error against it."""
-    out = METRICS[cfg.metric["name"]](cfg, samples(net, cfg, ref), ref)
+    out = METRICS[cfg.metric["name"]](cfg, generated, ref)
     exact = getattr(DATASETS[cfg.data["name"]], "exact_scores", None)
     return out | exact(net, cfg) if exact else out
+
+
+def evaluate(net, cfg: Config, ref: Batch) -> dict:
+    """Scores the samples of every sampler step count against the reference."""
+    return scores(net, cfg, samples(net, cfg, ref), ref)
 
 
 def draw(net, cfg: Config, eps, steps: int, y, omega: float):
@@ -249,7 +254,7 @@ def train(cfg: Config):
             dist.all_gather_object(rngs, (torch.cuda.get_rng_state(), torch.get_rng_state()))
         if (step % cfg.train["eval_every"] == 0 or step == cfg.train["steps"]) and rank == 0:
             generated = samples(ema, cfg, ref)
-            metrics = METRICS[cfg.metric["name"]](cfg, generated, ref)
+            metrics = scores(ema, cfg, generated, ref)
             elapsed = time.time() - start
             torch.save({"net": net.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
                         "sched": sched.state_dict(), "step": step, "elapsed": elapsed,

@@ -8,7 +8,9 @@ from nrfm.config import kwargs, load
 from nrfm.datasets import gmm
 from nrfm.models import MODELS
 from nrfm.objectives import OBJECTIVES, noise_robust_imf
-from nrfm.training import build_dataset, evaluate, reference
+import json
+
+from nrfm.training import build_dataset, evaluate, reference, train
 
 CONFIG = "configs/gmm.yaml"
 
@@ -74,6 +76,16 @@ def test_inverse_variance_runs_under_deterministic_algorithms_on_cuda():
     finally:
         torch.use_deterministic_algorithms(False)
     assert torch.allclose(w.cpu(), noise_robust_imf.inverse_variance(torch.nn.Linear(1, 1), err, t, sigma, valid), atol=1e-6)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_training_records_the_exact_scores_with_inverse_variance_weighting(tmp_path):
+    cfg = load(CONFIG, ["slug=test", f"out_root={tmp_path}", f"runs_dir={tmp_path}", "objective.weighting=inverse_variance",
+                        "data.n=4096", "metric.n_samples=256", "train.steps=200", "train.eval_every=100"])
+    train(cfg)
+    records = [json.loads(l) for l in (tmp_path / "test.jsonl").read_text().splitlines()]
+    assert [r["step"] for r in records] == [100, 200]
+    assert all({"map_mse@1", "map_mse@2", "u_mse", "wasserstein2@1"} <= set(r["metrics"]) for r in records)
 
 
 def test_the_option_is_off_by_default_and_refused_with_the_adaptive_weight():
