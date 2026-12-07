@@ -458,7 +458,8 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62030332 | W2S residual-std check (caveat i): channel 1, FOVs 1–10 | `w2s-resid-check.sbatch` | 4G / 0:45 | 1 min, peak 1.5 GB: model holds; photon axis included the dark offset (correction in the diagnostics section) |
 | 62021913 | same on main e104e4e: are the GPU failures inherited? | `pr-gpu.sbatch` | 7G / 1:30 | queued |
 | 62013532 | bitwise single-GPU parity vs 5c634b0, imf + noise_robust_imf, 300 steps | `parity.sbatch` | 4G / 0:45 | 6 min, peak 1.1 GB: losses and every ckpt tensor (net, ema, opt, sched, rng) bitwise equal for both |
-| 62013628 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps, steps 1/2/4/8 (after 62013550) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | queued: Slurm start estimate 2026-12-08 13:10 (priority); human to choose wait / Modal / open PR first |
+| 62013628 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps, steps 1/2/4/8 (after 62013550) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | cancelled pending (est. Dec 8): human wants it ASAP on O2 |
+| 62030696, 62030697 | same on 2 × L40S and on 2 × V100S (sbatch --test-only: L40S Dec 7 07:06, V100S 14:40; RTX 8000 12:17; A40/A100 later); the first to start runs, the other is cancelled | `cifar-imf-smoke{,-v100s}.sbatch` | 16G / 0:45 | queued |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |
