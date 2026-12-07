@@ -16,8 +16,10 @@ upstream SHA-256. `mlp.py` is this repo's toy analogue.
 JiT) the network's two heads estimate the clean image and the flow-map quantities are derived from them,
 u = (z - x_u) / t and v = (z - x_v) / t, t floored at T_MIN; the objectives, targets and loss are unchanged. Without
 the key (the default) `build` returns the network itself, so existing configs and run ids are untouched.
+`layerscale_init` sets every residual gate's initial value after construction (vendored code stays upstream).
 """
 
+import torch
 from torch import nn
 
 from nrfm.config import kwargs
@@ -51,10 +53,18 @@ class XPrediction(nn.Module):
 
 
 def build(model: dict) -> nn.Module:
-    """The network of a config's `model` section; `prediction: x` wraps it in XPrediction."""
+    """The network of a config's `model` section; `prediction: x` wraps it in XPrediction; `layerscale_init` sets
+    the initial value of every residual gate (attn_scale, mlp_scale; 0 in the vendored code, as official; CaiT uses 0.1),
+    after construction, so the vendored code stays upstream and no random number is drawn."""
     options = kwargs(model)
     prediction = options.pop("prediction", "u")
     if prediction not in ("u", "x"):
         raise ValueError(f"model.prediction is u or x, not {prediction!r}")
+    gates = options.pop("layerscale_init", None)
     net = MODELS[model["name"]](**options)
+    if gates is not None:
+        with torch.no_grad():
+            for name, p in net.named_parameters():
+                if name.endswith(("attn_scale", "mlp_scale")):
+                    p.fill_(gates)
     return XPrediction(net) if prediction == "x" else net
