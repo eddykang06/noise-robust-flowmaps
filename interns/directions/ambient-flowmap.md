@@ -511,3 +511,7 @@ is the **Needs you** section). `research/bin/` is gone: submit with
   configs, run ids and writing (human); `ambient_imf` remains only as a load alias. The
   rename goes to main directly as a fast-forward, without a PR (human); other work still
   goes through PRs the human merges.
+- 2026-12-06: microscopy dataset is **W2S only** (human), from the FMD vs W2S diagnostics (note
+  b5d8a17): W2S's 400-frame clean reference has ~10× less residual noise than FMD's avg50, negligible
+  bleach bias and drift, white noise and lighter tails. FMD's pipeline stays in the code but is not
+  reported (as MNIST). W2S: FOVs 1–80 train, 81–120 test (archive readme).
