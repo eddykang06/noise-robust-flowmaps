@@ -158,3 +158,12 @@ def test_dihedral_gives_the_eight_symmetries():
     assert len(distinct) == 8 and all(sorted(o.flatten().tolist()) == list(range(16)) for o in out)
     with pytest.raises(ValueError, match="square"):
         dihedral(torch.zeros(2, 1, 4, 6))
+
+
+def test_average_option_averages_the_crop_and_halves_sigma(data_root, meta):
+    plain, averaged = build_dataset(config()), build_dataset(config("data.average=2"))
+    assert torch.equal(plain.pos, averaged.pos) and torch.allclose(averaged.sigma, plain.sigma / 2)
+    assert averaged.x.shape == (len(plain), 1, TILE // 2, TILE // 2)
+    idx = torch.arange(0, len(plain), max(len(plain) // 7, 1))
+    full, small = plain[idx].crop().x, averaged[idx].crop().x
+    assert torch.allclose(small, full.reshape(len(idx), 1, TILE // 2, 2, TILE // 2, 2).mean((3, 5)), atol=1e-6)

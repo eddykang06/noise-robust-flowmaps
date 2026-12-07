@@ -180,12 +180,14 @@ def positions(x: np.ndarray, kind: str, meta: dict, tile: int, stride: int, fg_f
 @dataclass
 class Tiles:
     """Tiles cropped on demand from transformed fields: `fields` [F, 1, H, W], `pos` [N, 3] (field, row, col),
-    `sigma` [N]. Indexing gives a subset; `.to(device)` crops it into a Batch. `x` gives only the tiles' shape
-    and device (for code that sizes or places things by it); reading values from it raises."""
+    `sigma` [N]. Indexing gives a subset; `.to(device)` crops it into a Batch, each `size` crop averaged over
+    `average` x `average` blocks. `x` gives only the tiles' shape and device (for code that sizes or places things
+    by it); reading values from it raises."""
     fields: torch.Tensor
     pos: torch.Tensor
     sigma: torch.Tensor
     size: int
+    average: int = 1
     nongaussian: None = None
 
     def __len__(self):
@@ -196,27 +198,30 @@ class Tiles:
 
     @property
     def x(self):
-        return types.SimpleNamespace(shape=torch.Size((len(self), self.fields.shape[1], self.size, self.size)),
+        side = self.size // self.average
+        return types.SimpleNamespace(shape=torch.Size((len(self), self.fields.shape[1], side, side)),
                                      device=self.fields.device)
 
     def crop(self) -> Batch:
         t = self.size
         x = torch.stack([self.fields[f, :, i:i + t, j:j + t] for f, i, j in self.pos.tolist()]) if len(self) else \
             self.fields.new_zeros((0, self.fields.shape[1], t, t))
-        return Batch(x=x, sigma=self.sigma)
+        return Batch(x=torch.nn.functional.avg_pool2d(x, self.average) if self.average > 1 else x, sigma=self.sigma)
 
     def to(self, device) -> Batch:
         return self.crop().to(device)
 
 
 def tiles_of(fields: list[int], kind: str, counts: np.ndarray, meta: dict, cfg: Config, sigma: float) -> Tiles:
-    tile, stride, fg = cfg.data["tile"], cfg.data["stride"], cfg.data["fg_frac"]
+    """Kept tiles of transformed fields; `sigma` is the per-pixel noise level of the field (data.average divides it:
+    an f x f mean of white Gaussian noise has sigma / f). The filter and stride act on the `tile` crop."""
+    tile, stride, fg, f = cfg.data["tile"], cfg.data["stride"], cfg.data["fg_frac"], cfg.data.get("average", 1)
     images = [transform(np.asarray(counts[k]), k, kind, meta) for k in fields]
     pos = [np.c_[np.full(len(p), n), p] for n, p in
            enumerate(positions(x, kind, meta, tile, stride, fg) for x in images)]
     pos = np.concatenate(pos) if pos else np.zeros((0, 3), np.int64)
     return Tiles(fields=torch.from_numpy(np.stack(images)[:, None]), pos=torch.from_numpy(pos).long(),
-                 sigma=torch.full((len(pos),), sigma), size=tile)
+                 sigma=torch.full((len(pos),), sigma / f), size=tile, average=f)
 
 
 def build(cfg: Config, gen: torch.Generator) -> Tiles:
@@ -231,7 +236,7 @@ def build(cfg: Config, gen: torch.Generator) -> Tiles:
     offset = torch.tensor([0, *[len(p.fields) for p in parts[:-1]]]).cumsum(0)
     pos = torch.cat([p.pos + torch.tensor([o, 0, 0]) for p, o in zip(parts, offset)])
     return Tiles(fields=torch.cat([p.fields for p in parts]), pos=pos, sigma=torch.cat([p.sigma for p in parts]),
-                 size=cfg.data["tile"])
+                 size=cfg.data["tile"], average=cfg.data.get("average", 1))
 
 
 def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:

@@ -13,6 +13,7 @@ data:
   stride: 64
   fg_frac: 0.25           # keep a tile if at least this share of its pixels is foreground (above m0 + 3 s)
   keep_noisy: true        # false drops noisy samples (clean-only training)
+                          # average: 2 gives each tile crop 2 x 2-averaged (512 -> 256; sigma halved); unset = 1
 
 corruption:
   clean_frac: 1.0
