@@ -518,3 +518,6 @@ is the **Needs you** section). `research/bin/` is gone: submit with
 - 2026-12-06: Modal approved for the CIFAR smoke only (human): 2× H100, cap $10, one Modal script on
   the direction branch (an exception to the no-launch-wrapper rule). Full runs on Modal need a
   separate go-ahead with a cost estimate.
+- 2026-12-06: W2S memorization pilot on Modal approved (human): arms A (8 clean FOVs) vs B (76),
+  clean data only, iMF-B/2 at 64×64×3, 4×H100, batch 128, 20k steps; cap $60. Pilot-only loader in a
+  branch script; the W2S pipeline itself is not built until the human finalizes the spec.
