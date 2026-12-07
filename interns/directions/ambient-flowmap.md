@@ -28,6 +28,35 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: package layout refactor, behaviour-preserving (human, 2026-12-07)
+
+Minimal, low-friction cleanup. One PR off main; the human merges. Start now on its own branch (the
+W2S pilot runs from a frozen snapshot on Modal); the pilot keeps priority.
+
+- **Package:** `git mv src/* src/nrfm/` so the code is `import nrfm` (src layout). Add a minimal
+  `pyproject.toml` (setuptools, package-dir `src`, package `nrfm`) so `pip install -e .` installs it;
+  `requirements.txt` unchanged. Rewrite every `src.` / `from src` import in src, scripts, tests and
+  configs comments to `nrfm`.
+- **Path anchors that move with the files (must be rerouted exactly):** `src/config.py`
+  `REPO = Path(__file__).resolve().parents[1]` (becomes `parents[2]`); `src/datasets/__init__.py`
+  default data root `parents[2]` (becomes `parents[3]`); `tests/test_models.py` `VENDORED` path
+  (`src`/`models` → `src`/`nrfm`/`models`). Grep for any other `__file__`-relative path.
+- **Scripts:** keep entry points at `scripts/` (train, sample, prepare_data, estimate_sigma,
+  build_dataset, train.sbatch); move evaluation to `scripts/eval/` (eval, final_eval, nn_similarity,
+  nn_plot, plot) and one-off utilities to `scripts/tools/` (import_imf, omni_classifier), with
+  `__init__.py` so `python -m scripts.eval.final_eval` works. Update every reference (README,
+  train.sbatch, docstrings' usage lines).
+- **Remove `configs/cifar10/`** (a results index, human): move its settings table into the comment
+  header of `configs/cifar10.yaml` and point `tests/test_cifar10.py` there. No config's content changes.
+- **Proof that nothing changes, as tests:** full suite on CPU and on a GPU node (report pass/skip
+  counts); every pinned run id unchanged; bitwise single-GPU training parity (imf and
+  noise_robust_imf, 300 steps: losses, net, ema, opt, sched, rng) against main before the PR;
+  `python -m <module> --help` succeeds for every script; an existing run directory and a labels file
+  from before the PR load through `load_run` / `build_dataset` (nothing pickled refers to `src.`);
+  `git grep -n "src\." -- src scripts tests` finds no stale imports; runs/ and data/ resolve to the
+  same absolute paths as before.
+
+
 ## Now: W2S data pipeline (human, 2026-12-06)
 
 Build the W2S pipeline now, in parallel with the memorization pilot. One PR off main; the human
