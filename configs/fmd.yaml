@@ -1,4 +1,4 @@
-# Noise-robust iMF on FMD fluorescence microscopy (src/datasets/fmd.py): real Poisson-Gaussian noise, so
+# Noise-robust iMF on FMD fluorescence microscopy (src/nrfm/datasets/fmd.py): real Poisson-Gaussian noise, so
 # corruption is none and each sample carries its sigma. `slug` is set per run on the command line.
 # Needs `python -m scripts.prepare_data fmd`. The data options are placeholders until the human sets the
 # mapping (brief, 2026-12-03); sizes and budget are untuned first choices, as configs/mnist.yaml.
@@ -26,7 +26,7 @@ model:
   num_classes: 3          # one per setup
 
 objective:
-  name: noise_robust_imf  # noisy samples train only above their noise level (src/objectives/noise_robust_imf.py)
+  name: noise_robust_imf  # noisy samples train only above their noise level (src/nrfm/objectives/noise_robust_imf.py)
   P_mean: -0.4
   P_std: 1.0
   data_proportion: 0.5
@@ -61,7 +61,7 @@ train:
   log_every: 1000
   eval_every: 10000
 
-sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
+sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
   name: cnn
   prior: flow_schedule
   max_steps: 200000

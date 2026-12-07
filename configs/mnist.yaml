@@ -1,4 +1,4 @@
-# iMF on MNIST digits (src/datasets/mnist.py), class-conditional. `slug` is set per run on
+# iMF on MNIST digits (src/nrfm/datasets/mnist.py), class-conditional. `slug` is set per run on
 # the command line. Needs `python -m scripts.prepare_data mnist`. Objective and optimizer as
 # configs/imf.yaml; sizes and budget are untuned first choices.
 seed: 42
@@ -10,7 +10,7 @@ data:
   n: null                 # all 60,000 training digits; an integer takes a seeded subset
   keep_noisy: true        # false drops corrupted samples (clean-only training)
 
-corruption:               # src/corrupt.py: `ops` in order on all but a `clean_frac` share; [] = none
+corruption:               # src/nrfm/corrupt.py: `ops` in order on all but a `clean_frac` share; [] = none
   clean_frac: 1.0
   ops: []                 # e.g. [{name: additive, noise: gaussian, sigma: 0.3}] or var_max: 1.0 in place
                           # of sigma; [{name: blur, sigma_px: [0.5, 2.0]}] (images; not Gaussian noise)
@@ -47,7 +47,7 @@ metric:
   features: mnist
   n_samples: 10000        # the whole test split
 
-final_eval:               # scripts/final_eval.py; not part of run_id
+final_eval:               # scripts/eval/final_eval.py; not part of run_id
   n_samples: 10000
   class_balanced: true    # 1,000 per digit
   steps: [1, 2]
@@ -55,7 +55,7 @@ final_eval:               # scripts/final_eval.py; not part of run_id
   interval: [0.0, 1.0]       # guidance interval [t_min, t_max]
   reference: test         # the whole test split
   metrics: [fid, is, precision_recall, accuracy, nn_similarity]
-  nn_features: dinov2           # nearest-neighbour similarity to the training set (src/similarity.py)
+  nn_features: dinov2           # nearest-neighbour similarity to the training set (src/nrfm/similarity.py)
   nn_threshold: 0.95
 
 train:
@@ -69,11 +69,11 @@ train:
   log_every: 1000
   eval_every: 10000
 
-sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
+sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
   name: cnn               # images [B, C, H, W]
   prior: flow_schedule     # training noise levels: t as the objective draws it, sigma = t/(1-t);
                           # or log_uniform / uniform_t on [sigma_min, sigma_max]
-  max_steps: 200000       # train until the validation error plateaus (src/sigma_estimator.fit):
+  max_steps: 200000       # train until the validation error plateaus (src/nrfm/sigma_estimator.fit):
   min_steps: 5000
   eval_every: 1000        # score the EMA weights on the held-out 10% every eval_every steps;
   patience: 20            # stop after patience evaluations without a relative improvement

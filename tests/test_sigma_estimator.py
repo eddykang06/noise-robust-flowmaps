@@ -6,12 +6,12 @@ from dataclasses import replace
 import pytest
 import torch
 
-from src.config import load
-from src.data import Batch
-from src.objectives.imf import sample_tr
-from src.path import noise_level
-from src.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, label, loss, predict, validate
-from src.training import build_dataset
+from nrfm.config import load
+from nrfm.data import Batch
+from nrfm.objectives.imf import sample_tr
+from nrfm.path import noise_level
+from nrfm.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, label, loss, predict, validate
+from nrfm.training import build_dataset
 from tests.test_datasets import data_root  # noqa: F401  (synthetic MNIST and ImageNet files)
 
 def short(steps, every=None):

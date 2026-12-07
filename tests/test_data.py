@@ -5,16 +5,16 @@ import pytest
 import torch
 from torchvision.transforms.functional import gaussian_blur
 
-from src.config import kwargs, load
-from src.corrupt import blur, corrupt
-from src.data import Batch
-from src.datasets import DATASETS
-from src.objectives import OBJECTIVES
-from src.path import bcast, interpolate
-from src.embed import basis, frame
-from src.metrics import wasserstein2
-from src.datasets.spiral import sample_clean, spiral
-from src.training import build_dataset, reference
+from nrfm.config import kwargs, load
+from nrfm.corrupt import blur, corrupt
+from nrfm.data import Batch
+from nrfm.datasets import DATASETS
+from nrfm.objectives import OBJECTIVES
+from nrfm.path import bcast, interpolate
+from nrfm.embed import basis, frame
+from nrfm.metrics import wasserstein2
+from nrfm.datasets.spiral import sample_clean, spiral
+from nrfm.training import build_dataset, reference
 
 CORRUPT = ["slug=test", "corruption={clean_frac: 0.1, ops: [{name: additive, noise: gaussian, sigma: 0.3}]}"]
 
@@ -147,7 +147,7 @@ def test_data_with_its_own_noise_takes_no_ops(gen):
 
 
 def test_tf32_is_off():
-    import src.data  # noqa: F401  sets the flags on import
+    import nrfm.data  # noqa: F401  sets the flags on import
     assert not torch.backends.cuda.matmul.allow_tf32 and not torch.backends.cudnn.allow_tf32
 
 

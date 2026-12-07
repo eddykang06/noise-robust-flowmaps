@@ -5,13 +5,13 @@ import numpy as np
 import pytest
 import torch
 
-from src.config import load
-from src.data import Batch
-from src.datasets import spiral
-from src.metrics import spiral_scores
-from src.models import MLP
-from src.objectives import imf, noise_robust_imf
-from src.training import draw, reference, samples
+from nrfm.config import load
+from nrfm.data import Batch
+from nrfm.datasets import spiral
+from nrfm.metrics import spiral_scores
+from nrfm.models import MLP
+from nrfm.objectives import imf, noise_robust_imf
+from nrfm.training import draw, reference, samples
 
 COND = ["model.num_classes=2", "objective.guidance=true"]
 LOSS = dict(P_mean=-0.4, P_std=1.0, data_proportion=0.5, cfg_beta=1.0, class_dropout_prob=0.1,

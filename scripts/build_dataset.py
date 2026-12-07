@@ -2,7 +2,7 @@
 
     python -m scripts.build_dataset --config <cfg.yaml> [key=value ...]
 
-Training builds the same set itself (src/training.py: build_dataset); building first stores it with
+Training builds the same set itself (src/nrfm/training.py: build_dataset); building first stores it with
 its manifest under <data root>/<dataset>/observed/<fingerprint>/ and writes checks to
 <data root>/<dataset>/checks/<slug>/: `checks.json` (counts per class, and the corruption measured
 against the clean images: the added noise's std, its std in units of each sample's sigma, mean, excess
@@ -16,12 +16,12 @@ from dataclasses import replace
 
 import torch
 
-from src.config import load
-from src.corrupt import OPS
-from src.datasets import DATASETS, root
-from src.plots import image_grid
-from src.sigma_estimator import fingerprint
-from src.training import build_dataset
+from nrfm.config import load
+from nrfm.corrupt import OPS
+from nrfm.datasets import DATASETS, root
+from nrfm.plots import image_grid
+from nrfm.sigma_estimator import fingerprint
+from nrfm.training import build_dataset
 
 
 def moments(z: torch.Tensor) -> dict:

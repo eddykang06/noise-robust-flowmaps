@@ -1,9 +1,30 @@
 # Noise-robust iMF on CIFAR-10 pixels, unconditional: the project's method, as configs/imagenet.yaml
 # with iMF-B/2 on 32 x 32 x 3 images (256 tokens, as ImageNet's latents). 10% clean by the fixed
-# class-stratified split; the other 90% Gaussian noise of std 0.5 by default. The other corruptions are
-# `corruption.ops=...` overrides listed in configs/cifar10/README.md. `slug` is set per run on the
-# command line. Needs `python -m scripts.prepare_data cifar10` (data and split) and `inception`.
-# The `classifier` section configures scripts/omni_classifier.py only (Ambient Omni noise levels).
+# class-stratified split (500 clean images per class, seed 42, $NRFM_DATA/cifar10/splits/clean0.10-seed42.json);
+# the other 90% Gaussian noise of std 0.5 by default. `slug` is set per run on the command line. Needs
+# `python -m scripts.prepare_data cifar10` (data and split) and `inception`. Every corruption is applied once
+# and stored (float32, not clipped) under $NRFM_DATA/cifar10/observed/<fingerprint>/ with a manifest.json.
+# The `classifier` section configures scripts/tools/omni_classifier.py only (Ambient Omni noise levels).
+#
+# Settings: this config plus these overrides (tests/test_cifar10.py loads and builds every row). They test
+# what happens when the ambient target's assumption, Gaussian noise of the stated sigma, fails.
+# | setting | overrides |
+# | clean 10% only | `data.keep_noisy=false` |
+# | all clean | `corruption.clean_frac=1.0` `corruption.split=null` `corruption.ops=[]` |
+# | Gaussian, std 0.25 | `corruption.ops=[{name: additive, noise: gaussian, sigma: 0.25, seed: 42}]` |
+# | Gaussian, std 0.50 | (none: the base) |
+# | Gaussian, std 0.75 | `corruption.ops=[{name: additive, noise: gaussian, sigma: 0.75, seed: 42}]` |
+# | Laplace, std 0.50, trained as Gaussian | `corruption.ops=[{name: additive, noise: laplace, sigma: 0.5, seed: 42}]` |
+# | uniform, std 0.50, trained as Gaussian | `corruption.ops=[{name: additive, noise: uniform, sigma: 0.5, seed: 42}]` |
+# | blur 0.8 px, trained as clean | `corruption.ops=[{name: blur, sigma_px: 0.8}]` `objective.nongaussian=as_gaussian` |
+# Matching: every additive op has seed 42, so image i's noise is the quantile transform of one set of
+# uniforms seeded by (42, i): the Gaussian settings add the same eta at different scales, and Laplace and
+# uniform differ from the base only in the distribution. Blur: sigma_px 0.8, a normalised 7 x 7 kernel,
+# reflect padding (src/nrfm/corrupt.py: blur); blurred images train only with objective.nongaussian=as_gaussian.
+# Blur noise levels (Ambient Omni): `python -m scripts.tools.omni_classifier train|annotate --config
+# configs/cifar10.yaml slug=cifar10_blur0.8_classifier "corruption.ops=[{name: blur, sigma_px: 0.8}]"`, then
+# corruption.ops=[{name: blur, sigma_px: 0.8}, {name: additive, noise: gaussian,
+# levels: cifar10/levels/blur0.8_omni-tau0.45.pt, seed: 42}] objective.nongaussian=as_gaussian.
 seed: 42
 out_root: $NRFM_OUT       # run directories; scripts/train.sbatch sets NRFM_OUT
 runs_dir: runs            # <slug>.jsonl evaluation records, relative to the repo root
@@ -13,7 +34,7 @@ data:
   n: null                 # all 50,000 training images
   keep_noisy: true        # false drops corrupted samples (clean-only training)
 
-corruption:               # src/corrupt.py
+corruption:               # src/nrfm/corrupt.py
   clean_frac: 0.1
   split: cifar10/splits/clean0.10-seed42.json   # 500 clean images per class, seed 42
   ops:
@@ -26,7 +47,7 @@ model:
   num_classes: 0          # unconditional: the null class only
 
 objective:
-  name: noise_robust_imf  # noisy samples train only above their noise level (src/objectives/noise_robust_imf.py)
+  name: noise_robust_imf  # noisy samples train only above their noise level (src/nrfm/objectives/noise_robust_imf.py)
   P_mean: -0.4            # iMF's (t, r) sampling, as configs/imagenet.yaml
   P_std: 1.0
   data_proportion: 0.5    # share of each batch with r = t
@@ -50,7 +71,7 @@ metric:
   features: inception
   n_samples: 10000
 
-final_eval:               # scripts/final_eval.py; not part of run_id
+final_eval:               # scripts/eval/final_eval.py; not part of run_id
   n_samples: 50000        # FID-50K
   class_balanced: false   # unconditional
   steps: [1, 2, 4, 8]
@@ -70,7 +91,7 @@ train:                    # budget (human, 2026-12-06); optimizer as configs/ima
   log_every: 1000
   eval_every: 20000
 
-classifier:               # scripts/omni_classifier.py only; not in run_id (Ambient Omni, arXiv 2506.10038)
+classifier:               # scripts/tools/omni_classifier.py only; not in run_id (Ambient Omni, arXiv 2506.10038)
   images: 5000000         # samples seen (Ambient Omni ablates 5M-15M)
   batch: 256              # half clean, half corrupted
   warmup_steps: 1953      # 10 epochs at batch 256
@@ -85,7 +106,7 @@ classifier:               # scripts/omni_classifier.py only; not in run_id (Ambi
     seed: 0
     levels: cifar10/levels/blur0.8_omni-tau0.45.pt   # output under the data root (additive op `levels`)
 
-sigma_estimator:          # scripts/estimate_sigma.py only (src/sigma_estimator.py); not in run_id
+sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
   name: cnn               # images [B, C, H, W]
   prior: flow_schedule    # training noise levels: t as the objective draws it, sigma = t/(1-t)
   max_steps: 200000

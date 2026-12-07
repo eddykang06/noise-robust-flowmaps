@@ -15,6 +15,7 @@ Project page: <https://eddykang06.github.io/noise-robust-flowmaps>
 git clone https://github.com/eddykang06/noise-robust-flowmaps.git && cd noise-robust-flowmaps
 conda create -n nrfm python=3.11 && conda activate nrfm
 pip install -r requirements.txt
+pip install -e .            # the `nrfm` package (src/nrfm)
 export NRFM_OUT=/path/to/runs     # run outputs
 export NRFM_DATA=/path/to/data    # datasets and metric networks (default: data/)
 ```
@@ -38,16 +39,16 @@ python -m scripts.prepare_data mnist                            # MNIST and its 
 | `configs/fmd.yaml` | FMD fluorescence microscopy (real noise) | noise-robust iMF |
 | `configs/imagenet.yaml` | ImageNet 256 latents, class-conditional | iMF, DiT-B/2 |
 | `configs/mnist.yaml` | MNIST, class-conditional | iMF, DiT-B/4 |
-| `configs/cifar10.yaml` | CIFAR-10 pixels, 10% clean, unconditional; Gaussian and non-Gaussian corruptions as overrides (`configs/cifar10/README.md`) | noise-robust iMF, DiT-B/2 |
+| `configs/cifar10.yaml` | CIFAR-10 pixels, 10% clean, unconditional; Gaussian and non-Gaussian corruptions as overrides (header of `configs/cifar10.yaml`) | noise-robust iMF, DiT-B/2 |
 
 Override any value with a dotted `key=value`, e.g. `train.steps=20000`. Corruption is `clean_frac`
-plus ordered `ops` (`src/corrupt.py`), e.g.
+plus ordered `ops` (`src/nrfm/corrupt.py`), e.g.
 `corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"`. For any dataset:
 `additive` noise is `gaussian`, `uniform` or `laplace` (std `sigma`; recorded as Gaussian of that std),
 at a fixed `sigma`, `var_max` (σ² ~ U[0, var_max] per sample) or `levels` (a per-sample σ file); with
 `seed`, sample i's noise is keyed by (seed, i), so settings with one seed share each sample's draw.
 `blur` (`sigma_px`) blurs pixel-space images and marks them non-Gaussian (`objective.nongaussian`).
-`split` fixes which samples stay clean (a file from `src/corrupt.py: save_split`, class-stratified).
+`split` fixes which samples stay clean (a file from `src/nrfm/corrupt.py: save_split`, class-stratified).
 Several GPUs: launch `scripts.train` with `python -m torch.distributed.run --nproc_per_node=<n>`;
 `train.batch_size` is the global batch.
 ImageNet follows iMF exactly: SD-VAE latents, per-channel normalization, no flips.
@@ -57,8 +58,8 @@ ImageNet follows iMF exactly: SD-VAE latents, per-channel normalization, no flip
 ```sh
 python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42 \
   corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"
-python -m scripts.eval <run_dir> --steps 1 2            # rescore a checkpoint
-python -m scripts.final_eval <run_dir>                  # FID-50K and the rest, iMF protocol
+python -m scripts.eval.eval <run_dir> --steps 1 2            # rescore a checkpoint
+python -m scripts.eval.final_eval <run_dir>                  # FID-50K and the rest, iMF protocol
 python -m scripts.sample <run_dir> --n 10000 --steps 1 --seed 0
 python -m pytest
 ```
@@ -82,7 +83,8 @@ python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42
 
 ```
 configs/   experiment configs
-src/       datasets, corruption, models, objectives, sampling, metrics, training loop
-scripts/   train, eval, final_eval, sample, prepare_data, estimate_sigma, Slurm template
+src/nrfm/  the package: datasets, corruption, models, objectives, sampling, metrics, training loop
+scripts/   entry points: train, sample, prepare_data, estimate_sigma, build_dataset, Slurm template;
+           scripts/eval/ (eval, final_eval, nn_similarity, nn_plot, plot), scripts/tools/ (import_imf, omni_classifier)
 tests/     pytest suite; tests/reference holds upstream iMF reference outputs
 ```
