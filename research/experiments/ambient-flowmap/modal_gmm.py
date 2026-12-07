@@ -12,7 +12,6 @@ from pathlib import Path
 import modal
 
 TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/gmm-tree"   # claude/loss-weighting 29a46af
-RUNS = Path(__file__).parents[2] / "runs" / "ambient-flowmap.jsonl"
 OUT = Path("/vol/out/gmm")
 ENV = {"NRFM_DATA": "/vol/data", "NRFM_OUT": "/vol/out", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4",
        "PYTHONUNBUFFERED": "1"}
@@ -56,6 +55,6 @@ def main(mode: str = "pilot"):
             print(f"{j} failed: {e!r}", flush=True)
             continue
         print(j, *tail, sep="\n  ", flush=True)
-        if mode != "pilot":
-            with RUNS.open("a") as f:
+        if mode != "pilot":   # the direction's runs file (local paths only here: the container imports this module)
+            with (Path(__file__).parents[2] / "runs" / "ambient-flowmap.jsonl").open("a") as f:
                 f.write(records)
