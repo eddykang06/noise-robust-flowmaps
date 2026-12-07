@@ -1,0 +1,107 @@
+{
+ "mean c=1": {
+  "threshold_codes": [
+   108.7,
+   114.7,
+   113.0
+  ],
+  "dropped_pct clean A": 0.8,
+  "dropped_pct clean B": 3.8,
+  "dropped_pct noisy k=1": 3.8,
+  "dropped_pct test": 1.2
+ },
+ "mean c=2": {
+  "threshold_codes": [
+   109.7,
+   117.2,
+   114.2
+  ],
+  "dropped_pct clean A": 2.1,
+  "dropped_pct clean B": 7.1,
+  "dropped_pct noisy k=1": 7.2,
+  "dropped_pct test": 2.7
+ },
+ "mean c=3": {
+  "threshold_codes": [
+   110.6,
+   119.6,
+   115.4
+  ],
+  "dropped_pct clean A": 4.5,
+  "dropped_pct clean B": 10.4,
+  "dropped_pct noisy k=1": 10.7,
+  "dropped_pct test": 5.7
+ },
+ "mean c=5": {
+  "threshold_codes": [
+   112.6,
+   124.6,
+   117.7
+  ],
+  "dropped_pct clean A": 10.6,
+  "dropped_pct clean B": 15.2,
+  "dropped_pct noisy k=1": 15.7,
+  "dropped_pct test": 12.1
+ },
+ "mean c=8": {
+  "threshold_codes": [
+   115.4,
+   132.0,
+   121.3
+  ],
+  "dropped_pct clean A": 15.8,
+  "dropped_pct clean B": 20.5,
+  "dropped_pct noisy k=1": 21.2,
+  "dropped_pct test": 18.0
+ },
+ "p95 c=1": {
+  "threshold_codes": [
+   109.6,
+   113.7,
+   114.0
+  ],
+  "dropped_pct clean A": 0.6,
+  "dropped_pct clean B": 3.1,
+  "dropped_pct test": 0.7
+ },
+ "p95 c=2": {
+  "threshold_codes": [
+   110.6,
+   115.5,
+   115.2
+  ],
+  "dropped_pct clean A": 1.8,
+  "dropped_pct clean B": 5.7,
+  "dropped_pct test": 2.3
+ },
+ "p95 c=3": {
+  "threshold_codes": [
+   111.7,
+   117.2,
+   116.4
+  ],
+  "dropped_pct clean A": 3.4,
+  "dropped_pct clean B": 8.4,
+  "dropped_pct test": 3.9
+ },
+ "p95 c=5": {
+  "threshold_codes": [
+   113.8,
+   120.8,
+   118.9
+  ],
+  "dropped_pct clean A": 8.4,
+  "dropped_pct clean B": 11.8,
+  "dropped_pct test": 9.0
+ },
+ "p95 c=8": {
+  "threshold_codes": [
+   116.9,
+   126.1,
+   122.6
+  ],
+  "dropped_pct clean A": 11.9,
+  "dropped_pct clean B": 15.2,
+  "dropped_pct test": 12.9
+ }
+}

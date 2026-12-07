@@ -69,7 +69,7 @@ def main(archive, avg_dir, out):
     (out / "w2s-cut-sweep.json").write_text(json.dumps(report, indent=1))
 
     tiles = [(f, i, j) for f in train for i, j in corners(32)]
-    fig, axes = plt.subplots(len(fig_rows), 19, figsize=(19, 1.15 * len(fig_rows)))
+    fig, axes = plt.subplots(len(fig_rows), 19, figsize=(19, 1.3 * len(fig_rows)), gridspec_kw={"hspace": 0.45, "wspace": 0.05})
     for row, (label, drop, keep) in zip(axes, fig_rows):
         for ax in row:
             ax.axis("off")
@@ -78,8 +78,8 @@ def main(archive, avg_dir, out):
             x = np.asarray(avg[f - 1])[:, i:i + TILE, j:j + TILE].transpose(1, 2, 0)
             lo, hi = np.percentile(x, [1, 99], axis=(0, 1))
             ax.imshow(np.clip((x - lo) / np.maximum(hi - lo, 1e-12), 0, 1))
-        row[0].set_title(f"{label}: 12 dropped nearest the cut | 6 kept just above", fontsize=7, loc="left")
-    fig.tight_layout()
+        row[0].set_title(f"{label}: 12 dropped nearest the cut | 6 kept just above", fontsize=8, loc="left", x=0, y=1.02)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.97, bottom=0.01)
     fig.savefig(out / "w2s-cut-sweep.png", dpi=110)
 
 
