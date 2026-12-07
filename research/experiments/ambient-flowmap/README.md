@@ -668,7 +668,7 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 
 Merged: #20 (CIFAR on iMF only) and #21 (package layout: `src/nrfm`, `scripts/eval`, `scripts/tools`).
 Real data is Hagen 20x actin at 512² (human, 2026-12-07); W2S dropped. **Hagen pilot launched 2026-12-07 10:14 EST**
-(Modal ap-8J0sB5dV3OtZPJ7ZM, `modal_hagen.py` + `hagen_pilot.py`, 7846bc3; tree claude/x-prediction 0ef3dbb; cap $20,
+(Modal ap-8J0sB5dV3OtZPJ7ZMffNBF; runs A noise_robust_imf-s42-7483fe73, B -0416e3e8; `modal_hagen.py` + `hagen_pilot.py`, 7846bc3; tree claude/x-prediction 0ef3dbb; cap $20,
 timeout bound ~$17): arms A (8 clean fields) and B (80), 1 × H100 each, 20k steps, snapshots 5k/10k/20k, 1 and 8 steps.
 Fixed criterion in the brief. Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups),
 GAT a = 3.98, b = −403, lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
