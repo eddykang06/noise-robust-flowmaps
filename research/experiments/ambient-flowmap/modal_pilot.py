@@ -102,6 +102,11 @@ def train_full(arm):
     return run_arm(arm, 20000, 5000, 4)
 
 
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=100 * 60, cpu=4, memory=32768)
+def train_single(arm):   # 1 x H100 at 32 (global batch 32): 4 x H100 did not start in the workspace (2026-12-07)
+    return run_arm(arm, 20000, 5000, 1)
+
+
 @app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=1200, cpu=4, memory=65536)
 def evaluate(arm, run, steps):
     vol.reload()
@@ -121,8 +126,9 @@ def main(mode: str = "dry"):
     if mode == "dry":
         runs = [train_dry.remote("A")]
         files = [evaluate.remote("A", runs[0]["run"], [100, 200])]
-    else:   # "full": both arms in parallel; "A" or "B": that arm alone
-        calls = [train_full.spawn(a) for a in (("A", "B") if mode == "full" else (mode,))]
+    else:   # "full": both arms in parallel; "A" or "B": that arm alone on 4 GPUs; "A1" or "B1": on 1 GPU
+        calls = ([train_single.spawn(mode[0])] if mode.endswith("1") else
+                 [train_full.spawn(a) for a in (("A", "B") if mode == "full" else (mode,))])
         runs = [c.get() for c in calls]
         files = [c.get() for c in [evaluate.spawn(r["arm"], r["run"], [5000, 10000, 20000]) for r in runs]]
     for f in files:
