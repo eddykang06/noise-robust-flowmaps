@@ -1,13 +1,13 @@
-"""W2S tile counts under the spec as decided so far (lead, 2026-12-07); a diagnostic, not the pipeline.
+"""W2S tiles and the background filter (lead, 2026-12-07; a diagnostic and the pilot's data prep, not the pipeline).
 Training FOVs 1-80 minus 4 validation FOVs (seeded), 8 of the rest clean (seeded), the others noisy; test FOVs 81-120.
-An image is the 3 channels stacked. Clean = the 400-frame average (sigma 0). Noisy = per FOV one consecutive block of
-k frames for each k in KS, the 4 blocks back to back in a seeded order from a seeded start (non-overlapping, same frames
-in every channel); no gain correction. Training tiles 64 x 64 at stride 32 (225 per image) x 8 dihedral symmetries;
-validation and test tiles at stride 64 (64 per image), no symmetries, on the clean averages.
-Background filter: per channel, background bg = the mode of the clean training averages' pixel histogram; a tile is
-dropped only if in every channel |tile mean - bg| <= 3 x the std of a pure-background tile mean, from the noise model
-sqrt((a bg + b) / k / TILE^2) (k = 400 for the averages; spatially white noise, as measured).
-    python w2s_tiles.py <W2S_raw.zip> <w2s.json> <out_dir>"""
+An image is the 3 channels stacked. Clean = the 400-frame average. Noisy = per FOV one consecutive block of k frames
+for each k in KS, back to back in a seeded order from a seeded start (same frames in every channel); no gain correction.
+Training tiles 64 x 64 at stride 32 (225 per image) x 8 dihedral symmetries; validation and test at stride 64.
+Filter: per channel, the Otsu threshold of the tile means of the clean training tiles (all 76 training FOVs' averages,
+stride 32); a tile is dropped if its mean is below the threshold in every channel; the same rule on every split.
+Writes w2s-tiles.json, w2s-tiles.png (borderline dropped and kept tiles), and averages.npy [120, 3, 512, 512]
+(float32, codes / 65535; FOV i at row i - 1) with w2s-split.json for the pilot.
+    python w2s_tiles.py <W2S_raw.zip> <out_dir> <averages_dir>"""
 import json
 import sys
 import zipfile
@@ -23,112 +23,101 @@ SEED, TILE, KS, AVG = 0, 64, (1, 2, 4, 8), 400
 TRAIN, TEST = list(range(1, 81)), list(range(81, 121))
 
 
-def starts(stride):
-    return range(0, 512 - TILE + 1, stride)
+def corners(stride):
+    s = range(0, 512 - TILE + 1, stride)
+    return [(i, j) for i in s for j in s]
 
 
 def tile_means(img, stride):
-    """img [3, 512, 512] -> [n_tiles, 3] means, and the tiles' (row, col) corners."""
-    corners = [(i, j) for i in starts(stride) for j in starts(stride)]
-    return np.array([img[:, i:i + TILE, j:j + TILE].mean((1, 2)) for i, j in corners]), corners
+    return np.array([img[:, i:i + TILE, j:j + TILE].mean((1, 2)) for i, j in corners(stride)])
 
 
-def load(zf, fov, blocks=None):
-    """The clean average [3, 512, 512] and, with `blocks` {k: frame slice}, the noisy block averages."""
-    clean, noisy = [], {k: [] for k in (blocks or {})}
-    for c in range(3):
-        with zf.open(f"raw/Image{fov:03d}/wf_channel{c}.npy") as fh:
-            z = np.load(fh)
-        clean.append(z.mean(0, dtype=np.float64) / 65535)
-        for k, sl in (blocks or {}).items():
-            noisy[k].append(z[sl].mean(0, dtype=np.float64) / 65535)
-    return np.stack(clean).astype(np.float32), {k: np.stack(v).astype(np.float32) for k, v in noisy.items()}
+def otsu(x, bins=256):
+    hist, edges = np.histogram(x, bins)
+    mid = (edges[:-1] + edges[1:]) / 2
+    w0, m0 = np.cumsum(hist), np.cumsum(hist * mid)
+    w1, total = w0[-1] - w0, m0[-1]
+    between = np.where((w0 > 0) & (w1 > 0), w0 * w1 * (m0 / np.maximum(w0, 1) - (total - m0) / np.maximum(w1, 1)) ** 2, 0)
+    return float(edges[between.argmax() + 1])
 
 
-def main(archive, stats, out):
-    out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    fit = json.load(open(stats))
-    a = np.array([fit[f"channel{c}"]["a"] for c in range(3)])
-    b = np.array([fit[f"channel{c}"]["b"] for c in range(3)])
+def split():
     rng = np.random.default_rng(SEED)
     val = sorted(rng.choice(TRAIN, 4, replace=False).tolist())
     rest = [f for f in TRAIN if f not in val]
-    clean_fovs = sorted(rng.choice(rest, 8, replace=False).tolist())
-    noisy_fovs = [f for f in rest if f not in clean_fovs]
+    clean = sorted(rng.choice(rest, 8, replace=False).tolist())
+    noisy = [f for f in rest if f not in clean]
     blocks = {}
-    for f in noisy_fovs:
+    for f in noisy:
         order, start, sl = rng.permutation(KS), int(rng.integers(0, AVG - sum(KS) + 1)), {}
         for k in order:
-            sl[int(k)] = slice(start, start + int(k))
+            sl[int(k)] = (start, start + int(k))
             start += int(k)
         blocks[f] = sl
+    return val, rest, clean, noisy, blocks
+
+
+def main(archive, out, avg_dir):
+    out, avg_dir = Path(out), Path(avg_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    avg_dir.mkdir(parents=True, exist_ok=True)
+    val, train, clean, noisy, blocks = split()
     zf = zipfile.ZipFile(archive)
-
-    means = {"clean": [], **{f"noisy_k{k}": [] for k in KS}, "validation": [], "test": []}
-    keep_img = {"clean": [], "noisy_k1": []}   # images for the figure
-    clean_pixels = [[] for _ in range(3)]
-    for f in clean_fovs:
-        img, _ = load(zf, f)
-        means["clean"].append(tile_means(img, 32))
-        keep_img["clean"].append(img)
+    averages = np.zeros((120, 3, 512, 512), np.float32)
+    noisy_imgs = {k: {} for k in KS}
+    for f in TRAIN + TEST:
         for c in range(3):
-            clean_pixels[c].append(img[c].ravel())
-    for f in noisy_fovs:
-        _, noisy = load(zf, f, blocks[f])
-        for k in KS:
-            means[f"noisy_k{k}"].append(tile_means(noisy[k], 32))
-        if len(keep_img["noisy_k1"]) < 8:
-            keep_img["noisy_k1"].append(noisy[1])
-    for name, fovs in (("validation", val), ("test", TEST)):
-        for f in fovs:
-            img, _ = load(zf, f)
-            means[name].append(tile_means(img, 64))
-        print(name, "done", flush=True)
+            with zf.open(f"raw/Image{f:03d}/wf_channel{c}.npy") as fh:
+                z = np.load(fh)
+            averages[f - 1, c] = z.mean(0, dtype=np.float64) / 65535
+            for k, (a, b) in blocks.get(f, {}).items():
+                noisy_imgs[k].setdefault(f, np.zeros((3, 512, 512), np.float32))[c] = z[a:b].mean(0, dtype=np.float64) / 65535
+        print(f, flush=True)
+    np.save(avg_dir / "averages.npy", averages)
 
-    bg = []
-    for c in range(3):
-        px = np.concatenate(clean_pixels[c])
-        hist, edges = np.histogram(px, bins=np.arange(px.min(), px.max() + 2 / 65535, 1 / 65535))
-        bg.append(float(edges[hist.argmax()] + 0.5 / 65535))
-    bg = np.array(bg)
-    hi = np.array([np.percentile(np.concatenate(clean_pixels[c]), 99) for c in range(3)])
-    frames = {"clean": AVG, "validation": AVG, "test": AVG, **{f"noisy_k{k}": k for k in KS}}
-    tol = {name: 3 * np.sqrt((a * bg + b) / k / TILE ** 2) for name, k in frames.items()}
+    train_means = np.concatenate([tile_means(averages[f - 1], 32) for f in train])
+    thr = np.array([otsu(train_means[:, c]) for c in range(3)])
+    px = averages[[f - 1 for f in train]]
+    stats = {"mean": px.mean((0, 2, 3)).tolist(), "std": px.std((0, 2, 3)).tolist(),
+             "display_lo": [float(np.percentile(px[:, c], 0.5)) for c in range(3)],
+             "display_hi": [float(np.percentile(px[:, c], 99.5)) for c in range(3)]}
+    (avg_dir / "w2s-split.json").write_text(json.dumps(
+        {"seed": SEED, "validation": val, "train": train, "clean": clean, "noisy": noisy, "test": TEST,
+         "otsu_threshold": thr.tolist(), "stats": stats}, indent=1))
 
-    report = {"seed": SEED, "validation_fovs": val, "clean_fovs": clean_fovs, "n_noisy_fovs": len(noisy_fovs),
-              "noisy_blocks_example": {str(noisy_fovs[0]): {k: [s.start, s.stop] for k, s in blocks[noisy_fovs[0]].items()}},
-              "background_codes": (bg * 65535).round(2).tolist(),
-              "tolerance_codes": {n: (t * 65535).round(3).tolist() for n, t in tol.items()}, "splits": {}}
-    dropped_tiles = {}
-    for name, per_img in means.items():
-        sym = 8 if name in ("clean",) or name.startswith("noisy") else 1
-        m = np.concatenate([x[0] for x in per_img])
-        drop = np.all(np.abs(m - bg) <= tol[name], axis=1)
-        report["splits"][name] = {"images": len(per_img), "scenes": len(per_img), "tiles_before": int(len(m) * sym),
-                                  "tiles_after": int((~drop).sum() * sym), "dropped_pct": round(100 * float(drop.mean()), 2),
-                                  "distinct_positions_after": int((~drop).sum()), "symmetries": sym}
-        dropped_tiles[name] = (drop, [c for x in per_img for c in x[1]])
-    report["distinct_scenes"] = {"train_clean": len(clean_fovs), "train_noisy": len(noisy_fovs), "validation": len(val),
-                                 "test": len(TEST)}
+    kinds = {"clean (arm A)": ([averages[f - 1] for f in clean], 32, 8),
+             "all training averages (arm B)": ([averages[f - 1] for f in train], 32, 8),
+             **{f"noisy k={k}": ([noisy_imgs[k][f] for f in noisy], 32, 8) for k in KS},
+             "validation": ([averages[f - 1] for f in val], 64, 1), "test": ([averages[f - 1] for f in TEST], 64, 1)}
+    report = {"seed": SEED, "validation_fovs": val, "clean_fovs": clean, "n_noisy_fovs": len(noisy),
+              "otsu_threshold_codes": (thr * 65535).round(2).tolist(), "splits": {}}
+    for name, (imgs, stride, sym) in kinds.items():
+        m = np.concatenate([tile_means(x, stride) for x in imgs])
+        drop = np.all(m < thr, axis=1)
+        report["splits"][name] = {"scenes": len(imgs), "tiles_before": int(len(m) * sym),
+                                  "tiles_after": int((~drop).sum() * sym), "dropped_pct": round(100 * float(drop.mean()), 2)}
     print(json.dumps(report, indent=1))
     (out / "w2s-tiles.json").write_text(json.dumps(report, indent=1))
 
-    # figure: 16 kept and 16 dropped tiles, clean and k = 1, channels as RGB on one stretch per channel
-    # (background to the clean training averages' 99th percentile), so background looks dark
+    # figure: the 16 dropped and 16 kept tiles closest to the threshold (margin = max over channels of mean / thr - 1)
+    lo, hi = np.array(stats["display_lo"]), np.array(stats["display_hi"])
     fig, axes = plt.subplots(4, 16, figsize=(16, 4.6))
-    for row, (name, kept) in enumerate([("clean", True), ("clean", False), ("noisy_k1", True), ("noisy_k1", False)]):
-        drop, corners = dropped_tiles[name]
-        n_img = len(keep_img[name])
-        idx = [i for i in range(n_img * 225) if drop[i] != kept]
-        pick = np.random.default_rng(1).choice(idx, min(16, len(idx)), replace=False) if idx else []
+    for row, (name, imgs, kept) in enumerate([("clean", [averages[f - 1] for f in train], True),
+                                              ("clean", [averages[f - 1] for f in train], False),
+                                              ("noisy k=1", [noisy_imgs[1][f] for f in noisy], True),
+                                              ("noisy k=1", [noisy_imgs[1][f] for f in noisy], False)]):
+        tiles = [(n, i, j) for n in range(len(imgs)) for i, j in corners(32)]
+        m = np.concatenate([tile_means(x, 32) for x in imgs])
+        margin = (m / thr - 1).max(1)
+        idx = np.where(margin >= 0)[0] if kept else np.where(margin < 0)[0]
+        pick = idx[np.argsort(np.abs(margin[idx]))[:16]]
         for ax in axes[row]:
             ax.axis("off")
-        for ax, i in zip(axes[row], pick):
-            r, c = corners[i]
-            t = keep_img[name][i // 225][:, r:r + TILE, c:c + TILE].transpose(1, 2, 0)
-            ax.imshow(np.clip((t - bg) / (hi - bg), 0, 1))
-        axes[row][0].set_title(f"{name}: {'kept' if kept else 'dropped'}", fontsize=8, loc="left")
+        for ax, t in zip(axes[row], pick):
+            n, i, j = tiles[t]
+            img = imgs[n][:, i:i + TILE, j:j + TILE].transpose(1, 2, 0)
+            ax.imshow(np.clip((img - lo) / (hi - lo), 0, 1))
+        axes[row][0].set_title(f"{name}: {'kept' if kept else 'dropped'}, nearest the threshold", fontsize=8, loc="left")
     fig.tight_layout()
     fig.savefig(out / "w2s-tiles.png", dpi=120)
 
