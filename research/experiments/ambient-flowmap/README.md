@@ -702,6 +702,7 @@ Diagnostics spend $5.44 of $10.
 **MNIST positive control at 5k steps (main's config, batch 64; `figures/mnist-timescale/digits-net-5000.png`):** still
 patch-grid noise. Online FID 824 (1 step) / 602 (2 steps), class accuracy 16-17% (chance 10%), attn_scale 0.021;
 EMA FID 1602, accuracy 10%. Our pipeline has no verified from-scratch pixel success; the timescale is beyond 5k steps.
+The run hit its 50-min cap at 14:59 (about 7k steps, one point). Diagnostics spend $9.37 of $10. GMM relaunched 15:00.
 **Inverse-variance PR #22** (https://github.com/eddykang06/noise-robust-flowmaps/pull/22, claude/inverse-variance
 ea6a846 off main 2971f40): objective.weighting: inverse_variance only; Modal suites CPU 180 passed / 15 skipped, L4
 195 passed. **MNIST timescale** (configs/mnist.yaml as on main, Modal H100, 14:09): 0.415 s/step at batch 64 (fp32,
