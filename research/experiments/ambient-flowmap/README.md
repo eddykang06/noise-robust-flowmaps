@@ -513,7 +513,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | — | 62030697 (2 × V100S at 32/GPU) cancelled: would OOM like 62030775; 62030696 (2 × L40S, 48 GB) stays queued | | | |
 | Modal ap-6NnvMviljKDmPPNEW5KtEM | W2S pilot dry run at 256² (arm A, 1 × H100, 200 steps + evaluation) | `modal_pilot.py --mode dry` | — | passed: 0.23 s/step at 32/GPU; A = 648 tiles × 8; test 3,239 after the filter; baseline DINOv2 nn median 0.907 (IQR 0.884–0.923), 1.0% > 0.95 |
 | Modal ap-xW6ta9LB7XQ46nGwwJqTKV | arm A alone on 4 × H100 (human) | `modal_pilot.py --mode A` | — | no GPU container in 12 min; stopped 03:03 |
-| Modal ap-g5qvInWsru6V02yMF5As0U | **arm A on 1 × H100: global batch 32 (was 128 on 4 GPUs; human, via lead)**, 20k steps (≈ 990 passes over A's 648 tiles × 8), snapshots 5k/10k/20k, full memorization eval | `modal_pilot.py --mode A1` | — | GPU container up 03:03:38 EST; ETA ≈ 04:40 |
+| Modal ap-g5qvInWsru6V02yMF5As0U | **arm A on 1 × H100: global batch 32 (was 128 on 4 GPUs; human, via lead)**, 20k steps (≈ 990 passes over A's 648 tiles × 8), snapshots 5k/10k/20k, full memorization eval | `modal_pilot.py --mode A1` | — | 85 min, $7.36: samples are patch-grid noise; no memorization because no learning (Blocked on) |
 | Modal ap-XZNqKqVz5cSwlERpenzjiS | W2S memorization pilot, arms A and B, 4 × H100 each, 20k steps, snapshots 5k/10k/20k (human-approved, cap $60) | `modal_pilot.py --mode full` | — | no GPU container allocated (still none at 02:34 EST, 3 h after launch; H100:4 capacity or workspace limit; cost $0.004); options sent to the lead, awaiting a decision |
 | 62046218 | Hagen 2021 (GigaDB folder 04 = paper's 20× dataset 3) and EMDiffuse: download and layout | `candidates-download.sbatch` | 4G / 4:00 | 20 min, data complete; layout step failed on a .DS_Store |
 | 62047409 | candidate diagnostics (Hagen done; EMDiffuse failed on a .DS_Store) | `candidates-diag.sbatch` | 16G / 3:00 | 12 min, peak 7.0 GB |
@@ -660,10 +660,7 @@ steps; neither is started. Earlier results (IS gap, ImageNet NN similarity, FMD 
 
 ## Blocked on
 
-**W2S memorization pilot: 4 × H100 never started (2026-12-07); arm A now runs on 1 × H100 (batch 32).** Modal app ap-XZNqKqVz5cSwlERpenzjiS (launched 23:38 EST)
-has had no H100:4 container for 3 h (cost $0.004); the environment's only running containers are another app's
-(cifar-blur-resume). Needs the human: wait, run the arms sequentially, 2 × H100 per arm at 64/GPU, or free the
-GPU quota. The real-data choice (W2S vs Hagen 20x) waits on the pilot.
+**W2S pilot arm A did not learn the data (2026-12-07; Modal ap-g5qvInWsru6V02yMF5As0U, 1 × H100, batch 32, 20k steps, 0.248 s/step, $7.36; pilot total $8.13).** Samples are blocky 16 × 16-px colour noise (the patch-16 token grid), not cells (`figures/w2s-pilot/nearest-A-step20000-{1,8}step.png`). DINOv2 nn similarity to training tiles 0.33–0.52 at every snapshot, far below the test baseline (median 0.907, IQR 0.884–0.923); none > 0.95; FID vs test 215 → 352 (1 step) and 313 → 419 (8 steps) from 5k to 20k; 8-step energy distance diverges (19 → 875). So memorization is untested, not refuted: the model never fit the distribution. Likely cause: velocity prediction on 768-dim pixel patches (16 × 16 × 3), which pixel-space work (Pixel MeanFlow, JiT) replaces by x-prediction; also 640k samples only. Next step needs the human: x-prediction (a model change) or a smaller patch, or Hagen 20x instead.
 
 **Late one-step break of noise-robust iMF at $\sigma = 1.0$, $n = 10{,}000$.** Half the lr, 4× the
 batch or 10× the training points each remove it. Keeping the original data and step size would
