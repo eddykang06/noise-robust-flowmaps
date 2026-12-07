@@ -108,6 +108,28 @@ global intensity fluctuates 23–29× the shot-noise expectation (frame gain std
 channel, so σ diversity must come from our own disjoint averages of the 400 frames; (iv) widefield only. If FMD is
 kept, drop zebrafish (≤ 0.08 photons/pixel).
 
+### W2S replacements: Hagen 2021 vs EMDiffuse (lead, 2026-12-07; jobs 62046218 download, 62047409 Hagen, 62048707 EMDiffuse)
+
+Hagen et al. 2021 (GigaDB 100888, CC0): the paper's 20x widefield dataset 3 is GigaDB folder 04 (actin and mito,
+100 high/low-SNR pages each, 2048², uint16; other subsets: 01/02 60x noise levels 1–2, 03 confocal, 05 nucleus,
+06 membrane; raw total 12.3 GB). EMDiffuse (Zenodo 8136295, 5.24 GB): brain SEM, 70 train + 3 test regions, 1768 × 2048,
+9 acquisitions per region (`2w_01–03`, `4w_04–09`; the least noisy, `4w_09`, is the clean reference); Heart, Liver, BM
+not used. `figures/candidates/{hagen,emdiffuse}-{crops,pairs}.png`, `{hagen,emdiffuse}.json`.
+
+| criterion | Hagen 20x (actin; mito) | EMDiffuse brain |
+|---|---|---|
+| 1 fields | 100 two-channel fields (actin vs mito same-field corr. 0.86, other fields 0.07); some overlap: 42 of 4,950 field pairs with phase-corr. peak > 0.1 (max 0.70) | 73 regions (70 train / 3 test as released); no overlap (max peak 0.013) |
+| 1 crops (non-overlapping 256²) | 64 per field (≈ 13× W2S's pixel area); test 20 fields = 1,280; clean 5/10/25% of 80 = 4/8/20 fields = 256/512/1,280 crops; background share unmeasured (many empty crops) | 48 per region; test 3 regions = 144; clean 5/10/25% of 70 = 4/7/18 = 192/336/864 |
+| 2 scale | 325 nm px (paper, not re-checked); by eye cells 200–400 px, nuclei 40–60 px: 256² holds whole cells | pixel size unmeasured; dense tissue (mitochondria ~50–150 px, synapses): every crop structured |
+| 3 clean vs noisy SNR | actin 30 vs 2.2 (noisy shows clear actin); mito 23 vs 0.2, and the residual is structure (lag-1 0.97): mito pairs inconsistent | clean itself 3.7; noisy 0.2–1.0; `2w` series different field or scale (shifts 21–104 px, R² 0.06) |
+| 4 noise model | actin: Poisson-Gaussian R² 0.93; after GAT std 0.84 (dim) / 0.89 (bright), kurtosis 0.2 / 0.5, normality rejected; residual lag-1 0.33; one σ per image (block CV 0.04); shift ≤ 0.1 px; rescale α ≈ 0.033, β ≈ 99 | not Poisson-Gaussian: variance falls with signal (a < 0 in every pair), GAT not applicable, Gaussianity after VST unmeasured; `4w` shifts 7–12 px |
+
+**Recommendation: Hagen 20x actin** as the W2S replacement, with mito as a clean-only second channel or dropped:
+13× W2S's pixel area, 256² crops hold whole cells, registered pairs, near-Gaussian after GAT, one σ per image.
+Caveats: overlapping fields must be de-duplicated; empty crops need the background filter; residual lag-1 0.33
+(correlated camera noise or rescale mismatch, unresolved); mito low-SNR images are unusable as noisy samples.
+EMDiffuse fails criterion 4 (non-Poisson-Gaussian noise, noisy clean reference, registration needed).
+
 ### M4Raw analysis (2026-12-03; jobs 61622990, 61624029; one training exam, 2022061003)
 
 - **Data** (huggingface.co/datasets/mylyu/M4Raw_brain v1.6.0, CC-BY-4.0, byte-identical to Zenodo 8056074):
@@ -480,7 +502,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | — | 62030697 (2 × V100S at 32/GPU) cancelled: would OOM like 62030775; 62030696 (2 × L40S, 48 GB) stays queued | | | |
 | Modal ap-6NnvMviljKDmPPNEW5KtEM | W2S pilot dry run at 256² (arm A, 1 × H100, 200 steps + evaluation) | `modal_pilot.py --mode dry` | — | passed: 0.23 s/step at 32/GPU; A = 648 tiles × 8; test 3,239 after the filter; baseline DINOv2 nn median 0.907 (IQR 0.884–0.923), 1.0% > 0.95 |
 | Modal ap-XZNqKqVz5cSwlERpenzjiS | W2S memorization pilot, arms A and B, 4 × H100 each, 20k steps, snapshots 5k/10k/20k (human-approved, cap $60) | `modal_pilot.py --mode full` | — | running since 23:38 EST; ETA ≈ 01:20 |
-| 62046218 | Hagen 2021 (GigaDB folder 04 = paper's 20× dataset 3) and EMDiffuse: download and layout | `candidates-download.sbatch` | 4G / 4:00 | running |
+| 62046218 | Hagen 2021 (GigaDB folder 04 = paper's 20× dataset 3) and EMDiffuse: download and layout | `candidates-download.sbatch` | 4G / 4:00 | 20 min, data complete; layout step failed on a .DS_Store |
+| 62047409 | candidate diagnostics (Hagen done; EMDiffuse failed on a .DS_Store) | `candidates-diag.sbatch` | 16G / 3:00 | 12 min, peak 7.0 GB |
+| 62048707 | candidate diagnostics, EMDiffuse | `candidates-diag.sbatch` | 11G / 3:00 | 5 min, peak 1.3 GB |
 | Modal ap-2FBiZIMDOwvu6ipe8rzTOn | 2 × H100 smoke (modal_smoke.py, env Noise-Robust-Flow-Maps; human-approved, cap $10): env `main` refused app_create | 32/GPU, 300 steps | — | ranks bitwise equal, losses finite; 0.202 s/step; peak 35.4 GB (rank 1), 51.8 GB (rank 0 with eval); ≤ ~$1.5 H100 time (billing hour pending) |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
