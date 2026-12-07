@@ -94,6 +94,8 @@ pixels are dim background where the GAT does not stabilize (std 0.6–0.8 below 
 
 **W2S Otsu filter (62041162; lead's corrected rule):** per-channel Otsu on the 76 training FOVs' tile means: 192.5 / 216.0 / 180.5 codes. Kept (dropped): arm A 6,600 of 14,400 (54%), arm B 44,488 of 136,800 (67%), noisy k = 1–8 ≈ 38,000 of 122,400 (≈ 69%), validation 62 of 256, test 815 of 2,560. Borderline dropped tiles still show dim structure (`figures/micro-diag/w2s-tiles.png`): Otsu separates bright cells from the rest, not empty background.
 
+**W2S filter m0 + 3 s (62041766; lead's rule replacing Otsu):** thresholds 110.6 / 119.6 / 115.4 codes (mode 107.8 / 112.2 / 111.8, s 0.96 / 2.48 / 1.18). Dropped: A 4.5% (13,752 kept), B 10.4% (122,520), noisy k = 1–8 10.7–11.3%, validation 22.3% (199), test 5.7% (2,415). Cut sweep over c in {1, 2, 3, 5, 8} and a p95 statistic: 62042658.
+
 **Recommendation: W2S as the main microscopy dataset; FMD secondary.** The deciding item is the clean reference
 (6): W2S's is ~10× less noisy, with negligible bleaching bias and drift. On Gaussianity (3) both are photon-starved
 at the median after the correction; W2S's kurtosis stays ≤ 0.55 against FMD's up to 5.9 (zebrafish), and its

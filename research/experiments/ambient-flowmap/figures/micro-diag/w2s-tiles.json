@@ -17,59 +17,69 @@
   78
  ],
  "n_noisy_fovs": 68,
- "otsu_threshold_codes": [
-  192.46,
-  216.04,
-  180.51
+ "threshold_codes": [
+  110.63,
+  119.64,
+  115.38
+ ],
+ "mode_codes": [
+  107.75,
+  112.2,
+  111.83
+ ],
+ "background_std_codes": [
+  0.961,
+  2.481,
+  1.183
  ],
  "splits": {
   "clean (arm A)": {
    "scenes": 8,
    "tiles_before": 14400,
-   "tiles_after": 6600,
-   "dropped_pct": 54.17
+   "tiles_after": 13752,
+   "dropped_pct": 4.5
   },
   "all training averages (arm B)": {
    "scenes": 76,
    "tiles_before": 136800,
-   "tiles_after": 44488,
-   "dropped_pct": 67.48
+   "tiles_after": 122520,
+   "dropped_pct": 10.44
   },
   "noisy k=1": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 38200,
-   "dropped_pct": 68.79
+   "tiles_after": 109288,
+   "dropped_pct": 10.71
   },
   "noisy k=2": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 37928,
-   "dropped_pct": 69.01
+   "tiles_after": 108760,
+   "dropped_pct": 11.14
   },
   "noisy k=4": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 37736,
-   "dropped_pct": 69.17
+   "tiles_after": 108632,
+   "dropped_pct": 11.25
   },
   "noisy k=8": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 38048,
-   "dropped_pct": 68.92
+   "tiles_after": 108704,
+   "dropped_pct": 11.19
   },
   "validation": {
    "scenes": 4,
    "tiles_before": 256,
-   "tiles_after": 62,
-   "dropped_pct": 75.78
+   "tiles_after": 199,
+   "dropped_pct": 22.27
   },
   "test": {
    "scenes": 40,
    "tiles_before": 2560,
-   "tiles_after": 815,
-   "dropped_pct": 68.16
+   "tiles_after": 2415,
+   "dropped_pct": 5.66
   }
  }
 }
