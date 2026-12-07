@@ -28,6 +28,25 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: x-prediction for the pixel DiT, then rerun W2S arm A (human, 2026-12-07)
+
+W2S arm A did not learn (patch-grid colour noise), so memorization is untested. Likely cause: velocity
+prediction on 768-dim patches (16 × 16 × 3); JiT (Li & He 2025) and pixel MeanFlow use x-prediction there.
+1. CPU check first: how the uint16 tiles are scaled into the model's input range (per channel, the
+   range actually used, the fraction of pixels near the bottom). Report it; fix only a real error.
+2. x-prediction as a model option (as in pixel MeanFlow): the network outputs a clean-image estimate
+   x̂ and the flow-map quantities are derived from it (u = (z − x̂)/t). The objectives, the noise-robust
+   target and the loss are unchanged (still regression on v̂). Off by default: every existing config
+   and run id stays bitwise identical; test that, and that the x-prediction path is an exact
+   reparameterization. One PR off main; the human merges.
+3. Rerun arm A on Modal from that branch: same data, tiles (256, patch 16), budget and snapshots as
+   the first arm A, only the prediction changed. About $7, cap $10, 1 × H100 (human-approved). The pass
+   criterion is the one fixed before the first run, unchanged. Arm B stays on hold.
+Dataset choice (W2S or Hagen 20x actin) waits for this result.
+Also: cancel the O2 CIFAR smoke 62030696 (human; starts after the Dec 11 presentation and runs
+pre-refactor code); .wt/cifar-cleanup is then free. In your note, the Hagen recommendation paragraph
+still calls the residual lag-1 0.33 unresolved; the later section explains it (signal mismatch).
+
 ## Now: package layout refactor, behaviour-preserving (human, 2026-12-07)
 
 Minimal, low-friction cleanup. One PR off main; the human merges. Start now on its own branch (the
@@ -570,6 +589,8 @@ is the **Needs you** section). `research/bin/` is gone: submit with
 
 ## Decisions
 
+- 2026-12-07: W2S model fix is x-prediction at 256 / patch 16, not smaller patches or latents (human);
+  SD-VAE latents are ruled out for real data: pixel Gaussian noise is not Gaussian of known σ in latent space.
 - 2026-12-01: no robotics in this direction. The Push-T proposal is not approved
   and the 2026-11-27 robotics redirect is withdrawn; drop both from the note.
 - 2026-12-02: framing (human): the method is a general plug-in for any teacher-free
