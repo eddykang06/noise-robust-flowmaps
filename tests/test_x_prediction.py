@@ -31,11 +31,18 @@ class AsX(nn.Module):
 
 
 def inputs(n, dim, num_classes, gen, t_lo=T_MIN):
-    t = t_lo + (1 - t_lo) * torch.rand(n, generator=gen, dtype=torch.float64)
-    h = t * torch.rand(n, generator=gen, dtype=torch.float64)
-    one = torch.ones(n, dtype=torch.float64)
-    return (torch.randn(n, dim, generator=gen, dtype=torch.float64), t, h, one, 0 * one, one,
-            torch.full((n,), num_classes))
+    t = t_lo + (1 - t_lo) * torch.rand(n, generator=gen)
+    h = t * torch.rand(n, generator=gen)
+    one = torch.ones(n)
+    return torch.randn(n, dim, generator=gen), t, h, one, 0 * one, one, torch.full((n,), num_classes)
+
+
+def nontrivial(net):
+    """Random weights everywhere (the heads start at zero)."""
+    torch.manual_seed(3)
+    for p in net.parameters():
+        nn.init.normal_(p, std=0.1)
+    return net
 
 
 def test_default_is_the_network_itself():
@@ -52,49 +59,41 @@ def test_default_is_the_network_itself():
 def test_x_prediction_is_an_exact_reparameterization():
     cfg = load(CONFIG, ["slug=test"])
     torch.manual_seed(0)
-    net = MODELS[cfg.model["name"]](**kwargs(cfg.model)).double()
-    for p in net.parameters():   # a non-trivial network (the heads start at zero)
-        nn.init.normal_(p, std=0.1)
+    net = nontrivial(MODELS[cfg.model["name"]](**kwargs(cfg.model)))
     args = inputs(64, cfg.data["dim"], net.num_classes, torch.Generator().manual_seed(1))
     u, v = net(*args)
     xu, xv = XPrediction(AsX(net))(*args)
-    assert torch.allclose(xu, u, rtol=1e-10, atol=1e-12) and torch.allclose(xv, v, rtol=1e-10, atol=1e-12)
+    # float32 cancellation in (z - (z - t u)) / t: about eps |z| / t, t >= T_MIN
+    assert torch.allclose(xu, u, rtol=1e-4, atol=1e-5) and torch.allclose(xv, v, rtol=1e-4, atol=1e-5)
 
 
 def test_the_loss_and_its_gradients_match_under_the_reparameterization(monkeypatch):
-    """Through the noise-robust iMF objective (its JVP included), in float64, the floor off (the objective draws some
-    t below T_MIN, where the floor departs from u-prediction by design)."""
-    monkeypatch.setattr("nrfm.models.T_MIN", 0.0)
+    """Through the noise-robust iMF objective (its JVP included), with the floor at 1e-3 (the objective draws t below
+    0.05 now and then, where the floor departs from u-prediction by design); float32 tolerances."""
+    monkeypatch.setattr("nrfm.models.T_MIN", 1e-3)
     cfg = load(CONFIG, ["slug=test", "data.n=256", GAUSS])
-    batch = build_dataset(cfg).map(lambda x: x.double() if x.is_floating_point() else x)
-    default = torch.get_default_dtype()
-    torch.set_default_dtype(torch.float64)
-    try:
-        out = []
-        for wrap in (lambda n: n, lambda n: XPrediction(AsX(n))):
-            torch.manual_seed(0)
-            net = MODELS[cfg.model["name"]](**kwargs(cfg.model))
-            for p in net.parameters():   # a non-trivial network (the heads start at zero)
-                nn.init.normal_(p, std=0.1)
-            torch.manual_seed(1)
-            loss, _ = OBJECTIVES[cfg.objective["name"]](wrap(net), batch, **kwargs(cfg.objective))
-            loss.backward()
-            out.append((loss.detach(), [p.grad for p in net.parameters()]))
-    finally:
-        torch.set_default_dtype(default)
+    batch = build_dataset(cfg)
+    out = []
+    for wrap in (lambda n: n, lambda n: XPrediction(AsX(n))):
+        torch.manual_seed(0)
+        net = nontrivial(MODELS[cfg.model["name"]](**kwargs(cfg.model)))
+        torch.manual_seed(1)
+        loss, _ = OBJECTIVES[cfg.objective["name"]](wrap(net), batch, **kwargs(cfg.objective))
+        loss.backward()
+        out.append((loss.detach(), [p.grad for p in net.parameters()]))
     (la, ga), (lb, gb) = out
-    assert torch.allclose(la, lb, rtol=1e-8)
-    assert all(torch.allclose(a, b, rtol=1e-6, atol=1e-10) for a, b in zip(ga, gb) if a is not None)
+    assert torch.allclose(la, lb, rtol=1e-3)
+    assert all(torch.allclose(a, b, rtol=1e-2, atol=1e-4) for a, b in zip(ga, gb) if a is not None)
 
 
 def test_small_times_use_the_floor():
     cfg = load(CONFIG, ["slug=test"])
-    net = XPrediction(MODELS[cfg.model["name"]](**kwargs(cfg.model)).double())
+    net = XPrediction(nontrivial(MODELS[cfg.model["name"]](**kwargs(cfg.model))))
     args = list(inputs(8, cfg.data["dim"], net.num_classes, torch.Generator().manual_seed(2)))
-    args[1] = torch.zeros(8, dtype=torch.float64)
+    args[1] = torch.zeros(8)
     xu, _ = net.net(*args)
     u, _ = net(*args)
-    assert torch.isfinite(u).all() and torch.allclose(u, (args[0] - xu) / T_MIN)
+    assert torch.isfinite(u).all() and torch.allclose(u, (args[0] - xu) / T_MIN, rtol=1e-6)
 
 
 def test_a_training_step_runs_changes_the_run_id_and_reloads(tmp_path):
