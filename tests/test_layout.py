@@ -3,7 +3,6 @@ resolve to the same repository and data directories as before, every script star
 `src` package."""
 
 import importlib
-import os
 import pkgutil
 import subprocess
 import sys
@@ -27,9 +26,8 @@ def test_runs_and_data_resolve_to_the_same_absolute_paths(monkeypatch):
 
 
 def test_every_script_starts():
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(TOP / "src"), str(TOP)])}
-    for module in SCRIPTS:
-        out = subprocess.run([sys.executable, "-m", module, "--help"], cwd=TOP, env=env, capture_output=True, text=True)
+    for module in SCRIPTS:   # PYTHONPATH from tests/conftest.py
+        out = subprocess.run([sys.executable, "-m", module, "--help"], cwd=TOP, capture_output=True, text=True)
         assert out.returncode == 0 and "usage" in out.stdout, (module, out.stderr[-500:])
 
 
