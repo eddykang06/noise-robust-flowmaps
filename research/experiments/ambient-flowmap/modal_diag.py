@@ -5,6 +5,8 @@ weights are uploaded to it once.
 `--mode t1`: token_mixing.py on CPU (Hagen, MNIST, ImageNet latents; init and trained).
 `--mode t2 --patches 16,8 [--extra "<overrides>" --tag <suffix> --tests "<files>"]`: hagen_overfit.py on 2 x 2-averaged 256 tiles (data.average=2), x-prediction, one patch size
 per H100 call, 8 fixed tiles, 3000 steps, batch 8; 1- and 8-step samples next to the tiles.
+`--mode t3`: overfit.py on online weights: MNIST x-pred and u-pred (patch 4, unconditional), and the Hagen tiles at
+patch 16 with plain flow matching (objective.data_proportion=1) sampled by a 50-step Euler ODE; 8 samples, 3k steps.
 Cost bound from the timeouts at ~$4.6/h per H100 container: t1 15 min CPU (~$0.1); t2 40 min per patch ($3.1).
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_diag.py --mode t1"""
 import subprocess
@@ -29,7 +31,14 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .env(ENV)
          .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
          .add_local_file(HERE / "token_mixing.py", "/opt/diag/token_mixing.py")
-         .add_local_file(HERE / "hagen_overfit.py", "/opt/diag/hagen_overfit.py"))
+         .add_local_file(HERE / "hagen_overfit.py", "/opt/diag/hagen_overfit.py")
+         .add_local_file(HERE / "overfit.py", "/opt/diag/overfit.py"))
+MNIST_DATA = "/n/data1/hms/dbmi/zitnik/lab/users/edk005/nrfm-data/mnist"
+HAGEN_256 = "data.clean_frac=0.1 data.keep_noisy=false train.dihedral=false data.average=2 model.input_size=256"
+T3 = {"mnist-x": ("configs/mnist.yaml", "objective.guidance=false model.prediction=x"),
+      "mnist-u": ("configs/mnist.yaml", "objective.guidance=false"),
+      "hagen-fm-p16": ("configs/hagen.yaml", f"--euler {HAGEN_256} model.patch_size=16 model.layerscale_init=0.1 "
+                                              "objective.data_proportion=1.0")}
 
 
 def sh(cmd):
@@ -55,6 +64,16 @@ def t2(patch, name, extra, tests):
             **{p.name: p.read_bytes() for p in out.glob(f"overfit-{name}.*")}}
 
 
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=30 * 60, cpu=4, memory=32768)
+def t3(name):
+    out = Path("/vol/out/diag")
+    config, extra = T3[name]
+    log = sh(f"python /opt/diag/overfit.py {config} {name} 8 3000 8 {out} {extra} 2>&1")
+    vol.commit()
+    return {"log": "\n".join(l for l in log.splitlines() if l.startswith(("step 3000", "{"))),
+            **{p.name: p.read_bytes() for p in out.glob(f"overfit-{name}.*")}}
+
+
 @app.local_entrypoint()
 def main(mode: str = "t1", patches: str = "16,8", extra: str = "", tag: str = "", tests: str = ""):
     if mode == "t1":
@@ -69,6 +88,22 @@ def main(mode: str = "t1", patches: str = "16,8", extra: str = "", tag: str = ""
         return
     dest = HERE / "figures" / "patch-ladder"
     dest.mkdir(parents=True, exist_ok=True)
+    if mode == "t3":
+        try:
+            vol.listdir("data/mnist")
+        except modal.exception.NotFoundError:
+            with vol.batch_upload() as up:
+                up.put_directory(MNIST_DATA, "data/mnist")
+        for name, c in [(n, t3.spawn(n)) for n in T3]:
+            try:
+                r = c.get()
+            except Exception as e:
+                print(f"{name} failed: {e!r}", flush=True)
+                continue
+            print(f"{name}:\n{r.pop('log')}", flush=True)
+            for f, data in r.items():
+                (dest / f).write_bytes(data)
+        return
     for p, c in [(p, t2.spawn(int(p), f"p{p}{tag}", extra, tests)) for p in patches.split(",")]:
         try:
             r = c.get()
