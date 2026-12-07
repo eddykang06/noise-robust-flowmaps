@@ -260,7 +260,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
   PR; pilot A (10% clean, memorization) and B (all 80 clean, learnability), 1 × H100 each, cap $20. Foreground
   filter: keep a tile if ≥ f of its pixels exceed m0 + 3s (f picked from 10/25/50%, default 25%). Lead review:
   train.dihedral approved (note: 90° rotations swap the weak sCMOS row/column patterns: harmless, not exactly
-  i.i.d.); tiles are cropped per batch from the stored fields (kept positions only), not materialized.
+  i.i.d.); tiles are cropped per batch from the stored fields (kept positions only), not materialized. Input
+  scaling: one global affine map after GAT, the clean train fields' 0.5–99.5th percentiles to [−1, 1], σ scaled alike.
 - 2026-12-07: x-prediction (brief, human): W2S input-scaling check 62072170; `model.prediction: x` on branch
   claude/x-prediction (d8306cc, off by default); checks 62072289 (CPU), 62072290 (GPU), 62072291 (parity vs main
   2971f40). Then arm A on Modal from that branch, only the prediction changed (≈ $7, cap $10, 1 × H100).
@@ -667,6 +668,10 @@ memorization is untested. Human decision (brief, 2026-12-07): x-prediction as a 
 O2 smoke 62030696 cancelled (human, 2026-12-07); .wt/cifar-cleanup is free.
 
 ## Blocked on
+
+**Known gap (lead, 2026-12-07):** `final_eval`'s `nn_references` reads `observed.x`, which the lazy Hagen
+`Tiles` set refuses; it fails loudly on Hagen. Fine for the pilot (its own evaluation crops tiles); must work before
+the real four-arm runs.
 
 **W2S pilot arm A did not learn the data (2026-12-07; Modal ap-g5qvInWsru6V02yMF5As0U, 1 × H100, batch 32, 20k steps, 0.248 s/step, $7.36; pilot total $8.13).** Samples are blocky 16 × 16-px colour noise (the patch-16 token grid), not cells (`figures/w2s-pilot/nearest-A-step20000-{1,8}step.png`). DINOv2 nn similarity to training tiles 0.33–0.52 at every snapshot, far below the test baseline (median 0.907, IQR 0.884–0.923); none > 0.95; FID vs test 215 → 352 (1 step) and 313 → 419 (8 steps) from 5k to 20k; 8-step energy distance diverges (19 → 875). So memorization is untested, not refuted: the model never fit the distribution. A second likely cause (62072170, `figures/w2s-pilot/scaling.json`): the per-channel z-score left the input far from unit scale (background −0.5 to −0.9, p99 3.6–8.6, max 12.7–22.0; up to 61% of pixels near the bottom). Likely cause: velocity prediction on 768-dim pixel patches (16 × 16 × 3), which pixel-space work (Pixel MeanFlow, JiT) replaces by x-prediction; also 640k samples only. Next step needs the human: x-prediction (a model change) or a smaller patch, or Hagen 20x instead.
 
