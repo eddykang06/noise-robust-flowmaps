@@ -1,0 +1,35 @@
+{
+ "name": "p8",
+ "k": 8,
+ "steps": 3000,
+ "batch": 8,
+ "extra": [
+  "data.average=2",
+  "model.input_size=256",
+  "model.patch_size=8"
+ ],
+ "run": "/vol/out/diag/hagen-overfit-p8/noise_robust_imf-s42-265e3a46",
+ "flat_image_mse": 0.21851,
+ "ema": {
+  "attn_scale_rms": 0.00121,
+  "nearest_mse@1": {
+   "median": 0.31319,
+   "max": 0.31755
+  },
+  "nearest_mse@8": {
+   "median": 0.34898,
+   "max": 0.36616
+  }
+ },
+ "net": {
+  "attn_scale_rms": 0.01134,
+  "nearest_mse@1": {
+   "median": 0.12863,
+   "max": 0.13628
+  },
+  "nearest_mse@8": {
+   "median": 0.19561,
+   "max": 0.21141
+  }
+ }
+}

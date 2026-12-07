@@ -687,6 +687,12 @@ patch at t = 1: 13%, 0.13%, 0.001% of the patch's own. LayerScale gates start at
 opens them slowly; h and class reach patch tokens only through attention, so the Hagen output is the same at t = 1
 and 0.5. Patch dim is not the discriminator. No porting bug. T2 (patch 16 and 8 on 2 x 2-averaged 256, 8 tiles,
 3k steps) launched 12:55. Human: no four-arm launch; report the winning patch with a cost estimate and stop.
+**T2 and the LayerScale check (Modal, 2026-12-07; `figures/patch-ladder/`): no setting overfits 8 tiles in 3k steps.**
+2 x 2-averaged 256, 8 tiles, batch 8, lr 1e-4, x-pred. Nearest-tile MSE at 1 step (flat-image baseline 0.219), EMA /
+online: patch 16 0.311 / 0.163, patch 16 + layerscale_init 0.1 0.310 / 0.166, patch 8 0.313 / 0.129; attn_scale
+(online) 0.011, 0.108, 0.011. EMA (0.9999) keeps 74% of the init at 3k steps: flat grey. Online samples learn the
+intensity histogram but stay independent patch blocks, also with the gates opened. Step time (batch 8): patch 16
+0.144 s, patch 8 0.225 s. Diagnostics spend $2.68 of $10. No setting can be recommended yet.
 **GMM paused (human, 2026-12-07 13:21):** app ap-iQnog2G3OVMrzPwMoiDlmp stopped so the H100 diagnostics get GPUs
 (the workspace runs about 4-5 GPUs at once). Partial runs resume bitwise from their checkpoints: plain s42 and s43 at
 60k, plain s44 and adaptive s42 at 40k; 11 runs not started. Relaunch all 15 calls after the diagnostics. Caveat on arm 3

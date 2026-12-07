@@ -1,0 +1,36 @@
+{
+ "name": "p16-ls0.1",
+ "k": 8,
+ "steps": 3000,
+ "batch": 8,
+ "extra": [
+  "data.average=2",
+  "model.input_size=256",
+  "model.patch_size=16",
+  "model.layerscale_init=0.1"
+ ],
+ "run": "/vol/out/diag/hagen-overfit-p16-ls0.1/noise_robust_imf-s42-76561cbd",
+ "flat_image_mse": 0.21851,
+ "ema": {
+  "attn_scale_rms": 0.10079,
+  "nearest_mse@1": {
+   "median": 0.31039,
+   "max": 0.31262
+  },
+  "nearest_mse@8": {
+   "median": 0.27181,
+   "max": 0.28184
+  }
+ },
+ "net": {
+  "attn_scale_rms": 0.10775,
+  "nearest_mse@1": {
+   "median": 0.16618,
+   "max": 0.18063
+  },
+  "nearest_mse@8": {
+   "median": 0.17504,
+   "max": 0.20125
+  }
+ }
+}
