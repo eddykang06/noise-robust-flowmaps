@@ -37,6 +37,6 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-from nrfm.datasets import cifar10, fmd, imagenet, mnist, spiral  # noqa: E402
+from nrfm.datasets import cifar10, fmd, gmm, imagenet, mnist, spiral  # noqa: E402
 
-DATASETS = {"spiral": spiral, "mnist": mnist, "imagenet": imagenet, "fmd": fmd, "cifar10": cifar10}
+DATASETS = {"spiral": spiral, "mnist": mnist, "imagenet": imagenet, "fmd": fmd, "cifar10": cifar10, "gmm": gmm}

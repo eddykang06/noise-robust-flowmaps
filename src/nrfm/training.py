@@ -112,8 +112,11 @@ def samples(net, cfg: Config, ref: Batch) -> dict:
 
 
 def evaluate(net, cfg: Config, ref: Batch) -> dict:
-    """Scores the samples of every sampler step count against the reference."""
-    return METRICS[cfg.metric["name"]](cfg, samples(net, cfg, ref), ref)
+    """Scores the samples of every sampler step count against the reference; a dataset with a known exact flow map
+    (`exact_scores`, e.g. gmm) adds the network's error against it."""
+    out = METRICS[cfg.metric["name"]](cfg, samples(net, cfg, ref), ref)
+    exact = getattr(DATASETS[cfg.data["name"]], "exact_scores", None)
+    return out | exact(net, cfg) if exact else out
 
 
 def draw(net, cfg: Config, eps, steps: int, y, omega: float):

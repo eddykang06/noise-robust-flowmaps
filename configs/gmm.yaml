@@ -1,0 +1,89 @@
+# Loss weighting on a toy with an exact flow map (brief, 2026-12-07): noise-robust iMF on a 2D two-mode GMM
+# (src/nrfm/datasets/gmm.py), whose velocity is closed-form, so every evaluation also scores the network against the
+# exact flow map (map_mse@k, u_mse by t bin). 33% clean, the rest Gaussian with sigma^2 ~ U[0, 1]. Arms are overrides:
+# objective.norm_p=1 (per-sample adaptive, a diagnostic exception), objective.weighting=inverse_variance, and clean
+# controls corruption.clean_frac=1.0. Budget as the spiral toy (configs/noise_robust_imf.yaml); 5 evaluation points.
+seed: 42
+out_root: $NRFM_OUT       # run directories; scripts/train.sbatch sets NRFM_OUT
+runs_dir: runs            # <slug>.jsonl evaluation records, relative to the repo root
+
+data:
+  name: gmm               # two modes at (+-1, 0), std 0.25
+  n: 100000               # toy: fixed training-set size
+  keep_noisy: true        # false drops corrupted samples (clean-only training)
+                          # sigma_hat: <labels.pt> trains noisy points on estimated sigma
+                          # (scripts/estimate_sigma.py); unset = true sigma
+
+corruption:               # src/nrfm/corrupt.py
+  clean_frac: 0.33
+  ops: [{name: additive, noise: gaussian, var_max: 1.0}]   # sigma^2 ~ U[0, 1] per noisy sample
+
+model:
+  name: mlp               # toy analogue of imfDiT (src/nrfm/models/)
+  dim: 2
+  hidden: 256             # toy
+  depth: 6                # toy: shared blocks = depth - aux_head_depth
+  aux_head_depth: 2       # toy (iMF: 8)
+  num_classes: 0          # unconditional: only the null class
+
+objective:
+  name: noise_robust_imf  # noisy samples train only above their noise level (src/nrfm/objectives/noise_robust_imf.py)
+  P_mean: -0.4            # official iMF (t, r) sampling
+  P_std: 1.0
+  data_proportion: 0.5    # share of each batch with r = t
+  cfg_beta: 1.0           # omega density ~ omega^-beta (guidance only)
+  class_dropout_prob: 0.1 # guidance only
+  norm_p: 0.0             # plain squared error: keeps the ambient target unbiased
+  norm_eps: 0.01
+  guidance: false         # true: class-conditional with classifier-free guidance, as iMF
+  t_margin: 0.05          # noisy samples train only at t > sigma / (1 + sigma) + t_margin
+
+sampler:
+  name: imf
+  steps: [1, 2]           # each step count is evaluated
+  omega: 1.0
+  t_min: 0.0
+  t_max: 1.0
+
+metric:
+  name: wasserstein2       # exact, by linear assignment: O(n^3) in n_samples
+  n_samples: 4096
+
+final_eval:               # scripts/eval/final_eval.py; not part of run_id
+  n_samples: 4096         # W2 by assignment: O(n^3)
+  class_balanced: false   # true: as many samples per arm (class-conditional runs)
+  steps: [1, 2]
+  omega: [1.0]
+  interval: [0.0, 1.0]       # guidance interval [t_min, t_max]
+  reference: 20251203     # seed of the fresh reference samples, the same for every run
+  metrics: [wasserstein2, nn_similarity]
+  nn_features: raw              # nearest-neighbour similarity to the training set (src/nrfm/similarity.py)
+  nn_threshold: 0.95
+
+train:
+  steps: 100000           # toy: synthetic-experiment budget (human, 2026-11-18; was 50k)
+  batch_size: 1024
+  lr: 1.0e-4
+  adam_b2: 0.95
+  warmup_steps: 100       # toy
+  ema: 0.9999
+  precision: fp32
+  log_every: 1000
+  eval_every: 20000       # 5 evaluation points
+
+sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
+  name: mlp               # flat data
+  prior: flow_schedule     # training noise levels: t as the objective draws it, sigma = t/(1-t);
+                          # or log_uniform / uniform_t on [sigma_min, sigma_max]
+  max_steps: 200000       # train until the validation error plateaus (src/nrfm/sigma_estimator.fit):
+  min_steps: 5000
+  eval_every: 1000        # score the EMA weights on the held-out 10% every eval_every steps;
+  patience: 20            # stop after patience evaluations without a relative improvement
+  min_delta: 0.01         # above min_delta, and keep the best weights
+  batch: 1024
+  lr: 1.0e-3
+  ema: 0.999              # EMA decay of the weights; the best EMA weights score and label
+  sigma_min: 0.01         # support of the log_uniform and uniform_t priors
+  sigma_max: 2.0
+  uncertainty: false      # true: also predict s, Gaussian likelihood in log sigma
+  eval_batch: 131072      # points per forward pass when scoring and labelling

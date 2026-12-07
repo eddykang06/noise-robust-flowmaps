@@ -25,7 +25,15 @@ experiment, not a correction: the target is unbiased only for Gaussian observati
 place of e - x: the guided target is v_hat + (1 - 1/omega)(v_cond - v_uncond). The guidance term
 is the network's own prediction at z_t, so E[target | z_t] is iMF's guided target and the
 ambient target stays unbiased; noisy samples still train only above their noise level.
+
+`weighting: inverse_variance` (off by default) weights each sample by 1 / Var(target | t, sigma), estimated as the
+running mean (decay RUNNING) of its squared residual in its (t, sigma) bin (T_BINS uniform bins in t; sigma = 0 and
+SIGMA_EDGES bins), normalised to mean 1 over the batch's valid samples, without gradient. It depends only on (t, sigma),
+so the minimiser stays E[target | z_t] (unlike the per-sample adaptive weight, norm_p > 0). The running means live per
+network instance and are not checkpointed: a resumed run re-estimates them.
 """
+
+import weakref
 
 import torch
 
@@ -33,6 +41,30 @@ from nrfm.data import Batch
 from nrfm.objectives.imf import (adp_wt_fn, compound, cond_drop, guidance_fn, sample_cfg_interval,
                                 sample_cfg_scale, sample_tr, v_cond_fn)
 from nrfm.path import bcast, sq_err
+
+T_BINS, SIGMA_EDGES, RUNNING = 10, (0.25, 0.5, 0.75), 0.99
+_running = weakref.WeakKeyDictionary()   # network -> running mean squared residual per (t, sigma) bin
+
+
+def bin_of(t: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
+    """The (t, sigma) bin of each sample: T_BINS bins in t times (sigma = 0, then the SIGMA_EDGES intervals)."""
+    tb = (t * T_BINS).long().clamp(0, T_BINS - 1)
+    sb = torch.where(sigma > 0, 1 + torch.bucketize(sigma, torch.tensor(SIGMA_EDGES, device=sigma.device)), 0)
+    return tb * (len(SIGMA_EDGES) + 2) + sb
+
+
+@torch.no_grad()
+def inverse_variance(net, err: torch.Tensor, t, sigma, valid) -> torch.Tensor:
+    """Per-sample weights 1 / running mean of err in the sample's bin, mean 1 over the valid samples."""
+    bins = bin_of(t, sigma)
+    n = T_BINS * (len(SIGMA_EDGES) + 2)
+    mean = _running.setdefault(net, torch.full((n,), float("nan"), device=err.device))
+    count = torch.bincount(bins[valid], minlength=n)
+    batch_mean = torch.bincount(bins[valid], err[valid], minlength=n) / count.clamp_min(1)
+    seen = count > 0
+    mean[seen] = torch.where(mean[seen].isnan(), batch_mean[seen], RUNNING * mean[seen] + (1 - RUNNING) * batch_mean[seen])
+    w = torch.where(valid, 1 / mean[bins].clamp_min(1e-12), 0.0)
+    return w / w[valid].mean()
 
 
 def ambient_noising(y, sigma, t, e):
@@ -46,7 +78,11 @@ def ambient_noising(y, sigma, t, e):
 
 def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
          cfg_beta: float, class_dropout_prob: float, norm_p: float, norm_eps: float,
-         guidance: bool, t_margin: float, nongaussian: str = "refuse"):
+         guidance: bool, t_margin: float, nongaussian: str = "refuse", weighting: str = "none"):
+    if weighting not in ("none", "inverse_variance"):
+        raise ValueError(f"objective.weighting is none or inverse_variance, not {weighting!r}")
+    if weighting != "none" and norm_p != 0:
+        raise ValueError("objective.weighting replaces the adaptive weight: set norm_p to 0")
     if nongaussian not in ("refuse", "as_gaussian"):
         raise ValueError(f"objective.nongaussian is refuse or as_gaussian, not {nongaussian!r}")
     if nongaussian == "refuse" and batch.nongaussian is not None and batch.nongaussian.any():
@@ -74,4 +110,6 @@ def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
     loss_u = adp_wt_fn(sq_err(V, target, batch.mask), norm_p, norm_eps)
     loss_v = adp_wt_fn(sq_err(v, target, batch.mask), norm_p, norm_eps)
     per_sample = torch.where(valid, loss_u + loss_v, 0.0)
+    if weighting == "inverse_variance":
+        per_sample = per_sample * inverse_variance(net, (loss_u + loss_v).detach(), t, sigma, valid)
     return per_sample.mean(), {"valid": valid.float().mean()}
