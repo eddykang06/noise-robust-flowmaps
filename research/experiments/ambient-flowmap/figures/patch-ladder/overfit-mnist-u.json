@@ -1,0 +1,20 @@
+{
+ "name": "mnist-u",
+ "config": "configs/mnist.yaml",
+ "k": 8,
+ "steps": 3000,
+ "batch": 8,
+ "extra": [
+  "objective.guidance=false"
+ ],
+ "run": "/vol/out/diag/overfit-mnist-u/imf-s42-a536684d",
+ "flat_mse": 0.30819,
+ "nearest_mse@1": {
+  "median": 0.30991,
+  "max": 0.5977
+ },
+ "nearest_mse@8": {
+  "median": 0.40302,
+  "max": 0.81774
+ }
+}

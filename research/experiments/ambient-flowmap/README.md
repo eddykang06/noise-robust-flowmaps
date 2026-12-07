@@ -693,6 +693,12 @@ online: patch 16 0.311 / 0.163, patch 16 + layerscale_init 0.1 0.310 / 0.166, pa
 (online) 0.011, 0.108, 0.011. EMA (0.9999) keeps 74% of the init at 3k steps: flat grey. Online samples learn the
 intensity histogram but stay independent patch blocks, also with the gates opened. Step time (batch 8): patch 16
 0.144 s, patch 8 0.225 s. Diagnostics spend $2.68 of $10. No setting can be recommended yet.
+**T3 (Modal, online weights, 8 samples, 3k steps, batch 8, lr 1e-4): the positive control fails too.** Nearest-sample
+MSE vs flat baseline: MNIST x-pred 0.313 (1 step) vs 0.308, MNIST u-pred 0.310 vs 0.308, Hagen patch 16 plain flow
+matching (layerscale 0.1, 50-step Euler) 0.165 vs 0.219. All samples are independent per-patch blocks, MNIST
+included (`figures/patch-ladder/overfit-{mnist-x,mnist-u,hagen-fm-p16}.png`). The 3k-step protocol cannot separate a
+Hagen bug from under-training: at this lr and length this DiT has not learned cross-token structure for any data.
+Diagnostics spend $5.44 of $10.
 **GMM paused (human, 2026-12-07 13:21):** app ap-iQnog2G3OVMrzPwMoiDlmp stopped so the H100 diagnostics get GPUs
 (the workspace runs about 4-5 GPUs at once). Partial runs resume bitwise from their checkpoints: plain s42 and s43 at
 60k, plain s44 and adaptive s42 at 40k; 11 runs not started. Relaunch all 15 calls after the diagnostics. Caveat on arm 3

@@ -1,0 +1,21 @@
+{
+ "name": "mnist-x",
+ "config": "configs/mnist.yaml",
+ "k": 8,
+ "steps": 3000,
+ "batch": 8,
+ "extra": [
+  "objective.guidance=false",
+  "model.prediction=x"
+ ],
+ "run": "/vol/out/diag/overfit-mnist-x/imf-s42-d0cb8dc2",
+ "flat_mse": 0.30819,
+ "nearest_mse@1": {
+  "median": 0.31345,
+  "max": 0.4829
+ },
+ "nearest_mse@8": {
+  "median": 0.40045,
+  "max": 0.69235
+ }
+}

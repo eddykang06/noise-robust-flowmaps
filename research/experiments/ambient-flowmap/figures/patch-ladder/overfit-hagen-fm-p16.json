@@ -1,0 +1,23 @@
+{
+ "name": "hagen-fm-p16",
+ "config": "configs/hagen.yaml",
+ "k": 8,
+ "steps": 3000,
+ "batch": 8,
+ "extra": [
+  "data.clean_frac=0.1",
+  "data.keep_noisy=false",
+  "train.dihedral=false",
+  "data.average=2",
+  "model.input_size=256",
+  "model.patch_size=16",
+  "model.layerscale_init=0.1",
+  "objective.data_proportion=1.0"
+ ],
+ "run": "/vol/out/diag/overfit-hagen-fm-p16/noise_robust_imf-s42-541adc0f",
+ "flat_mse": 0.21851,
+ "nearest_mse@50": {
+  "median": 0.16537,
+  "max": 0.19602
+ }
+}
