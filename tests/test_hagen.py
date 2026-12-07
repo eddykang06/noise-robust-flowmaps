@@ -15,7 +15,7 @@ from nrfm.objectives import OBJECTIVES
 from nrfm.sigma_estimator import fingerprint, fit
 from nrfm.training import build_dataset, dihedral
 
-SIZE, TILE, STRIDE = 128, 32, 16
+SIZE, TILE, STRIDE = 256, 32, 16   # 64 px split thumbnails: chance phase-correlation peaks stay below OVERLAP
 SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "model.input_size=32", "model.patch_size=8",
          "sigma_estimator.batch=16", "sigma_estimator.eval_batch=32", "sigma_estimator.max_steps=3",
          "sigma_estimator.min_steps=0", "sigma_estimator.eval_every=3", "sigma_estimator.patience=1"]
