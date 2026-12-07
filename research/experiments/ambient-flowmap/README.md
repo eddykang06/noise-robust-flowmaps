@@ -699,6 +699,9 @@ matching (layerscale 0.1, 50-step Euler) 0.165 vs 0.219. All samples are indepen
 included (`figures/patch-ladder/overfit-{mnist-x,mnist-u,hagen-fm-p16}.png`). The 3k-step protocol cannot separate a
 Hagen bug from under-training: at this lr and length this DiT has not learned cross-token structure for any data.
 Diagnostics spend $5.44 of $10.
+**MNIST positive control at 5k steps (main's config, batch 64; `figures/mnist-timescale/digits-net-5000.png`):** still
+patch-grid noise. Online FID 824 (1 step) / 602 (2 steps), class accuracy 16-17% (chance 10%), attn_scale 0.021;
+EMA FID 1602, accuracy 10%. Our pipeline has no verified from-scratch pixel success; the timescale is beyond 5k steps.
 **Inverse-variance PR #22** (https://github.com/eddykang06/noise-robust-flowmaps/pull/22, claude/inverse-variance
 ea6a846 off main 2971f40): objective.weighting: inverse_variance only; Modal suites CPU 180 passed / 15 skipped, L4
 195 passed. **MNIST timescale** (configs/mnist.yaml as on main, Modal H100, 14:09): 0.415 s/step at batch 64 (fp32,
