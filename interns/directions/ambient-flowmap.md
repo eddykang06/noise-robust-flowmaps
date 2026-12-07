@@ -36,8 +36,13 @@ reasonable, Hagen is the dataset; W2S is dropped (its pipeline work stays on the
    page, noisy = low-SNR page of the same field, GAT, one σ per image, no gain correction beyond what the
    diagnostics already fit. De-duplicate overlapping fields first (the 42 pairs with phase-correlation
    peak > 0.1: overlapping fields go to the same split); then 80 train / 20 test fields. 512² tiles,
-   stride 64, 8 dihedral symmetries; test tiles at stride 64. Background filter as for W2S (drop a tile
-   if its mean < m0 + 3s), one channel. Report the tile counts.
+   stride 64, 8 dihedral symmetries; test tiles at stride 64. Report the tile counts.
+   Background filter (human): drop tiles that are mostly black or mostly background, not only dim ones.
+   A pixel is foreground if it is above m0 + 3s (m0 = background mode, s = robust background spread, as
+   for W2S); keep a tile only if its foreground fraction is at least f. Decide from the tile's own
+   observed image (noisy tiles from the noisy image after a small smoothing, never from its clean pair).
+   Before the pilot, show the human kept and dropped examples near the cut for f = 10%, 25% and 50%, with
+   tile counts; the human picks f (25% if no answer). Apply the same rule to train and test tiles.
 2. Model: x-prediction as a model option (as in pixel MeanFlow / JiT): the network outputs x̂ and
    u = (z − x̂)/t; objectives, noise-robust target and loss unchanged. Off by default: every existing
    config and run id stays bitwise identical; test that, and that x-prediction is an exact
