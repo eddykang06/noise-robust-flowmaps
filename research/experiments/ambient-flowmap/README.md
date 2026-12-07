@@ -699,6 +699,10 @@ matching (layerscale 0.1, 50-step Euler) 0.165 vs 0.219. All samples are indepen
 included (`figures/patch-ladder/overfit-{mnist-x,mnist-u,hagen-fm-p16}.png`). The 3k-step protocol cannot separate a
 Hagen bug from under-training: at this lr and length this DiT has not learned cross-token structure for any data.
 Diagnostics spend $5.44 of $10.
+**Inverse-variance PR #22** (https://github.com/eddykang06/noise-robust-flowmaps/pull/22, claude/inverse-variance
+ea6a846 off main 2971f40): objective.weighting: inverse_variance only; Modal suites CPU 180 passed / 15 skipped, L4
+195 passed. **MNIST timescale** (configs/mnist.yaml as on main, Modal H100, 14:09): 0.415 s/step at batch 64 (fp32,
+JVP, guidance), so the 50-min cap reaches about 7k steps; GMM paused again 14:08 for the GPU.
 **GMM paused (human, 2026-12-07 13:21):** app ap-iQnog2G3OVMrzPwMoiDlmp stopped so the H100 diagnostics get GPUs
 (the workspace runs about 4-5 GPUs at once). Partial runs resume bitwise from their checkpoints: plain s42 and s43 at
 60k, plain s44 and adaptive s42 at 40k; 11 runs not started. Relaunch all 15 calls after the diagnostics. Caveat on arm 3
