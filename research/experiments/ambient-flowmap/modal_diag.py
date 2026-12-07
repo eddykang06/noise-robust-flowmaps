@@ -7,6 +7,7 @@ weights are uploaded to it once.
 per H100 call, 8 fixed tiles, 3000 steps, batch 8; 1- and 8-step samples next to the tiles.
 `--mode t3`: overfit.py on online weights: MNIST x-pred and u-pred (patch 4, unconditional), and the Hagen tiles at
 patch 16 with plain flow matching (objective.data_proportion=1) sampled by a 50-step Euler ODE; 8 samples, 3k steps.
+`--mode t4`: mnist_timescale.py, configs/mnist.yaml as on main, scored every 5k steps up to 30k (50-min timeout).
 Cost bound from the timeouts at ~$4.6/h per H100 container: t1 15 min CPU (~$0.1); t2 40 min per patch ($3.1).
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_diag.py --mode t1"""
 import subprocess
@@ -32,7 +33,8 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
          .add_local_file(HERE / "token_mixing.py", "/opt/diag/token_mixing.py")
          .add_local_file(HERE / "hagen_overfit.py", "/opt/diag/hagen_overfit.py")
-         .add_local_file(HERE / "overfit.py", "/opt/diag/overfit.py"))
+         .add_local_file(HERE / "overfit.py", "/opt/diag/overfit.py")
+         .add_local_file(HERE / "mnist_timescale.py", "/opt/diag/mnist_timescale.py"))
 MNIST_DATA = "/n/data1/hms/dbmi/zitnik/lab/users/edk005/nrfm-data/mnist"
 HAGEN_256 = "data.clean_frac=0.1 data.keep_noisy=false train.dihedral=false data.average=2 model.input_size=256"
 T3 = {"mnist-x": ("configs/mnist.yaml", "objective.guidance=false model.prediction=x"),
@@ -74,6 +76,18 @@ def t3(name):
             **{p.name: p.read_bytes() for p in out.glob(f"overfit-{name}.*")}}
 
 
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=50 * 60, cpu=4, memory=32768)
+def t4(steps):
+    """MNIST positive-control timescale; each scored point is committed as it lands (the timeout bounds the cost)."""
+    import os
+    import sys
+    os.chdir("/repo")
+    sys.path.insert(0, "/opt/diag")
+    from mnist_timescale import main as timescale
+    for _ in timescale(Path("/vol/out/diag/mnist-timescale"), steps):
+        vol.commit()
+
+
 @app.local_entrypoint()
 def main(mode: str = "t1", patches: str = "16,8", extra: str = "", tag: str = "", tests: str = ""):
     if mode == "t1":
@@ -88,6 +102,12 @@ def main(mode: str = "t1", patches: str = "16,8", extra: str = "", tag: str = ""
         return
     dest = HERE / "figures" / "patch-ladder"
     dest.mkdir(parents=True, exist_ok=True)
+    if mode == "t4":
+        try:
+            t4.remote(30000)
+        except Exception as e:
+            print(f"t4 ended: {e!r}", flush=True)
+        return
     if mode == "t3":
         try:
             vol.listdir("data/mnist")
