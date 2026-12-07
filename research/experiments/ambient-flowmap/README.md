@@ -90,6 +90,8 @@ pixels are dim background where the GAT does not stabilize (std 0.6–0.8 below 
 
 **W2S per-frame gain (62038567, w2s_gain.py; lead):** offset-removed signal, gain fitted on bright pixels per frame. Std 3.1–4.0% (1–99%: 0.92–1.09), mostly jitter (detrended 3.0–3.1%; lag-1 −0.20 to 0.24); channel 0 also drifts −8.7% over 400 frames (bleaching). Share of per-pixel temporal variance: median 0.5–1.0%, worst FOV ≤ 5.3% on bright pixels; cross-channel correlation 0.05–0.16. Negligible next to photon noise: left uncorrected.
 
+**W2S tiles (62040787, w2s_tiles.py; lead's spec so far):** validation FOVs 22, 41, 50, 66; clean FOVs 2, 13, 39, 48, 49, 61, 71, 78 (seed 0); 68 noisy. 64² tiles: clean 14,400 (1,800 positions × 8), each noisy k 122,400, validation 256, test 2,560. The background filter (3 × the noise-model std of a background tile mean) drops 0% of clean, validation and test tiles and ≤ 0.05% of noisy ones: its tolerance (≈ 0.02 codes on the averages) is far below the real tile-to-tile background variation, so visibly empty tiles are kept (`figures/micro-diag/w2s-tiles.png`).
+
 **Recommendation: W2S as the main microscopy dataset; FMD secondary.** The deciding item is the clean reference
 (6): W2S's is ~10× less noisy, with negligible bleaching bias and drift. On Gaussianity (3) both are photon-starved
 at the median after the correction; W2S's kurtosis stays ≤ 0.55 against FMD's up to 5.9 (zebrafish), and its

@@ -1,0 +1,153 @@
+{
+ "seed": 0,
+ "validation_fovs": [
+  22,
+  41,
+  50,
+  66
+ ],
+ "clean_fovs": [
+  2,
+  13,
+  39,
+  48,
+  49,
+  61,
+  71,
+  78
+ ],
+ "n_noisy_fovs": 68,
+ "noisy_blocks_example": {
+  "1": {
+   "2": [
+    330,
+    332
+   ],
+   "4": [
+    332,
+    336
+   ],
+   "8": [
+    336,
+    344
+   ],
+   "1": [
+    344,
+    345
+   ]
+  }
+ },
+ "background_codes": [
+  107.53,
+  110.85,
+  115.62
+ ],
+ "tolerance_codes": {
+  "clean": [
+   0.016,
+   0.022,
+   0.03
+  ],
+  "validation": [
+   0.016,
+   0.022,
+   0.03
+  ],
+  "test": [
+   0.016,
+   0.022,
+   0.03
+  ],
+  "noisy_k1": [
+   0.313,
+   0.442,
+   0.598
+  ],
+  "noisy_k2": [
+   0.222,
+   0.312,
+   0.423
+  ],
+  "noisy_k4": [
+   0.157,
+   0.221,
+   0.299
+  ],
+  "noisy_k8": [
+   0.111,
+   0.156,
+   0.211
+  ]
+ },
+ "splits": {
+  "clean": {
+   "images": 8,
+   "scenes": 8,
+   "tiles_before": 14400,
+   "tiles_after": 14400,
+   "dropped_pct": 0.0,
+   "distinct_positions_after": 1800,
+   "symmetries": 8
+  },
+  "noisy_k1": {
+   "images": 68,
+   "scenes": 68,
+   "tiles_before": 122400,
+   "tiles_after": 122344,
+   "dropped_pct": 0.05,
+   "distinct_positions_after": 15293,
+   "symmetries": 8
+  },
+  "noisy_k2": {
+   "images": 68,
+   "scenes": 68,
+   "tiles_before": 122400,
+   "tiles_after": 122368,
+   "dropped_pct": 0.03,
+   "distinct_positions_after": 15296,
+   "symmetries": 8
+  },
+  "noisy_k4": {
+   "images": 68,
+   "scenes": 68,
+   "tiles_before": 122400,
+   "tiles_after": 122400,
+   "dropped_pct": 0.0,
+   "distinct_positions_after": 15300,
+   "symmetries": 8
+  },
+  "noisy_k8": {
+   "images": 68,
+   "scenes": 68,
+   "tiles_before": 122400,
+   "tiles_after": 122400,
+   "dropped_pct": 0.0,
+   "distinct_positions_after": 15300,
+   "symmetries": 8
+  },
+  "validation": {
+   "images": 4,
+   "scenes": 4,
+   "tiles_before": 256,
+   "tiles_after": 256,
+   "dropped_pct": 0.0,
+   "distinct_positions_after": 256,
+   "symmetries": 1
+  },
+  "test": {
+   "images": 40,
+   "scenes": 40,
+   "tiles_before": 2560,
+   "tiles_after": 2560,
+   "dropped_pct": 0.0,
+   "distinct_positions_after": 2560,
+   "symmetries": 1
+  }
+ },
+ "distinct_scenes": {
+  "train_clean": 8,
+  "train_noisy": 68,
+  "validation": 4,
+  "test": 40
+ }
+}
