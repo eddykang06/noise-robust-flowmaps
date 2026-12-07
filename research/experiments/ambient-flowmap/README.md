@@ -126,6 +126,8 @@ not used. `figures/candidates/{hagen,emdiffuse}-{crops,pairs}.png`, `{hagen,emdi
 
 **Hagen actin lag-1 0.33 explained (62050141, hagen_lag.py; `figures/candidates/hagen-nps.png`):** the noise is white (low-exposure background, 2–37% of each field: lag-1 h/v 0.025/0.019, lag-2 0.018/0.015, all ≤ 0.04; flat spectrum, high/low-frequency power 0.95; a weak row/column pattern, 2× power on the axis lines). The residual's correlation is signal mismatch: on bright pixels lag-1 0.29 = lag-2 0.29 (no decay with lag) even with α, β fitted on bright pixels; 0.03 on background. So it is a rescale (signal-model) artefact, not correlated noise. The high-exposure background's 0.27 (also flat with lag) is faint real signal, not camera noise.
 
+**Hagen actin long vs short exposure (62057674, hagen_exposure.py):** saturation negligible (≤ 0.0004% of pixels; 0.03% of 256² tiles). Relation short ≈ 0.030 × long, intercept ≈ 0, but bent (mid-bright deciles −10 to −13% off the line; dim deciles unreliable). Distribution after the best linear rescale: quantiles within 0.7% of the dynamic range up to q0.8, up to 4.4% at q0.999: a small real shift in the brightest tail, not saturation.
+
 **Recommendation: Hagen 20x actin** as the W2S replacement, with mito as a clean-only second channel or dropped:
 13× W2S's pixel area, 256² crops hold whole cells, registered pairs, near-Gaussian after GAT, one σ per image.
 Caveats: overlapping fields must be de-duplicated; empty crops need the background filter; residual lag-1 0.33
