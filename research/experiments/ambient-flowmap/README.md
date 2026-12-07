@@ -258,7 +258,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 - 2026-12-07: package layout refactor (brief): src/nrfm, scripts/eval, scripts/tools, configs/cifar10/ folded into
   its config; branch claude/pkg-layout (3aaa829). CPU suite 176 passed, 14 skipped, run ids unchanged (62058721);
   GPU suite 189 passed + 1 test-subprocess path failure (62057986), fixed in conftest, rerun 31 passed (62058720);
-  bitwise parity vs main e833c30 and old run dir + labels file load (62058900). **PR #21** opened.
+  bitwise parity vs main e833c30 and old run dir + labels file load (62058900). **PR #21** opened; lead review: no
+  issues. Keep .wt/cifar-cleanup (old layout, 96ba33e) frozen until the queued smoke 62030696 has run: it is that job's code tree.
 - 2026-12-06: real-data scope (human, brief): minimal: one dataset (W2S if the pilot passes, else Hagen 20x), one clean
   fraction, arms clean-only / naive / noise-robust / all-clean, one run each; no sweeps.
 - 2026-12-06: microscopy dataset is **W2S only** (human, brief); FMD's pipeline stays but is not reported.
