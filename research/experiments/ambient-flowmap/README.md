@@ -667,11 +667,15 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 Merged: #20 (CIFAR on iMF only) and #21 (package layout: `src/nrfm`, `scripts/eval`, `scripts/tools`).
-Real data (human scope: one dataset, one clean fraction, clean-only / naive / noise-robust / all-clean, one run each):
-the W2S memorization pilot's arm A did not learn (patch-16 pixel DiT outputs patch-grid noise; $8.13 spent), so
-memorization is untested. Human decision (brief, 2026-12-07): x-prediction as a model option
-(latents ruled out), then rerun arm A with only the prediction changed; the dataset (W2S or Hagen 20x) waits for it.
-O2 smoke 62030696 cancelled (human, 2026-12-07); .wt/cifar-cleanup is free.
+Real data is Hagen 20x actin at 512² (human, 2026-12-07); W2S dropped. **Hagen pilot launched 2026-12-07 10:14 EST**
+(Modal ap-8J0sB5dV3OtZPJ7ZM, `modal_hagen.py` + `hagen_pilot.py`, 7846bc3; tree claude/x-prediction 0ef3dbb; cap $20,
+timeout bound ~$17): arms A (8 clean fields) and B (80), 1 × H100 each, 20k steps, snapshots 5k/10k/20k, 1 and 8 steps.
+Fixed criterion in the brief. Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups),
+GAT a = 3.98, b = −403, lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
+PR suites: claude/loss-weighting CPU green (62075489, 182 passed; gmm run id pinned, 29a46af). claude/x-prediction:
+fixture fixed (f0a7896: 512 px synthetic fields; at 128–256 px chance phase-correlation peaks chained every field into
+one group; real 512 px thumbnails are safe), CPU rerun 62076039; GPU suite 62072290 and parity 62072291 pending.
+O2 smoke 62030696 cancelled (human, 2026-12-07).
 
 ## Blocked on
 
