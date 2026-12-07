@@ -63,6 +63,19 @@ def test_inverse_variance_weights_depend_only_on_the_bin_and_average_one():
     assert torch.allclose(noise_robust_imf._running[net][seen], first[seen] * (1 + (1 - noise_robust_imf.RUNNING)))
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_inverse_variance_runs_under_deterministic_algorithms_on_cuda():
+    gen = torch.Generator().manual_seed(4)
+    t, sigma, err = torch.rand(512, generator=gen), torch.rand(512, generator=gen), torch.rand(512, generator=gen)
+    valid = torch.rand(512, generator=gen) < 0.9
+    torch.use_deterministic_algorithms(True)
+    try:
+        w = noise_robust_imf.inverse_variance(torch.nn.Linear(1, 1), *(x.cuda() for x in (err, t, sigma, valid)))
+    finally:
+        torch.use_deterministic_algorithms(False)
+    assert torch.allclose(w.cpu(), noise_robust_imf.inverse_variance(torch.nn.Linear(1, 1), err, t, sigma, valid), atol=1e-6)
+
+
 def test_the_option_is_off_by_default_and_refused_with_the_adaptive_weight():
     cfg = load(CONFIG, ["slug=test", "data.n=512"])
     assert "weighting" not in cfg.objective

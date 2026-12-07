@@ -59,8 +59,9 @@ def inverse_variance(net, err: torch.Tensor, t, sigma, valid) -> torch.Tensor:
     bins = bin_of(t, sigma)
     n = T_BINS * (len(SIGMA_EDGES) + 2)
     mean = _running.setdefault(net, torch.full((n,), float("nan"), device=err.device))
-    count = torch.bincount(bins[valid], minlength=n)
-    batch_mean = torch.bincount(bins[valid], err[valid], minlength=n) / count.clamp_min(1)
+    onehot = torch.nn.functional.one_hot(bins, n).to(err.dtype) * valid[:, None]   # per-bin sums by matmul:
+    count, total = onehot.sum(0), err @ onehot                                       # bincount is nondeterministic on CUDA
+    batch_mean = total / count.clamp_min(1)
     seen = count > 0
     mean[seen] = torch.where(mean[seen].isnan(), batch_mean[seen], RUNNING * mean[seen] + (1 - RUNNING) * batch_mean[seen])
     w = torch.where(valid, 1 / mean[bins].clamp_min(1e-12), 0.0)
