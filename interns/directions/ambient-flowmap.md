@@ -35,12 +35,14 @@ Derivation (lead): given x_0 and tilde x_t, y is Gaussian, so E[hat v | x_0, til
 per dimension, with c_t = sigma^2 (1-t)^2 / t^2. [Corrected 2026-12-07: the lead's first version had c_t/(1 - c_t),
 missing the 1/(1-t)^2; the agent's derivation is right.] Hence
 Var(hat v | tilde x_t) = Var(eps - x_0 | x_t = tilde x_t) + d sigma^2/(t^2 (1 - c_t)):
-a clean part that does not depend on sigma, plus an exact noise excess. Check this numerically (Monte Carlo
-on the GMM, where the clean part is computable) and in a unit test.
+a clean part that does not depend on sigma, plus an exact noise excess. Check this numerically (Monte Carlo on a self-contained 1-D Gaussian x_0, where v is closed-form) and in a
+unit test.
 Implement a weighting option, off by default (run ids unchanged): w(t, sigma) = 1/(V_clean(t) + d sigma^2/(t^2 (1 - c_t))),
 V_clean(t) a running mean of the clean samples' (sigma = 0) per-sample loss in t bins, from past batches only
 (never the current example), normalised to mean 1 over the batch, stop-gradient. Generic: no dataset names.
-One PR to main; the human merges. Do not change the GMM runs in flight; propose the exact variant as a
+One PR to main, branched fresh from main, containing only objective.weighting: inverse_variance and its tests
+(no GMM dataset; the GMM stays on claude/loss-weighting) (human). Run its CPU and GPU suites on Modal, about
+$1-2 (human-approved, 2026-12-07); the human merges. Do not change the GMM runs in flight; propose the exact variant as a
 fourth GMM arm (cost estimate) once they finish.
 
 ## Now: nonzero LayerScale init, then one overfit check (human, 2026-12-07)
