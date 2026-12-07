@@ -14,8 +14,10 @@ on the clean train fields (their 0.5th and 99.5th GAT percentiles to -1 and 1), 
 noisy sample has sigma = 2 / (hi - lo), a clean one 0. Below the camera offset (a z + b < 0) the GAT is clipped at 0.
 
 Tiles: `data.tile` squares at `data.stride`; a tile is kept if at least `data.fg_frac` of its pixels are foreground,
-above m0 + 3 s, with m0 the mode and s 1.4826 x the median deviation below it of the train images' pixels, per kind,
-judged on the tile's own image (noisy: after a 3 x 3 mean). The kept tiles are not materialized: `build` returns a
+judged on the tile's own image. Clean: above m0 + 3 s, m0 the mode and s 1.4826 x the median deviation below it of
+the clean train pixels. Noisy: after a NOISY_SMOOTH x NOISY_SMOOTH mean, above the threshold that gives the same
+foreground-pixel share on the paired train fields (calibration only; training never sees a noisy tile's pair), so
+noisy and clean tiles of a field agree on keep/drop for 96-98% of tiles at f = 10-50% (job 62074471). The kept tiles are not materialized: `build` returns a
 `Tiles` set that crops them from the transformed fields when moved to a device; the 8 dihedral symmetries come from
 `train.dihedral`. With `corruption.ops: []`, as the noise is in the data, no corruption cache or manifest is written.
 `final_eval`'s nearest-neighbour references, which read a training set's `x`, are not supported here yet.
@@ -40,7 +42,7 @@ PIXELS = True  # pixel images (after the variance-stabilizing transform)
 ON_DEVICE = False
 URL = "https://s3.ap-northeast-1.wasabisys.com/gigadb-datasets/live/pub/10.5524/100001_101000/100888/04-actin-20x-noise1"
 FILES = {"clean": "actin-20x-noise1-highsnr.tif", "noisy": "actin-20x-noise1-lowsnr.tif"}
-SEED, TEST_FIELDS, OVERLAP = 0, 20, 0.1
+SEED, TEST_FIELDS, OVERLAP, NOISY_SMOOTH = 0, 20, 0.1, 9
 DISPLAY = (-1.0, 1.0)
 
 
@@ -133,9 +135,11 @@ def assemble():
     f = np.concatenate([gat(rescale[k][0] * high[k].astype(np.float64) + rescale[k][1], a, b)[::4, ::4].ravel()
                         for k in train])
     meta["lo"], meta["hi"] = (float(q) for q in np.quantile(f, [0.005, 0.995]))
-    meta["cut"] = {kind: mode_mad(np.concatenate([observed(transform(img[k], k, kind, meta), kind)[::4, ::4].ravel()
-                                                  for k in train]))
-                   for kind, img in (("clean", high), ("noisy", low))}
+    clean = [transform(high[k], k, "clean", meta) for k in train]
+    m0, s = mode_mad(np.concatenate([x[::4, ::4].ravel() for x in clean]))
+    share = float(np.mean([(x > m0 + 3 * s).mean() for x in clean]))
+    smoothed = np.concatenate([observed(transform(low[k], k, "noisy", meta), "noisy")[::4, ::4].ravel() for k in train])
+    meta["cut"] = {"clean": m0 + 3 * s, "noisy": float(np.quantile(smoothed, 1 - share))}
     np.save(d / "clean.npy", high)
     np.save(d / "noisy.npy", low)
     (d / "meta.json").write_text(json.dumps(meta, indent=1))
@@ -157,14 +161,13 @@ def transform(counts: np.ndarray, field: int, kind: str, meta: dict) -> np.ndarr
 
 
 def observed(x: np.ndarray, kind: str) -> np.ndarray:
-    """What the foreground test sees: the image itself, or a noisy image after a 3 x 3 mean."""
-    return ndimage.uniform_filter(x, 3) if kind == "noisy" else x
+    """What the foreground test sees: the image itself, or a noisy image after a NOISY_SMOOTH x NOISY_SMOOTH mean."""
+    return ndimage.uniform_filter(x, NOISY_SMOOTH) if kind == "noisy" else x
 
 
 def positions(x: np.ndarray, kind: str, meta: dict, tile: int, stride: int, fg_frac: float) -> np.ndarray:
     """(row, col) of the tiles of one transformed image kept by the foreground test."""
-    m0, s = meta["cut"][kind]
-    fg = observed(x, kind) > m0 + 3 * s
+    fg = observed(x, kind) > meta["cut"][kind]
     c = np.pad(fg.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     rows = np.arange(0, x.shape[0] - tile + 1, stride)
     cols = np.arange(0, x.shape[1] - tile + 1, stride)

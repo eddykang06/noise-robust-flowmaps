@@ -83,10 +83,9 @@ def test_tile_counts_and_the_filter_rule(data_root, meta):
     high = hagen.load()[0]
     k = meta["train"][0]
     x = hagen.transform(np.asarray(high[k]), k, "clean", meta)
-    m0, s = meta["cut"]["clean"]
     kept = hagen.positions(x, "clean", meta, TILE, STRIDE, 0.25)
     brute = [(i, j) for i in range(0, SIZE - TILE + 1, STRIDE) for j in range(0, SIZE - TILE + 1, STRIDE)
-             if (x[i:i + TILE, j:j + TILE] > m0 + 3 * s).mean() >= 0.25]
+             if (x[i:i + TILE, j:j + TILE] > meta["cut"]["clean"]).mean() >= 0.25]
     assert [tuple(p) for p in kept.tolist()] == brute
 
 
