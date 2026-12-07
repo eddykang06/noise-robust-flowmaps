@@ -20,7 +20,7 @@ CLEAN = "corruption.clean_frac=1.0"
 ARMS = {"plain": [], "adaptive": ["objective.norm_p=1.0"], "inverse_variance": ["objective.weighting=inverse_variance"],
         "plain-clean": [CLEAN], "adaptive-clean": ["objective.norm_p=1.0", CLEAN]}
 SEEDS = (42, 43, 44)
-TIMEOUT_MIN = 150
+TIMEOUT_MIN = 125   # measured 0.06 s/step + ~45 s per evaluation: ~105 min per run; bound 15 x 125/60 h x $1.08 = $33.8
 
 app = modal.App("nrfm-gmm-weighting")
 vol = modal.Volume.from_name("nrfm-gmm", create_if_missing=True)
