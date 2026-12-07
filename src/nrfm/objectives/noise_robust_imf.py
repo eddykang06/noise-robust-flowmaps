@@ -25,7 +25,18 @@ experiment, not a correction: the target is unbiased only for Gaussian observati
 place of e - x: the guided target is v_hat + (1 - 1/omega)(v_cond - v_uncond). The guidance term
 is the network's own prediction at z_t, so E[target | z_t] is iMF's guided target and the
 ambient target stays unbiased; noisy samples still train only above their noise level.
+
+`weighting: inverse_variance` (off by default) weights each sample by 1 / Var(v_hat | z_t), exactly decomposed as
+Var(eps - x_0 | z_t) + d c / ((1 - t)^2 (1 - c)): given x_0 and z_t the observation y is Gaussian, so v_hat has
+conditional mean (z_t - x_0) / t (the clean target's) and that per-coordinate variance. The clean part depends on t
+only and is estimated by the running mean (decay RUNNING) of past batches' clean v-losses in T_BINS bins of t; the
+noise part is exact. Weights are fixed before the batch updates the estimate, normalised to mean 1 over the valid
+samples, without gradient, and the same for both terms: they depend on (t, sigma) and past batches only, so the
+minimiser stays E[v_hat | z_t] (unlike the per-sample adaptive weight, norm_p > 0). The running means live per
+network instance and are not checkpointed: a resumed run re-estimates them.
 """
+
+import weakref
 
 import torch
 
@@ -33,6 +44,47 @@ from nrfm.data import Batch
 from nrfm.objectives.imf import (adp_wt_fn, compound, cond_drop, guidance_fn, sample_cfg_interval,
                                 sample_cfg_scale, sample_tr, v_cond_fn)
 from nrfm.path import bcast, sq_err
+
+T_BINS, RUNNING = 10, 0.99
+_clean = weakref.WeakKeyDictionary()   # network -> running mean of the clean samples' v-loss per t bin
+
+
+def t_bin(t: torch.Tensor) -> torch.Tensor:
+    return (t * T_BINS).long().clamp(0, T_BINS - 1)
+
+
+def noise_excess(t: torch.Tensor, sigma: torch.Tensor, d: int) -> torch.Tensor:
+    """d Var(v_hat | x_0, z_t) per sample: given x_0 and z_t, y is Gaussian, and each coordinate of v_hat has variance
+    c / ((1 - t)^2 (1 - c)) = sigma^2 / (t^2 (1 - c)), c = sigma^2 (1 - t)^2 / t^2 (0 for clean samples)."""
+    c = (sigma * (1 - t) / t) ** 2
+    return d * sigma ** 2 / (t ** 2 * (1 - c))
+
+
+@torch.no_grad()
+def inverse_variance(net, t, sigma, valid, d: int) -> torch.Tensor:
+    """Per-sample weights 1 / Var(v_hat | z_t) = 1 / (V_clean(t) + noise_excess), mean 1 over the valid samples.
+    V_clean(t) is the running mean of past batches' clean v-losses in the sample's t bin (bins not yet seen take
+    the mean of those seen; uniform weights before any): the weight depends on (t, sigma) and that state only, never
+    on the sample's own target or residual, so the minimiser E[v_hat | z_t] is unchanged."""
+    state = _clean.get(net)
+    if state is None or state.isnan().all():
+        w = valid.float()
+    else:
+        v_clean = torch.where(state.isnan(), state.nanmean(), state)[t_bin(t)]
+        excess = noise_excess(t, torch.where(valid, sigma, 0.0), d)
+        w = torch.where(valid, 1 / (v_clean + excess), 0.0)
+    return w / w[valid].mean()
+
+
+@torch.no_grad()
+def record_clean(net, loss_v, t, clean) -> None:
+    """Folds this batch's clean v-losses into the running per-bin mean (after this batch's weights are fixed)."""
+    state = _clean.setdefault(net, torch.full((T_BINS,), float("nan"), device=loss_v.device))
+    onehot = torch.nn.functional.one_hot(t_bin(t), T_BINS).to(loss_v.dtype) * clean[:, None]   # matmul: bincount
+    count, total = onehot.sum(0), loss_v @ onehot                                              # is nondeterministic on CUDA
+    seen = count > 0
+    batch = total[seen] / count[seen]
+    state[seen] = torch.where(state[seen].isnan(), batch, RUNNING * state[seen] + (1 - RUNNING) * batch)
 
 
 def ambient_noising(y, sigma, t, e):
@@ -46,7 +98,11 @@ def ambient_noising(y, sigma, t, e):
 
 def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
          cfg_beta: float, class_dropout_prob: float, norm_p: float, norm_eps: float,
-         guidance: bool, t_margin: float, nongaussian: str = "refuse"):
+         guidance: bool, t_margin: float, nongaussian: str = "refuse", weighting: str = "none"):
+    if weighting not in ("none", "inverse_variance"):
+        raise ValueError(f"objective.weighting is none or inverse_variance, not {weighting!r}")
+    if weighting != "none" and norm_p != 0:
+        raise ValueError("objective.weighting replaces the adaptive weight: set norm_p to 0")
     if nongaussian not in ("refuse", "as_gaussian"):
         raise ValueError(f"objective.nongaussian is refuse or as_gaussian, not {nongaussian!r}")
     if nongaussian == "refuse" and batch.nongaussian is not None and batch.nongaussian.any():
@@ -74,4 +130,7 @@ def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
     loss_u = adp_wt_fn(sq_err(V, target, batch.mask), norm_p, norm_eps)
     loss_v = adp_wt_fn(sq_err(v, target, batch.mask), norm_p, norm_eps)
     per_sample = torch.where(valid, loss_u + loss_v, 0.0)
+    if weighting == "inverse_variance":   # the same weight on both terms; the state is updated after the weights
+        per_sample = per_sample * inverse_variance(net, t, sigma, valid, y[0].numel())
+        record_clean(net, loss_v.detach(), t, valid & (sigma == 0))
     return per_sample.mean(), {"valid": valid.float().mean()}
