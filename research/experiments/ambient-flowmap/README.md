@@ -96,6 +96,8 @@ pixels are dim background where the GAT does not stabilize (std 0.6–0.8 below 
 
 **W2S filter m0 + 3 s (62041766; lead's rule replacing Otsu):** thresholds 110.6 / 119.6 / 115.4 codes (mode 107.8 / 112.2 / 111.8, s 0.96 / 2.48 / 1.18). Dropped: A 4.5% (13,752 kept), B 10.4% (122,520), noisy k = 1–8 10.7–11.3%, validation 22.3% (199), test 5.7% (2,415). Cut sweep over c in {1, 2, 3, 5, 8} and a p95 statistic: 62042658.
 
+**W2S scale (`figures/micro-diag/w2s-fields.png`, 62044057; by eye):** cells fill most of the 512-px field (FOV 002: ≈ 400 × 150 px); nucleus ≈ 150 × 100 px; channel 0 mitochondria (≈ 5–8 px wide, 20–60 px long), channel 1 a fine filament network (2–4 px), channel 2 actin (stress fibres, filopodia). A 64-px tile holds a few filament or mitochondrion segments, not a cell or nucleus; 128 px holds part of a nucleus. Pixel size: not in the W2S main paper (supplementary not checked); channel-to-wavelength mapping assumed 0/1/2 = 488/561/640 nm.
+
 **Recommendation: W2S as the main microscopy dataset; FMD secondary.** The deciding item is the clean reference
 (6): W2S's is ~10× less noisy, with negligible bleaching bias and drift. On Gaussianity (3) both are photon-starved
 at the median after the correction; W2S's kurtosis stays ≤ 0.55 against FMD's up to 5.9 (zebrafish), and its
