@@ -464,7 +464,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62013628 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps, steps 1/2/4/8 (after 62013550) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | cancelled pending (est. Dec 8): human wants it ASAP on O2 |
 | 62030696, 62030697 | same on 2 × L40S and on 2 × V100S (sbatch --test-only: L40S Dec 7 07:06, V100S 14:40; RTX 8000 12:17; A40/A100 later); the first to start runs, the other is cancelled | `cifar-imf-smoke{,-v100s}.sbatch` | 16G / 0:45 | queued |
 | 62030775 | CIFAR iMF 1-GPU smoke, 32/step, 300 steps, any gpu_quad card (numbers now; the 2-GPU check stays queued) | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | started at once on a V100S; CUDA OOM at 32/GPU (31.7 GiB) |
-| 62031491 | same at 16/GPU | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | queued |
+| 62031491 | same at 16/GPU | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | V100S: 0.753 s/step at 16 (21 img/s), peak 19.5 GB; eval at 1/2/4/8 steps ran; full run ≈ 336 V100S-hours |
 | — | 62030697 (2 × V100S at 32/GPU) cancelled: would OOM like 62030775; 62030696 (2 × L40S, 48 GB) stays queued | | | |
 | Modal | 2 × H100 smoke (modal_smoke.py, env Noise-Robust-Flow-Maps; human-approved, cap $10): env `main` refused app_create, relaunched in the project env | | | running |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
