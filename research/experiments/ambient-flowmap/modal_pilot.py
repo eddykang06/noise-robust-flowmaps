@@ -47,9 +47,8 @@ def sh(cmd):
 @app.function(image=image, volumes={"/vol": vol}, timeout=1800, cpu=2, memory=8192)
 def prepare():
     (Path(ENV["NRFM_DATA"]) / "w2s").mkdir(parents=True, exist_ok=True)
-    for f in ("averages.npy", "w2s-split.json"):
-        if not (Path(ENV["NRFM_DATA"]) / "w2s" / f).exists():
-            shutil.copy(f"/pilot/{f}", Path(ENV["NRFM_DATA"]) / "w2s" / f)
+    for f in ("averages.npy", "w2s-split.json"):   # always: the image's copy is the current filter's
+        shutil.copy(f"/pilot/{f}", Path(ENV["NRFM_DATA"]) / "w2s" / f)
     if not Path("/vol/data/weights/inception-2015-12-05.pt").exists():
         sh("python -m scripts.prepare_data inception")
     sh("python -c 'from src.similarity import dinov2; dinov2()'")   # DINOv2 code and weights into the data root
