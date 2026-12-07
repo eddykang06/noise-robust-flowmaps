@@ -9,7 +9,7 @@ import torch
 from nrfm.config import kwargs, load
 from nrfm.datasets import gmm
 from nrfm.models import MODELS
-from nrfm.objectives import OBJECTIVES, noise_robust_imf
+from nrfm.objectives import OBJECTIVES
 from nrfm.training import build_dataset, evaluate, reference, train
 
 CONFIG = "configs/gmm.yaml"
