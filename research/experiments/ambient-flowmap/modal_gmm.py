@@ -11,7 +11,7 @@ from pathlib import Path
 
 import modal
 
-TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/gmm-tree"   # claude/loss-weighting 29a46af
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/gmm-tree"   # claude/loss-weighting a08da14
 OUT = Path("/vol/out/gmm")
 ENV = {"NRFM_DATA": "/vol/data", "NRFM_OUT": "/vol/out", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4",
        "PYTHONUNBUFFERED": "1"}
