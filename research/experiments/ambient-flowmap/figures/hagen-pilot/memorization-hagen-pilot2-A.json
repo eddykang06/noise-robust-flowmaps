@@ -1,0 +1,69 @@
+{
+ "run": "/vol/out/hagen-pilot/hagen-pilot2-A/noise_robust_imf-s42-ecf3c35d",
+ "training_tiles": 3527,
+ "test_tiles": 7882,
+ "test_baseline": {
+  "median": 0.8853,
+  "iqr": [
+   0.8611,
+   0.9042
+  ],
+  "pct_above_0.95": 0.05
+ },
+ "snapshots": {
+  "5000@1": {
+   "median": 0.231,
+   "iqr": [
+    0.2173,
+    0.2465
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 459.84
+  },
+  "5000@8": {
+   "median": 0.2421,
+   "iqr": [
+    0.2268,
+    0.2602
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 598.42
+  },
+  "10000@1": {
+   "median": 0.1923,
+   "iqr": [
+    0.1797,
+    0.2065
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 479.19
+  },
+  "10000@8": {
+   "median": 0.3033,
+   "iqr": [
+    0.2874,
+    0.319
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 594.88
+  },
+  "20000@1": {
+   "median": 0.1748,
+   "iqr": [
+    0.166,
+    0.1842
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 415.45
+  },
+  "20000@8": {
+   "median": 0.332,
+   "iqr": [
+    0.304,
+    0.3548
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 527.46
+  }
+ }
+}

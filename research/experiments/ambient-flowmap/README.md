@@ -667,15 +667,17 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 Merged: #20 (CIFAR on iMF only) and #21 (package layout: `src/nrfm`, `scripts/eval`, `scripts/tools`).
-Real data is Hagen 20x actin at 512² (human, 2026-12-07); W2S dropped. **Hagen pilot, first launch crashed** (Modal
-ap-8J0sB5dV3OtZPJ7ZMffNBF, 10:14 EST, $3.06): both arms reached step 5000 (0.216 s/step), then `git_state` found no
-git in the image and the uncaught error stopped the app. Launcher fixed (688f9b9: git plus a standalone clone of
-claude/x-prediction 66f3b56; each arm its own guarded call). Check (ap-Vmq1SoU9jBdSySAFbEhPxz, $1.24): arm A end to
-end at 20 steps records git 66f3b56, clean, and runs hagen_pilot.py. **Loss by t at 5k** (hagen_tbins.py,
-`figures/hagen-pilot/tbins-{A,B}.json`): t < 0.2 holds 3% of samples and 10–11% of the loss; t < 0.05 is never drawn
-(t = max of two logit-normals); loss per pixel per term 0.04–0.18 across bins, x-space error rising with t
-(0.004 → 0.05/px). The 26k–100k losses are sums over 262,144 pixels, not a 1/t² blow-up. Spent $4.30 of $20; relaunch
-bound $14.2. **Relaunched 2026-12-07 10:54 EST** (lead go; ap-JO4e0uzmQ4ELXcJyModEiA, hagen-pilot2-{A,B}, 66f3b56, config as approved).
+Real data is Hagen 20x actin at 512² (human, 2026-12-07); W2S dropped. **Hagen pilot: fails the fixed criterion; a
+model problem** (ap-JO4e0uzmQ4ELXcJyModEiA, 66f3b56; Modal total $19.58 of $20 with the crashed launch and the check).
+Samples of both arms are patch-grid noise: each 32 × 32 token independently actin-like texture or background, no
+structure across tokens; 8 steps saturate (`figures/hagen-pilot/nearest-hagen-pilot2-A-step20000-*.png`). The
+training tiles are clean cells (`training-tiles-hagen-pilot2-A.png`). In-training FID (500 samples, vs test) at
+5k/10k/15k/20k, 1 step: A 464/485/433/423, B 457/486/432/423; 8 steps: A 608/603/477/537, B 591/565/450/526: B no
+better than A. (ii) A's median DINOv2 nn similarity to training tiles 0.23/0.19/0.17 (1 step, 5k/10k/20k) and
+0.24/0.30/0.33 (8 steps), below the test baseline's IQR [0.861, 0.904] (median 0.885; 0.05% above 0.95), because the
+samples are not images. B's own evaluation timed out on Modal (20 min); rerun on O2 at 20k (62098852). The same
+failure as the W2S arm A (u-prediction, patch 16), so x-prediction did not fix it. The loss by t is not the cause
+(tbins above).
 Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups), GAT a = 3.98, b = −403,
 lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
 **GMM loss weighting launched 2026-12-07 12:08 EST** (Modal ap-iQnog2G3OVMrzPwMoiDlmp, `modal_gmm.py` 8cf99c7, tree
