@@ -20,6 +20,7 @@ RUNS = {  # run number in the brief -> config
     1: "clean10_only", 2: "clean100", 3: "clean10_gauss-std0.25_known", 4: "clean10_gauss-std0.50_known",
     5: "clean10_gauss-std0.75_known", 6: "clean10_laplace-std0.50_as-gauss", 7: "clean10_uniform-std0.50_as-gauss",
     8: "clean10_blur0.8_naive", 9: "clean10_blur0.8_omni", 10: "clean10_noblur-gauss-omnilevels_twin"}
+IMF = "clean100_imf"  # run 2 with Improved MeanFlow's network, objective and recipe, no adaptive weight
 
 
 @pytest.fixture
@@ -138,10 +139,58 @@ def test_slugs_are_unique_and_every_run_trains_the_same_way():
             assert getattr(c, section) == getattr(cfgs[4], section), (i, section)
 
 
-def test_every_config_keeps_meanflows_adaptive_weight():
+def test_every_meanflow_config_keeps_meanflows_adaptive_weight():
     """MeanFlow's CIFAR-10 norm_p (py-meanflow scripts/cifar10_v0.sh); plain squared error (0) diverged."""
-    for path in CONFIGS.glob("*.yaml"):
+    meanflow = [p for p in CONFIGS.glob("*.yaml") if p.stem != IMF]
+    assert len(meanflow) == len(RUNS) + 1  # the ten runs and the Omni classifier
+    for path in meanflow:
         assert load(str(path)).objective["norm_p"] == 0.75, path.name
+
+
+def test_imf_run_is_clean100_with_imfs_network_objective_and_recipe():
+    """configs/cifar10/clean100_imf.yaml: iMF-B/2's official values (github.com/Lyy-iiis/imeanflow, commit bf60cd7:
+    configs/default.py, configs/train_config.yml) on clean100's data and evaluation, without iMF's adaptive weight."""
+    imf, mf = load(str(CONFIGS / f"{IMF}.yaml")), config(2)
+    assert imf.slug == f"cifar10_{IMF}"
+    for section in ("seed", "data", "corruption", "sampler", "metric", "final_eval"):
+        assert getattr(imf, section) == getattr(mf, section), section
+    assert imf.corruption["clean_frac"] == 1.0 and imf.corruption["ops"] == []
+    assert imf.model == {"name": "imfDiT_B_2", "input_size": 32, "in_channels": 3, "num_classes": 0}
+    assert imf.objective == {"name": "imf", "P_mean": -0.4, "P_std": 1.0, "data_proportion": 0.5, "cfg_beta": 1.0,
+                             "class_dropout_prob": 0.1, "norm_p": 0.0, "norm_eps": 0.01, "guidance": False}
+    t = imf.train
+    assert (t["batch_size"], t["lr"], t["adam_b2"], t["ema"]) == (1024, 1.0e-4, 0.95, 0.9999)
+    assert t["warmup_steps"] == 10 * (50000 // 1024)  # warmup_epochs 10 of its drop_last loader
+    assert (t["steps"], t["eval_every"]) == (mf.train["steps"], 5000)
+
+
+def test_imf_run_weights_every_clean_sample_by_one():
+    """At norm_p = 0 the iMF loss is the plain mean over the batch of each sample's squared errors of the
+    compound V and the v-head: no adaptive weight, and (every sample clean) no ambient target or mask."""
+    from src.models.imfDiT import imfDiT
+    from src.objectives.imf import compound, sample_tr, v_cond_fn
+    from src.path import sq_err
+    o = kwargs(load(str(CONFIGS / f"{IMF}.yaml")).objective)
+    torch.manual_seed(0)
+    net = imfDiT(input_size=8, patch_size=2, in_channels=3, hidden_size=32, depth=3, num_heads=2,
+                 num_classes=0, aux_head_depth=1)
+    for p in net.parameters():  # leave the zero-initialized output layers: a nonzero, sample-dependent loss
+        torch.nn.init.normal_(p, std=0.05)
+    x = torch.rand(6, 3, 8, 8) * 2 - 1
+    torch.manual_seed(1)
+    ours, _ = OBJECTIVES["imf"](net, Batch(x=x, sigma=torch.zeros(6)), **o)
+    torch.manual_seed(1)
+    t, r, _ = sample_tr(6, o["P_mean"], o["P_std"], o["data_proportion"], "cpu")
+    e = torch.randn_like(x)
+    t4 = t.view(-1, 1, 1, 1)
+    z, target = (1 - t4) * x + t4 * e, e - x
+    null, one, zero = torch.zeros(6, dtype=torch.long), torch.ones(6), torch.zeros(6)
+    with torch.no_grad():
+        v_c = v_cond_fn(net, z, t, one, null)
+    V, v = compound(net, z, t, r, one, zero, one, null, v_c)
+    per_sample = sq_err(V, target, None) + sq_err(v, target, None)
+    assert per_sample.std() > 0.01 * per_sample.mean()  # samples differ (~6%), so a weighting would show at rtol 1e-6
+    assert torch.allclose(ours, per_sample.mean(), rtol=1e-6)
 
 
 @pytest.mark.parametrize("a,b,expected", [

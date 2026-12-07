@@ -4,7 +4,8 @@
 # after, in the order of ORDER (the user's). `classifier` in ORDER trains and annotates the Omni
 # classifier alone on one GPU (sharing a GPU with a data-parallel run slows every rank) and builds the
 # run-9/10 datasets, between the run before it and the run after it; if it fails, runs 9 and 10 are
-# skipped and the others go on.
+# skipped and the others go on. `clean100_imf` (Improved MeanFlow, configs/cifar10/README.md) runs first; a
+# run with a `done` line in campaign.log is skipped (no data check, no re-scoring).
 #
 #   bash configs/cifar10/run_all.sh            # from the repo root; rerun to resume
 #
@@ -25,7 +26,7 @@ export TRITON_CACHE_DIR=${TRITON_CACHE_DIR:-$PWD/$LOG/.cache/triton}          # 
 export TORCHINDUCTOR_CACHE_DIR=${TORCHINDUCTOR_CACHE_DIR:-$PWD/$LOG/.cache/inductor}
 say() { echo "$(date '+%F %T') $*" | tee -a "$LOG/campaign.log"; }
 
-ORDER=(clean100 clean10_gauss-std0.50_known clean10_laplace-std0.50_as-gauss clean10_uniform-std0.50_as-gauss
+ORDER=(clean100_imf clean100 clean10_gauss-std0.50_known clean10_laplace-std0.50_as-gauss clean10_uniform-std0.50_as-gauss
        classifier clean10_blur0.8_omni clean10_noblur-gauss-omnilevels_twin
        clean10_only clean10_gauss-std0.25_known clean10_gauss-std0.75_known clean10_blur0.8_naive)
 LAST=(clean10_blur0.8_omni clean10_noblur-gauss-omnilevels_twin)  # need the classifier's levels
@@ -43,6 +44,7 @@ classifier() {  # alone on GPU 0; resumes its checkpoint
 
 run() {  # build and check the data, train on all GPUs, then FID-50K at 1, 2, 4 steps on one GPU
   local c=configs/cifar10/$1.yaml
+  grep -q "done $1:" "$LOG/campaign.log" 2>/dev/null && { say "skip $1 (done)"; return; }
   say "start $1"
   CUDA_VISIBLE_DEVICES=0 $PY -m scripts.build_dataset --config $c >> "$LOG/$1.train.log" 2>&1 || { say "FAILED data $1"; return; }
   $PY -m torch.distributed.run --standalone --nproc_per_node=$NGPU -m scripts.train --config $c \

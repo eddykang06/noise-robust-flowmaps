@@ -46,6 +46,33 @@ How the controls are matched:
   annotated σ as if Gaussian (`objective.nongaussian: as_gaussian`). All runs set this option; it
   only matters where blur is present (without it, the objective refuses blurred samples).
 
+## Improved MeanFlow on clean data (`clean100_imf.yaml`)
+
+Run 2 again with Improved MeanFlow (iMF; Geng et al. 2025, arXiv 2512.02012) in place of MeanFlow: iMF's
+network, objective and optimizer, from its official code (github.com/Lyy-iiis/imeanflow, commit bf60cd7,
+`configs/default.py` and the iMF-B/2 `configs/train_config.yml`), with plain squared error (`norm_p` 0) instead
+of iMF's adaptive weight (1.0; user decision). Every image is clean and the objective is plain iMF
+(`src/objectives/imf.py`), so no sample is masked or reweighted: each sample's loss enters the batch mean
+with weight 1 (`tests/test_cifar10.py` checks this and every value below). Data, sampler, budget and
+evaluation are run 2's, except FID-10k every 5k steps instead of 10k.
+
+| setting | value | source |
+|---|---|---|
+| model | iMF-B/2 (`imfDiT_B_2`, vendored unchanged): patch 2 on 32×32×3 pixels (256 tokens, as iMF's 32×32×4 latents), width 768, 12 heads, 4 shared + 8 u-head + 8 v-head blocks, in-context tokens, 144.8M parameters with the v-head; unconditional (null class only) | iMF; pixels and unconditional: CIFAR-10 |
+| objective | u through the compound V = u + (t−r)·sg(du/dt), du/dt by JVP along the v-head's velocity; V and v regressed onto e − x; ω = 1, interval [0, 1] | iMF `imf.py` at ω = 1 |
+| (t, r) | logit-normal(−0.4, 1.0), r = t for half of each batch | iMF |
+| loss weight | none (`norm_p` 0, `norm_eps` 0.01 inert) | user decision; iMF uses 1.0 |
+| optimizer | Adam (0.9, 0.95), lr 1e-4, no weight decay; linear warm-up over 10 epochs (480 steps of 48 per epoch), then constant | iMF |
+| batch, budget | 1024 global (128 per GPU), 80k steps | iMF's batch; run 2's budget |
+| EMA | 0.9999, one, every step | iMF |
+| augmentation | none | iMF (its `LatentDataset` takes `use_flip` but never flips) |
+| precision | fp32 with TF32 matmuls, `torch.compile` of the loss (41 GiB per GPU at 128; eager: ~118 GiB, does not fit in 96 GB) | iMF: fp32; TF32 and compilation as run 2 (compiled and eager losses agree to 8e-8) |
+
+iMF publishes only class-conditional ImageNet 256; nothing here is tuned for CIFAR-10. Early FIDs are
+dominated by the EMA's initial weights (their share is 0.9999^step: 61% at 5k, 5% at 30k, 2% at 40k).
+An earlier iMF attempt (December 3: patch 4, class-conditional with guidance, batch 256, `norm_p` 0, run
+under `runs/aborted-imf-2026-12-03/`) was stopped at 15k steps with EMA FID-10k ~400.
+
 ## Classifier for runs 9 and 10 (`classifier_blur0.8.yaml`)
 
 The classifier separates clean 10% from blurred 90% (run 8's stored training set), sampled 50/50.
@@ -62,9 +89,11 @@ width.
 ## Commands, in order
 
 The whole campaign, on all GPUs of one machine: each run data-parallel over every GPU, one run after
-the other, FID-50K after each, in the order 2, 4, 6, 7, then the classifier and annotation (alone on
+the other, FID-50K after each, in the order `clean100_imf`, 2, 4, 6, 7, then the classifier and annotation (alone on
 one GPU: sharing a GPU with a data-parallel run slowed every rank ~2.5×) and the run-9/10 datasets,
-then 9, 10, 1, 3, 5, 8 (`ORDER` in the script). Rerunning resumes; logs are in `logs/cifar10/`:
+then 9, 10, 1, 3, 5, 8 (`ORDER` in the script; `clean100_imf` was put first on December 7, after runs 2, 4
+and 6 had finished, interrupting run 7). Rerunning resumes and skips runs with a `done` line in
+`campaign.log`; logs are in `logs/cifar10/`:
 
 ```sh
 bash configs/cifar10/run_all.sh
