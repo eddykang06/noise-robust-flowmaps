@@ -256,6 +256,11 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 - 2026-12-07: CIFAR PR **#20** opened (claude/cifar-imf, 84a203c): iMF only, MeanFlow removed; full run extrapolated
   from the Modal smoke: 8 × H100 ≈ 5.6 h; 8 × L40S ≤ 28 h (fp32 bound); A100 ≈ 10–17 h (estimate). No run until the human approves.
+- 2026-12-07: Hagen 20x actin at 512² replaces W2S (human, brief): one data module + x-prediction (patch 32) in one
+  PR; pilot A (10% clean, memorization) and B (all 80 clean, learnability), 1 × H100 each, cap $20. Foreground
+  filter: keep a tile if ≥ f of its pixels exceed m0 + 3s (f picked from 10/25/50%, default 25%). Lead review:
+  train.dihedral approved (note: 90° rotations swap the weak sCMOS row/column patterns: harmless, not exactly
+  i.i.d.); tiles are cropped per batch from the stored fields (kept positions only), not materialized.
 - 2026-12-07: x-prediction (brief, human): W2S input-scaling check 62072170; `model.prediction: x` on branch
   claude/x-prediction (d8306cc, off by default); checks 62072289 (CPU), 62072290 (GPU), 62072291 (parity vs main
   2971f40). Then arm A on Modal from that branch, only the prediction changed (≈ $7, cap $10, 1 × H100).
