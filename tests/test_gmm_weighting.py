@@ -1,6 +1,8 @@
 """The two-mode GMM with an exact flow map (nrfm.datasets.gmm) and the inverse-variance weight option of the
 noise-robust objective (off by default)."""
 
+import json
+
 import pytest
 import torch
 
@@ -8,8 +10,6 @@ from nrfm.config import kwargs, load
 from nrfm.datasets import gmm
 from nrfm.models import MODELS
 from nrfm.objectives import OBJECTIVES, noise_robust_imf
-import json
-
 from nrfm.training import build_dataset, evaluate, reference, train
 
 CONFIG = "configs/gmm.yaml"
