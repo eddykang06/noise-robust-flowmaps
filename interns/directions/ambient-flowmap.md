@@ -42,8 +42,8 @@ T2 (GPU, short): the patch-size ladder on 2x2-averaged 256 Hagen tiles, x-predic
    samples next to the tiles. The smallest-cost patch that reproduces whole, coherent tiles wins.
 T3 (only if all fail): the same ladder on MNIST-size crops, to separate the model from the data path.
 Compute for T2/T3 (human, "do some tests"): O2 if a GPU starts within 1 h, else Modal 1 x H100, cap $10 total.
-Then: the full four-arm run at the winning patch size (needs the human's approval of a budget; give an
-estimate with step time, steps and cost as soon as T2 picks a patch size).
+Then: report the winning patch size with step time, steps and cost for the four-arm run, and stop. Do not
+queue or launch the full run: the human schedules it (human, 2026-12-07).
 
 ## Now: Hagen pilot failed (patch-grid samples); diagnose, then averaged 256 (human, 2026-12-07)
 
