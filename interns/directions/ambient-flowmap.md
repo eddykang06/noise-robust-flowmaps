@@ -582,5 +582,9 @@ is the **Needs you** section). `research/bin/` is gone: submit with
   no closer to the training tiles than held-out test tiles are (median DINOv2 nn similarity within the
   test baseline's IQR, and the share above 0.95 at most 2× the baseline's), and (2) the human judges the
   samples visually coherent cells, not blur. If either fails, the W2S direction switches to a dataset
-  with many more clean fields. Pilot-only loader in a
+  with many more clean fields.
+- 2026-12-06: scope of the real-data experiment (human): the goal is a reasonable result on one
+  real dataset, to show the method is not limited to toys, not an elaborate benchmark. Keep it
+  minimal: one dataset (W2S if the pilot passes, else Hagen 20x), one clean fraction, the arms
+  clean-only / naive / noise-robust / all-clean, one run each; no sweeps or extra machinery. Pilot-only loader in a
   branch script; the W2S pipeline itself is not built until the human finalizes the spec.
