@@ -126,6 +126,19 @@ def draw(net, cfg: Config, eps, steps: int, y, omega: float):
                       for e, c in zip(eps.split(size), ys)])
 
 
+def dihedral(x: torch.Tensor) -> torch.Tensor:
+    """Each image [B, C, H, W] under a uniformly drawn one of the 8 symmetries of the square (`train.dihedral`):
+    a pixel permutation, so i.i.d. noise stays i.i.d. with the same sigma."""
+    if x.shape[-1] != x.shape[-2]:
+        raise ValueError(f"train.dihedral needs square images, got {tuple(x.shape[-2:])}")
+    k = torch.randint(8, (len(x),), device=x.device)
+    out = torch.empty_like(x)
+    for s in range(8):
+        m = k == s
+        out[m] = torch.rot90(x[m].flip(-1) if s >= 4 else x[m], s % 4, (-2, -1))
+    return out
+
+
 def build_optimizer(net, train: dict):
     """Adam with the official iMF `warmup_const` schedule: linear from 0 over
     `warmup_steps` (the first update has lr 0, as in optax), then constant."""
@@ -227,8 +240,11 @@ def train(cfg: Config):
               f"{world} rank(s) of {cfg.train['batch_size'] // world}", flush=True)
     stream, start = batches(data, cfg.train["batch_size"] // world), time.time() - elapsed
     while step < cfg.train["steps"]:
+        batch = next(stream).to(device).resample()
+        if cfg.train.get("dihedral"):
+            batch = replace(batch, x=dihedral(batch.x))
         with torch.autocast("cuda", dtype=dtype, enabled=dtype != torch.float32):
-            loss, logs = loss_fn(net, next(stream).to(device).resample())
+            loss, logs = loss_fn(net, batch)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         if world > 1:
