@@ -678,6 +678,11 @@ end at 20 steps records git 66f3b56, clean, and runs hagen_pilot.py. **Loss by t
 bound $14.2. **Relaunched 2026-12-07 10:54 EST** (lead go; ap-JO4e0uzmQ4ELXcJyModEiA, hagen-pilot2-{A,B}, 66f3b56, config as approved).
 Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups), GAT a = 3.98, b = −403,
 lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
+**GMM loss weighting launched 2026-12-07 12:08 EST** (Modal ap-iQnog2G3OVMrzPwMoiDlmp, `modal_gmm.py` 8cf99c7, tree
+claude/loss-weighting 06188ba; 5 arms x seeds 42-44, 100k steps, evaluations every 20k, one L4 each; bound $33.8 of
+$35). The L4 timing pilot caught two PR bugs, both fixed with tests: `torch.bincount` has no deterministic CUDA kernel
+(a08da14: one-hot matmul), and the training loop bypassed `exact_scores` (286357b: one `scores()` for loop and
+`evaluate`). GMM tests on the L4: 8 passed (CUDA included). 0.06 s/step. Only 2 of 15 containers started at first.
 PR suites: claude/loss-weighting CPU green (62075489, 182 passed; gmm run id pinned, 29a46af). claude/x-prediction
 CPU green (62076792, 193 passed, 66f3b56). Its synthetic split fixture had chained all fields into one overlap group:
 blobs cut by the border give zero-shift edge peaks ≥ OVERLAP between unrelated fields (62076530). Fixed in the
