@@ -15,7 +15,9 @@ from nrfm.objectives import OBJECTIVES
 from nrfm.sigma_estimator import fingerprint, fit
 from nrfm.training import build_dataset, dihedral
 
-SIZE, TILE, STRIDE = 256, 32, 16   # 64 px split thumbnails: chance phase-correlation peaks stay below OVERLAP
+# 128 px split thumbnails: the null phase-correlation surface has SD ~ sqrt(2) / 128 = 0.011, so OVERLAP = 0.1 is ~9 SD
+# (at 64 px it is ~4.5 SD and chance peaks over 4950 pairs chain every field into one group)
+SIZE, TILE, STRIDE, BLOBS = 512, 32, 64, 64
 SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "model.input_size=32", "model.patch_size=8",
          "sigma_estimator.batch=16", "sigma_estimator.eval_batch=32", "sigma_estimator.max_steps=3",
          "sigma_estimator.min_steps=0", "sigma_estimator.eval_every=3", "sigma_estimator.patience=1"]
@@ -28,7 +30,7 @@ def save_stack(path, images):
 
 @pytest.fixture(scope="module")
 def data_root(tmp_path_factory):
-    """100 fields of blobby cells; field 1 is field 0 shifted (an overlap); high = offset + signal, low = offset +
+    """100 fields of BLOBS blobby cells; field 1 is field 0 shifted (an overlap); high = offset + signal, low = offset +
     a Poisson count of a thirtieth of it, scaled by the gain 4."""
     root = tmp_path_factory.mktemp("data")
     rng = np.random.default_rng(0)
@@ -36,7 +38,7 @@ def data_root(tmp_path_factory):
     fields = []
     for k in range(100):
         s = np.zeros((SIZE + 16, SIZE + 16))
-        for _ in range(4):
+        for _ in range(BLOBS):
             i, j = rng.integers(0, SIZE + 16, 2)
             yy, xx = np.ogrid[:SIZE + 16, :SIZE + 16]
             s += 3000 * np.exp(-((yy - i) ** 2 + (xx - j) ** 2) / (2 * rng.uniform(6, 14) ** 2))
