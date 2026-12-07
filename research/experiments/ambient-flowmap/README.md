@@ -672,9 +672,11 @@ Real data is Hagen 20x actin at 512² (human, 2026-12-07); W2S dropped. **Hagen 
 timeout bound ~$17): arms A (8 clean fields) and B (80), 1 × H100 each, 20k steps, snapshots 5k/10k/20k, 1 and 8 steps.
 Fixed criterion in the brief. Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups),
 GAT a = 3.98, b = −403, lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
-PR suites: claude/loss-weighting CPU green (62075489, 182 passed; gmm run id pinned, 29a46af). claude/x-prediction:
-fixture fixed (f0a7896: 512 px synthetic fields; at 128–256 px chance phase-correlation peaks chained every field into
-one group; real 512 px thumbnails are safe), CPU rerun 62076039; GPU suite 62072290 and parity 62072291 pending.
+PR suites: claude/loss-weighting CPU green (62075489, 182 passed; gmm run id pinned, 29a46af). claude/x-prediction
+CPU green (62076792, 193 passed, 66f3b56). Its synthetic split fixture had chained all fields into one overlap group:
+blobs cut by the border give zero-shift edge peaks ≥ OVERLAP between unrelated fields (62076530). Fixed in the
+fixture (interior blobs); the module stays: on real data that artifact can only over-merge, and the split equals the
+prep's. GPU suite 62072290 and parity 62072291 pending.
 O2 smoke 62030696 cancelled (human, 2026-12-07).
 
 ## Blocked on
