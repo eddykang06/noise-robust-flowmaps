@@ -515,3 +515,6 @@ is the **Needs you** section). `research/bin/` is gone: submit with
   b5d8a17): W2S's 400-frame clean reference has ~10× less residual noise than FMD's avg50, negligible
   bleach bias and drift, white noise and lighter tails. FMD's pipeline stays in the code but is not
   reported (as MNIST). W2S: FOVs 1–80 train, 81–120 test (archive readme).
+- 2026-12-06: Modal approved for the CIFAR smoke only (human): 2× H100, cap $10, one Modal script on
+  the direction branch (an exception to the no-launch-wrapper rule). Full runs on Modal need a
+  separate go-ahead with a cost estimate.
