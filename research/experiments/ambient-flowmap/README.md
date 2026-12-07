@@ -478,6 +478,9 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62030775 | CIFAR iMF 1-GPU smoke, 32/step, 300 steps, any gpu_quad card (numbers now; the 2-GPU check stays queued) | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | started at once on a V100S; CUDA OOM at 32/GPU (31.7 GiB) |
 | 62031491 | same at 16/GPU | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | V100S: 0.753 s/step at 16 (21 img/s), peak 19.5 GB; eval at 1/2/4/8 steps ran; full run ≈ 336 V100S-hours |
 | — | 62030697 (2 × V100S at 32/GPU) cancelled: would OOM like 62030775; 62030696 (2 × L40S, 48 GB) stays queued | | | |
+| Modal ap-6NnvMviljKDmPPNEW5KtEM | W2S pilot dry run at 256² (arm A, 1 × H100, 200 steps + evaluation) | `modal_pilot.py --mode dry` | — | passed: 0.23 s/step at 32/GPU; A = 648 tiles × 8; test 3,239 after the filter; baseline DINOv2 nn median 0.907 (IQR 0.884–0.923), 1.0% > 0.95 |
+| Modal ap-XZNqKqVz5cSwlERpenzjiS | W2S memorization pilot, arms A and B, 4 × H100 each, 20k steps, snapshots 5k/10k/20k (human-approved, cap $60) | `modal_pilot.py --mode full` | — | running since 23:38 EST; ETA ≈ 01:20 |
+| 62046218 | Hagen 2021 (GigaDB folder 04 = paper's 20× dataset 3) and EMDiffuse: download and layout | `candidates-download.sbatch` | 4G / 4:00 | running |
 | Modal ap-2FBiZIMDOwvu6ipe8rzTOn | 2 × H100 smoke (modal_smoke.py, env Noise-Robust-Flow-Maps; human-approved, cap $10): env `main` refused app_create | 32/GPU, 300 steps | — | ranks bitwise equal, losses finite; 0.202 s/step; peak 35.4 GB (rank 1), 51.8 GB (rank 0 with eval); ≤ ~$1.5 H100 time (billing hour pending) |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
