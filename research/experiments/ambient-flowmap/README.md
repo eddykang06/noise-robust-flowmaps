@@ -217,6 +217,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-07: CIFAR PR **#20** opened (claude/cifar-imf, 84a203c): iMF only, MeanFlow removed; full run extrapolated
+  from the Modal smoke: 8 × H100 ≈ 5.6 h; 8 × L40S ≤ 28 h (fp32 bound); A100 ≈ 10–17 h (estimate). No run until the human approves.
 - 2026-12-06: microscopy dataset is **W2S only** (human, brief); FMD's pipeline stays but is not reported.
 - 2026-12-06: Modal smoke (2 × H100, ~$4, cap $10) relayed by the lead as human-approved; not in the brief, so
   confirmation asked of the human before spending. Script ready: modal_smoke.py + ddp_check.py (not run).
@@ -466,7 +468,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62030775 | CIFAR iMF 1-GPU smoke, 32/step, 300 steps, any gpu_quad card (numbers now; the 2-GPU check stays queued) | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | started at once on a V100S; CUDA OOM at 32/GPU (31.7 GiB) |
 | 62031491 | same at 16/GPU | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | V100S: 0.753 s/step at 16 (21 img/s), peak 19.5 GB; eval at 1/2/4/8 steps ran; full run ≈ 336 V100S-hours |
 | — | 62030697 (2 × V100S at 32/GPU) cancelled: would OOM like 62030775; 62030696 (2 × L40S, 48 GB) stays queued | | | |
-| Modal | 2 × H100 smoke (modal_smoke.py, env Noise-Robust-Flow-Maps; human-approved, cap $10): env `main` refused app_create, relaunched in the project env | | | running |
+| Modal ap-2FBiZIMDOwvu6ipe8rzTOn | 2 × H100 smoke (modal_smoke.py, env Noise-Robust-Flow-Maps; human-approved, cap $10): env `main` refused app_create | 32/GPU, 300 steps | — | ranks bitwise equal, losses finite; 0.202 s/step; peak 35.4 GB (rank 1), 51.8 GB (rank 0 with eval); ≤ ~$1.5 H100 time (billing hour pending) |
 | 62011169 | FMD diagnostics, 9 setups, fields 1–18 (short, 4 CPUs) | `micro-diag.sbatch` | 12G / 6:00 | 3 min, peak 1.5 GB |
 | 61624090 | torchvision 0.29.1+cu126 into nrfm (short) | `torchvision-install.sbatch` | 2G / 0:15 | done, torch unchanged |
 | 61374089 | same on an L40S 48GB (`--gres=gpu:l40s:1` on the command line) | `imagenet-speed.sbatch` | 8G / 1:00 | 16 min, peak 2.8 GB |

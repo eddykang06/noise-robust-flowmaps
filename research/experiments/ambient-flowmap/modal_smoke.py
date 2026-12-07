@@ -3,7 +3,7 @@ The repo tree at 84a203c (the CIFAR PR) is baked into the image; a Volume holds 
 `prepare` (CPU) fetches CIFAR-10 + split and the Inception network once; `smoke` (2 x H100, 1 h timeout) runs
 ddp_check.py (ranks agree, losses finite), then torchrun scripts.train on configs/cifar10.yaml at 32 per GPU for
 300 steps with a small end-of-run evaluation, sampling GPU memory every 2 s.
-    ~/.local/bin/modal run research/experiments/ambient-flowmap/modal_smoke.py"""
+    ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_smoke.py   (no app_create in env main)"""
 import subprocess
 import time
 from pathlib import Path
