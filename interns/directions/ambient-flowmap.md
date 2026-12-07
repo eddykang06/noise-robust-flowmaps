@@ -51,9 +51,11 @@ and every decision below must be enforced by a test. No training runs; a smoke a
   A k-frame average has sigma_1 / sqrt(k). Estimated sigma goes through the existing `data.sigma_hat`.
 - **Tiles 64×64:** training at stride 32 (15 × 15 per image) × the 8 dihedral symmetries,
   precomputed and cached (off-device, like FMD); validation and test at stride 64, no symmetries.
-- **Background filter:** per channel, an Otsu threshold on the tile means of the clean training tiles
-  (the 76 training FOVs' 400-frame averages); drop a tile if its mean is below the threshold in
-  **every** channel; the same rule, on each tile's own mean, for clean, noisy, validation and test.
+- **Background filter (goal: drop pure-black background only):** per channel, from the tile means of
+  the clean training tiles (the 76 training FOVs' 400-frame averages): m0 = histogram mode, s = 1.4826 ×
+  MAD of the tile means below m0 (mirrored: the empirical background spread), threshold = m0 + 3s; drop
+  a tile only if its mean is below the threshold in **every** channel; the same rule, on each tile's own
+  mean, for clean, noisy, validation and test. (Otsu was tried and cut real dim structure: 54–69%.)
 - `prepare_data w2s` does the one-time work (it reads the archive; no network download needed if the
   zip is present).
 
