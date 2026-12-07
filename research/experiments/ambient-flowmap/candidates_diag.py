@@ -10,7 +10,7 @@ paper's 20x widefield dataset 3: BPAE actin and mitochondria, 100 high/low-SNR p
   residual GAT(noisy) - GAT(prediction): std, skew, excess kurtosis, normality test, on bright and dim pixels; lag-1
   correlation; one sigma per image (CV of the residual std over 8 x 8 blocks).
 Noise std of a single image (no pair): 1.4826 MAD of horizontal neighbour differences / sqrt 2.
-    python candidates_diag.py <candidates_dir> <out_dir>"""
+    python candidates_diag.py <candidates_dir> <out_dir> [hagen] [emdiffuse]   # default: both; one json each"""
 import json
 import sys
 from pathlib import Path
@@ -200,7 +200,8 @@ def hagen(d, out):
 
 def emdiffuse(d, out):
     root = d / "extracted" / "EMDiffuse_dataset"
-    regions = {split: sorted((root / split).iterdir(), key=lambda p: int(p.name)) for split in ("brain_train", "brain_test")}
+    regions = {split: sorted((p for p in (root / split).iterdir() if p.name.isdigit()), key=lambda p: int(p.name))
+               for split in ("brain_train", "brain_test")}
     read = lambda p: np.asarray(Image.open(p), np.float32)
     names = sorted(p.name for p in regions["brain_train"][0].glob("*.tif"))
     probe = {n: [noise_std(read(r / n)) / max(read(r / n).std(), 1e-6) for r in regions["brain_train"][:10] if (r / n).exists()]
@@ -239,8 +240,7 @@ def emdiffuse(d, out):
 if __name__ == "__main__":
     d, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    report = {"hagen": hagen(d / "hagen", out)}
-    print(json.dumps(report["hagen"], indent=1), flush=True)
-    report["emdiffuse"] = emdiffuse(d / "emdiffuse", out)
-    print(json.dumps(report["emdiffuse"], indent=1), flush=True)
-    (out / "candidates.json").write_text(json.dumps(report, indent=1))
+    for name in sys.argv[3:] or ("hagen", "emdiffuse"):
+        report = {"hagen": hagen, "emdiffuse": emdiffuse}[name](d / name, out)
+        print(json.dumps(report, indent=1), flush=True)
+        (out / f"{name}.json").write_text(json.dumps(report, indent=1))

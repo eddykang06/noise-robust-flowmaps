@@ -1,0 +1,306 @@
+{
+ "stains": {
+  "actin": {
+   "a": {
+    "median": 5.0112,
+    "range": [
+     3.2192,
+     69.4534
+    ]
+   },
+   "alpha": {
+    "median": 0.0332,
+    "range": [
+     0.0235,
+     0.1848
+    ]
+   },
+   "b": {
+    "median": -515.9382,
+    "range": [
+     -5324.8357,
+     -324.711
+    ]
+   },
+   "beta": {
+    "median": 98.7844,
+    "range": [
+     54.1478,
+     100.8569
+    ]
+   },
+   "block_std_cv": {
+    "median": 0.0407,
+    "range": [
+     0.0227,
+     0.8444
+    ]
+   },
+   "fit_r2": {
+    "median": 0.9299,
+    "range": [
+     0.3659,
+     0.9953
+    ]
+   },
+   "gat_bright.exkurt": {
+    "median": 0.5134,
+    "range": [
+     -0.6128,
+     2.7246
+    ]
+   },
+   "gat_bright.normaltest_p": {
+    "median": 0.0,
+    "range": [
+     0.0,
+     0.0
+    ]
+   },
+   "gat_bright.skew": {
+    "median": -0.5497,
+    "range": [
+     -1.7271,
+     -0.3266
+    ]
+   },
+   "gat_bright.std": {
+    "median": 0.8923,
+    "range": [
+     0.5061,
+     0.9919
+    ]
+   },
+   "gat_dim.exkurt": {
+    "median": 0.2339,
+    "range": [
+     -0.8109,
+     1.0272
+    ]
+   },
+   "gat_dim.normaltest_p": {
+    "median": 0.0,
+    "range": [
+     0.0,
+     0.5261
+    ]
+   },
+   "gat_dim.skew": {
+    "median": -0.3045,
+    "range": [
+     -0.6591,
+     0.1505
+    ]
+   },
+   "gat_dim.std": {
+    "median": 0.8402,
+    "range": [
+     0.0635,
+     0.9843
+    ]
+   },
+   "lag1_h": {
+    "median": 0.3283,
+    "range": [
+     0.1373,
+     0.9742
+    ]
+   },
+   "lag1_v": {
+    "median": 0.3343,
+    "range": [
+     0.1318,
+     0.9737
+    ]
+   },
+   "shift_px_abs": {
+    "median": 0.0071,
+    "range": [
+     0.0014,
+     0.0971
+    ]
+   },
+   "snr_clean": {
+    "median": 30.0356,
+    "range": [
+     15.9529,
+     51.4592
+    ]
+   },
+   "snr_noisy": {
+    "median": 2.2349,
+    "range": [
+     0.1733,
+     3.9916
+    ]
+   }
+  },
+  "mito": {
+   "a": {
+    "median": 76.6041,
+    "range": [
+     3.3924,
+     129.0699
+    ]
+   },
+   "alpha": {
+    "median": 0.1528,
+    "range": [
+     0.0183,
+     0.3181
+    ]
+   },
+   "b": {
+    "median": -5622.7884,
+    "range": [
+     -10140.2703,
+     -342.3324
+    ]
+   },
+   "beta": {
+    "median": 54.693,
+    "range": [
+     52.3676,
+     101.4616
+    ]
+   },
+   "block_std_cv": {
+    "median": 0.6994,
+    "range": [
+     0.0252,
+     1.1102
+    ]
+   },
+   "fit_r2": {
+    "median": 0.8035,
+    "range": [
+     0.659,
+     0.9945
+    ]
+   },
+   "gat_bright.exkurt": {
+    "median": 2.8132,
+    "range": [
+     0.2373,
+     13.3025
+    ]
+   },
+   "gat_bright.normaltest_p": {
+    "median": 0.0,
+    "range": [
+     0.0,
+     0.0
+    ]
+   },
+   "gat_bright.skew": {
+    "median": -1.7617,
+    "range": [
+     -3.1876,
+     -0.4121
+    ]
+   },
+   "gat_bright.std": {
+    "median": 0.4841,
+    "range": [
+     0.3155,
+     0.9357
+    ]
+   },
+   "gat_dim.exkurt": {
+    "median": 1.0355,
+    "range": [
+     -0.2836,
+     1.569
+    ]
+   },
+   "gat_dim.normaltest_p": {
+    "median": 0.0,
+    "range": [
+     0.0,
+     0.0
+    ]
+   },
+   "gat_dim.skew": {
+    "median": 0.0992,
+    "range": [
+     -0.6309,
+     0.1956
+    ]
+   },
+   "gat_dim.std": {
+    "median": 0.055,
+    "range": [
+     0.0364,
+     0.9044
+    ]
+   },
+   "lag1_h": {
+    "median": 0.969,
+    "range": [
+     0.1238,
+     0.979
+    ]
+   },
+   "lag1_v": {
+    "median": 0.9696,
+    "range": [
+     0.1175,
+     0.9785
+    ]
+   },
+   "shift_px_abs": {
+    "median": 0.0092,
+    "range": [
+     0.0,
+     0.0311
+    ]
+   },
+   "snr_clean": {
+    "median": 22.7598,
+    "range": [
+     10.8963,
+     33.2721
+    ]
+   },
+   "snr_noisy": {
+    "median": 0.1961,
+    "range": [
+     0.0782,
+     1.999
+    ]
+   }
+  }
+ },
+ "same_field_check": {
+  "corr_actin_mito_same_index_median": 0.863,
+  "corr_actin_mito_other_index_median": 0.07
+ },
+ "overlap_actin_clean": {
+  "pairs": 4950,
+  "max_peak": 0.6998,
+  "max_pair": [
+   38,
+   45
+  ],
+  "pairs_above_0.1": 42,
+  "median_peak": 0.0138
+ },
+ "crops": {
+  "fields": 100,
+  "test_fields": 20,
+  "test_crops": 1280,
+  "crops_per_field": 64,
+  "clean_5pct": {
+   "fields": 4,
+   "crops": 256
+  },
+  "clean_10pct": {
+   "fields": 8,
+   "crops": 512
+  },
+  "clean_25pct": {
+   "fields": 20,
+   "crops": 1280
+  }
+ }
+}
