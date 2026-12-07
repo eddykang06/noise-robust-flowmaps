@@ -28,6 +28,17 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: Hagen pilot failed (patch-grid samples); diagnose, then averaged 256 (human, 2026-12-07)
+
+1. Diagnose first, on O2, no cost: the CPU token-mixing test (perturb one input patch, measure every output
+   token; zero or permute the positional embedding; compare with the ImageNet-latent config), then the
+   overfit test (1 tile and 8 tiles, 2-5k steps). Report both.
+2. Data (human): Hagen tiles become 512 crops 2 x 2-averaged to 256 x 256 (650 nm/pixel, whole cells).
+   Average after the GAT and the global affine map, so the noise stays Gaussian with sigma halved exactly;
+   same fields, split, filter (decided on the 512 crop) and stride. A data option, off by default.
+3. Model at 256: patch 16 if (1) finds and fixes a bug; otherwise patch 8. Then a short learnability check
+   (arm B only) before any four-arm run. Any new Modal spend needs the human's approval.
+
 ## Now: loss weighting on a toy with an exact flow map (human, 2026-12-07)
 
 Runs alongside the Hagen work. Compute (human): Modal, one L4 per run, 15 runs (3 arms + 2 clean controls,
