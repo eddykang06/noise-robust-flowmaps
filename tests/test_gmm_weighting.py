@@ -48,36 +48,6 @@ def test_exact_scores_are_added_to_the_evaluation():
     assert sum(k.startswith("u_mse_t[") for k in out) == len(gmm.SIGMA_EDGES) + 1
 
 
-def test_inverse_variance_weights_depend_only_on_the_bin_and_average_one():
-    net = torch.nn.Linear(1, 1)
-    gen = torch.Generator().manual_seed(3)
-    t, sigma = torch.rand(512, generator=gen), torch.where(torch.rand(512, generator=gen) < 0.3, 0.0, torch.rand(512, generator=gen))
-    err = torch.rand(512, generator=gen) * (1 + sigma)
-    valid = torch.rand(512, generator=gen) < 0.9
-    w = noise_robust_imf.inverse_variance(net, err, t, sigma, valid)
-    assert not w.requires_grad and torch.allclose(w[valid].mean(), torch.tensor(1.0)) and (w[~valid] == 0).all()
-    bins = noise_robust_imf.bin_of(t, sigma)
-    for b in bins[valid].unique():
-        assert torch.allclose(w[valid & (bins == b)], w[valid & (bins == b)][0])
-    first = noise_robust_imf._running[net].clone()
-    noise_robust_imf.inverse_variance(net, 2 * err, t, sigma, valid)
-    seen = ~first.isnan()
-    assert torch.allclose(noise_robust_imf._running[net][seen], first[seen] * (1 + (1 - noise_robust_imf.RUNNING)))
-
-
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
-def test_inverse_variance_runs_under_deterministic_algorithms_on_cuda():
-    gen = torch.Generator().manual_seed(4)
-    t, sigma, err = torch.rand(512, generator=gen), torch.rand(512, generator=gen), torch.rand(512, generator=gen)
-    valid = torch.rand(512, generator=gen) < 0.9
-    torch.use_deterministic_algorithms(True)
-    try:
-        w = noise_robust_imf.inverse_variance(torch.nn.Linear(1, 1), *(x.cuda() for x in (err, t, sigma, valid)))
-    finally:
-        torch.use_deterministic_algorithms(False)
-    assert torch.allclose(w.cpu(), noise_robust_imf.inverse_variance(torch.nn.Linear(1, 1), err, t, sigma, valid), atol=1e-6)
-
-
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
 def test_training_records_the_exact_scores_with_inverse_variance_weighting(tmp_path):
     cfg = load(CONFIG, ["slug=test", f"out_root={tmp_path}", f"runs_dir={tmp_path}", "objective.weighting=inverse_variance",

@@ -26,11 +26,15 @@ place of e - x: the guided target is v_hat + (1 - 1/omega)(v_cond - v_uncond). T
 is the network's own prediction at z_t, so E[target | z_t] is iMF's guided target and the
 ambient target stays unbiased; noisy samples still train only above their noise level.
 
-`weighting: inverse_variance` (off by default) weights each sample by 1 / Var(target | t, sigma), estimated as the
-running mean (decay RUNNING) of its squared residual in its (t, sigma) bin (T_BINS uniform bins in t; sigma = 0 and
-SIGMA_EDGES bins), normalised to mean 1 over the batch's valid samples, without gradient. It depends only on (t, sigma),
-so the minimiser stays E[target | z_t] (unlike the per-sample adaptive weight, norm_p > 0). The running means live per
-network instance and are not checkpointed: a resumed run re-estimates them.
+`weighting: inverse_variance` (off by default) weights each sample by 1 / Var(v_hat | z_t), exactly decomposed as
+Var(eps - x_0 | z_t) + d c / ((1 - t)^2 (1 - c)): given x_0 and z_t the observation y is Gaussian, so v_hat has
+conditional mean (z_t - x_0) / t (the clean target's) and that per-coordinate variance. The clean part depends on t
+only and is estimated by the running mean (decay RUNNING) of past batches' clean v-losses in T_BINS bins of t; the
+noise part is exact. Weights are fixed before the batch updates the estimate, normalised to mean 1 over the valid
+samples, without gradient, and the same for both terms: they depend on (t, sigma) and past batches only, so the
+minimiser stays E[v_hat | z_t] (unlike the per-sample adaptive weight, norm_p > 0). d counts each sample's real entries
+(Batch.mask). The running state lives per network instance and is checkpointed (`running_state`), so a resumed run is
+bitwise identical; training without clean samples raises after CLEAN_WAIT batches.
 """
 
 import weakref
@@ -40,32 +44,71 @@ import torch
 from nrfm.data import Batch
 from nrfm.objectives.imf import (adp_wt_fn, compound, cond_drop, guidance_fn, sample_cfg_interval,
                                 sample_cfg_scale, sample_tr, v_cond_fn)
-from nrfm.path import bcast, sq_err
+from nrfm.path import bcast, expand_mask, sq_err
 
-T_BINS, SIGMA_EDGES, RUNNING = 10, (0.25, 0.5, 0.75), 0.99
-_running = weakref.WeakKeyDictionary()   # network -> running mean squared residual per (t, sigma) bin
+T_BINS, RUNNING, CLEAN_WAIT = 10, 0.99, 100
+_clean = weakref.WeakKeyDictionary()   # network -> {"v_clean": running mean of clean v-losses per t bin, "waited": batches}
 
 
-def bin_of(t: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
-    """The (t, sigma) bin of each sample: T_BINS bins in t times (sigma = 0, then the SIGMA_EDGES intervals)."""
-    tb = (t * T_BINS).long().clamp(0, T_BINS - 1)
-    sb = torch.where(sigma > 0, 1 + torch.bucketize(sigma, torch.tensor(SIGMA_EDGES, device=sigma.device)), 0)
-    return tb * (len(SIGMA_EDGES) + 2) + sb
+def t_bin(t: torch.Tensor) -> torch.Tensor:
+    return (t * T_BINS).long().clamp(0, T_BINS - 1)
+
+
+def noise_excess(t: torch.Tensor, sigma: torch.Tensor, d) -> torch.Tensor:
+    """d Var(v_hat | x_0, z_t) per sample (d its number of real entries): given x_0 and z_t, y is Gaussian, and each
+    coordinate of v_hat has variance c / ((1 - t)^2 (1 - c)) = sigma^2 / (t^2 (1 - c)), c = sigma^2 (1 - t)^2 / t^2."""
+    c = (sigma * (1 - t) / t) ** 2
+    return d * sigma ** 2 / (t ** 2 * (1 - c))
+
+
+def real_entries(y: torch.Tensor, mask) -> torch.Tensor:
+    """Per sample, the number of entries the loss sums over (all, or the real ones of a Batch.mask)."""
+    ones = torch.ones_like(y)
+    return (ones if mask is None else ones * expand_mask(mask, y)).flatten(1).sum(1)
+
+
+def running_state(net):
+    """The weighting's running state for checkpoints (None when the option is unused); `load_running_state` restores it."""
+    state = _clean.get(net)
+    return None if state is None else {"v_clean": state["v_clean"].cpu(), "waited": state["waited"]}
+
+
+def load_running_state(net, state) -> None:
+    device = next(net.parameters()).device
+    _clean[net] = {"v_clean": state["v_clean"].to(device), "waited": state["waited"]}
 
 
 @torch.no_grad()
-def inverse_variance(net, err: torch.Tensor, t, sigma, valid) -> torch.Tensor:
-    """Per-sample weights 1 / running mean of err in the sample's bin, mean 1 over the valid samples."""
-    bins = bin_of(t, sigma)
-    n = T_BINS * (len(SIGMA_EDGES) + 2)
-    mean = _running.setdefault(net, torch.full((n,), float("nan"), device=err.device))
-    onehot = torch.nn.functional.one_hot(bins, n).to(err.dtype) * valid[:, None]   # per-bin sums by matmul:
-    count, total = onehot.sum(0), err @ onehot                                       # bincount is nondeterministic on CUDA
-    batch_mean = total / count.clamp_min(1)
-    seen = count > 0
-    mean[seen] = torch.where(mean[seen].isnan(), batch_mean[seen], RUNNING * mean[seen] + (1 - RUNNING) * batch_mean[seen])
-    w = torch.where(valid, 1 / mean[bins].clamp_min(1e-12), 0.0)
+def inverse_variance(net, t, sigma, valid, d) -> torch.Tensor:
+    """Per-sample weights 1 / Var(v_hat | z_t) = 1 / (V_clean(t) + noise_excess), mean 1 over the valid samples.
+    V_clean(t) is the running mean of past batches' clean v-losses in the sample's t bin (bins not yet seen take
+    the mean of those seen; uniform weights before any): the weight depends on (t, sigma) and that state only, never
+    on the sample's own target or residual, so the minimiser E[v_hat | z_t] is unchanged."""
+    state = _clean.get(net)
+    if state is None or state["v_clean"].isnan().all():
+        w = valid.to(t.dtype)
+    else:
+        v_clean = state["v_clean"]
+        v_clean = torch.where(v_clean.isnan(), v_clean.nanmean(), v_clean)[t_bin(t)]
+        w = torch.where(valid, 1 / (v_clean + noise_excess(t, torch.where(valid, sigma, 0.0), d)), 0.0)
     return w / w[valid].mean()
+
+
+@torch.no_grad()
+def record_clean(net, loss_v, t, clean) -> None:
+    """Folds this batch's clean v-losses into the running per-bin mean (after this batch's weights are fixed). Raises
+    if CLEAN_WAIT batches pass without a clean sample: the clean part cannot be estimated."""
+    state = _clean.setdefault(net, {"v_clean": torch.full((T_BINS,), float("nan"), device=loss_v.device), "waited": 0})
+    state["waited"] += 1
+    if state["v_clean"].isnan().all() and not clean.any() and state["waited"] >= CLEAN_WAIT:
+        raise ValueError(f"objective.weighting=inverse_variance needs clean (sigma = 0) samples to estimate "
+                         f"Var(eps - x_0 | z_t); none in {state['waited']} batches")
+    onehot = torch.nn.functional.one_hot(t_bin(t), T_BINS).to(loss_v.dtype) * clean[:, None]   # matmul: bincount
+    count, total = onehot.sum(0), loss_v @ onehot                                              # is nondeterministic on CUDA
+    seen = count > 0
+    batch = total[seen] / count[seen]
+    v_clean = state["v_clean"]
+    v_clean[seen] = torch.where(v_clean[seen].isnan(), batch, RUNNING * v_clean[seen] + (1 - RUNNING) * batch)
 
 
 def ambient_noising(y, sigma, t, e):
@@ -111,6 +154,7 @@ def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
     loss_u = adp_wt_fn(sq_err(V, target, batch.mask), norm_p, norm_eps)
     loss_v = adp_wt_fn(sq_err(v, target, batch.mask), norm_p, norm_eps)
     per_sample = torch.where(valid, loss_u + loss_v, 0.0)
-    if weighting == "inverse_variance":
-        per_sample = per_sample * inverse_variance(net, (loss_u + loss_v).detach(), t, sigma, valid)
+    if weighting == "inverse_variance":   # the same weight on both terms; the state is updated after the weights
+        per_sample = per_sample * inverse_variance(net, t, sigma, valid, real_entries(y, batch.mask))
+        record_clean(net, loss_v.detach(), t, valid & (sigma == 0))
     return per_sample.mean(), {"valid": valid.float().mean()}

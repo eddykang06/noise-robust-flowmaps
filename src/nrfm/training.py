@@ -15,6 +15,7 @@ changes. A run resumes only with the world size it was checkpointed with.
 
 import copy
 import datetime
+import importlib
 import json
 import os
 import subprocess
@@ -209,6 +210,8 @@ def train(cfg: Config):
     ema = copy.deepcopy(net).requires_grad_(False)  # starts at the initial weights
     opt, sched = build_optimizer(net, cfg.train)
     loss_fn = partial(OBJECTIVES[cfg.objective["name"]], **kwargs(cfg.objective))
+    objective = importlib.import_module(OBJECTIVES[cfg.objective["name"]].__module__)
+    running_state = lambda: getattr(objective, "running_state", lambda net: None)(net)   # an objective's own state
     dtype = DTYPES[cfg.train["precision"]]
     if cfg.train["precision"] == "tf32":  # TF32 matmuls and convolutions; src/nrfm/data.py turns them off by default
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
@@ -227,6 +230,8 @@ def train(cfg: Config):
         torch.cuda.set_rng_state((state["rngs"][rank] if "rngs" in state else state["rng"]).cpu())
         if "cpu_rngs" in state:
             torch.set_rng_state(state["cpu_rngs"][rank])
+        if "objective_states" in state:
+            objective.load_running_state(net, state["objective_states"][rank])
         if rank == 0:
             print(f"resumed {run_dir} at step {step}")
 
@@ -251,16 +256,18 @@ def train(cfg: Config):
                   + " ".join(f"{k} {v.item():.4f}" for k, v in logs.items()), flush=True)
         if (step % cfg.train["eval_every"] == 0 or step == cfg.train["steps"]) and world > 1:
             rngs = [torch.empty(0)] * world  # every rank's RNG states, for a bitwise resume
-            dist.all_gather_object(rngs, (torch.cuda.get_rng_state(), torch.get_rng_state()))
+            dist.all_gather_object(rngs, (torch.cuda.get_rng_state(), torch.get_rng_state(), running_state()))
         if (step % cfg.train["eval_every"] == 0 or step == cfg.train["steps"]) and rank == 0:
             generated = samples(ema, cfg, ref)
             metrics = scores(ema, cfg, generated, ref)
             elapsed = time.time() - start
+            states = [r[2] for r in rngs] if world > 1 else [running_state()]
             torch.save({"net": net.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
                         "sched": sched.state_dict(), "step": step, "elapsed": elapsed,
                         "rng": torch.cuda.get_rng_state(),
                         **({"world": world, "rngs": [r[0] for r in rngs], "cpu_rngs": [r[1] for r in rngs]}
-                           if world > 1 else {})}, ckpt)
+                           if world > 1 else {}),
+                        **({"objective_states": states} if states[0] is not None else {})}, ckpt)
             record = {"run_id": cfg.run_id, "slug": cfg.slug, **git_state(),
                       "job": os.environ.get("SLURM_JOB_ID"), "seed": cfg.seed, "step": step, "world": world,
                       "wall_clock_s": round(elapsed, 1), "metrics": metrics, "config": asdict(cfg)}
