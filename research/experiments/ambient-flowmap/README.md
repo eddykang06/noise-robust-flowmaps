@@ -687,6 +687,12 @@ patch at t = 1: 13%, 0.13%, 0.001% of the patch's own. LayerScale gates start at
 opens them slowly; h and class reach patch tokens only through attention, so the Hagen output is the same at t = 1
 and 0.5. Patch dim is not the discriminator. No porting bug. T2 (patch 16 and 8 on 2 x 2-averaged 256, 8 tiles,
 3k steps) launched 12:55. Human: no four-arm launch; report the winning patch with a cost estimate and stop.
+**GMM paused (human, 2026-12-07 13:21):** app ap-iQnog2G3OVMrzPwMoiDlmp stopped so the H100 diagnostics get GPUs
+(the workspace runs about 4-5 GPUs at once). Partial runs resume bitwise from their checkpoints: plain s42 and s43 at
+60k, plain s44 and adaptive s42 at 40k; 11 runs not started. Relaunch all 15 calls after the diagnostics. Caveat on arm 3
+(inverse_variance at 06188ba): its running mean includes the current batch before the weights are computed, so an
+example's own residual enters its weight with coefficient 0.01 / bin count (not exactly minimiser-preserving); the
+exact, past-batch form goes to main as its own PR (claude/inverse-variance). A rerun is the human's call.
 **GMM loss weighting launched 2026-12-07 12:08 EST** (Modal ap-iQnog2G3OVMrzPwMoiDlmp, `modal_gmm.py` 8cf99c7, tree
 claude/loss-weighting 06188ba; 5 arms x seeds 42-44, 100k steps, evaluations every 20k, one L4 each; bound $33.8 of
 $35). The L4 timing pilot caught two PR bugs, both fixed with tests: `torch.bincount` has no deterministic CUDA kernel
