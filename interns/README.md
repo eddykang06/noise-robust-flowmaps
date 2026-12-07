@@ -7,7 +7,7 @@ research/README.md, research/baseline.md and research/CLAUDE.md (2026-12-01). --
 
 <!-- TODO(human): state the durable project goal in a paragraph: what a
 noise-robust flow map is, what "robust" is measured against (the corruption
-schedule in src/corrupt.py), and which data it must work on (toy
+schedule in src/nrfm/corrupt.py), and which data it must work on (toy
 distributions in src/toy.py, CelebA, ImageNet, AFDB). -->
 
 ## Criteria for choosing experiments
@@ -22,10 +22,11 @@ better number on one benchmark as sufficient progress.
 ## Conventions
 
 - Environment: conda `nrfm` (Python 3.11), activated inside each job script.
-- Entry points: `scripts/train.py`, `scripts/sample.py`, `scripts/eval.py` and
-  `scripts/make_data.py`, configured by `configs/*.yaml`. Script defaults do not
-  authorize a budget.
-- Extend the model, data and evaluation modules in `src/` only for a selected
+- Entry points: `scripts/train.py`, `scripts/sample.py`, `scripts/prepare_data.py`,
+  `scripts/estimate_sigma.py` and `scripts/eval/` (eval, final_eval, nn_similarity), run as
+  `python -m scripts....` and configured by `configs/*.yaml`. The code is the `nrfm` package in
+  `src/nrfm/` (`import nrfm`). Script defaults do not authorize a budget.
+- Extend the model, data and evaluation modules in `src/nrfm/` only for a selected
   scientific need; retain abstractions only where they remove real duplication.
 - Request `--mem` at about 1.5 times the measured peak of the last comparable
   job (`sacct -j <id> -o MaxRSS`), never a round guess: O2 lowers the priority
@@ -53,7 +54,7 @@ better number on one benchmark as sufficient progress.
   would bias the ambient target. Loss weights may depend only on (t, r, σ).
 - Invariants agents must preserve: <!-- TODO(human): the time convention (which
   end is data, which is noise), the flow-map parameterization, the corruption
-  schedule in src/corrupt.py, precision. -->
+  schedule in src/nrfm/corrupt.py, precision. -->
 
 ## Baselines
 
