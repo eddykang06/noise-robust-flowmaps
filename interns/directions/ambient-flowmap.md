@@ -28,6 +28,16 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: nonzero LayerScale init, then one overfit check (human, 2026-12-07)
+
+T1 found the cause: the zero-initialised attention gates (attn_scale) stay near 0 in our short runs (about 0.01
+vs 0.12 in the official model), so tokens neither mix nor see t. Fix (human-approved): a model option that
+initialises the LayerScale gates to a nonzero value (0.1, as in CaiT), default 0 so every existing config and
+run id stays bitwise identical; test that. Then one check: the T2 overfit setup at patch 16 (2x2-averaged 256,
+8 tiles, 3k steps, batch 8, x-pred) with init 0.1, next to the zero-init T2 run; report samples next to the
+tiles and the learned attn_scale. Compute: Modal, inside the $10 test cap (about $2). Do not launch the
+four-arm run; report the setting and its cost and stop.
+
 ## Now, top priority: find why pixel samples are patch grids; full Hagen run done before Dec 11 (human, 2026-12-07)
 
 The presentation is Dec 11, so a full Hagen run must finish by Dec 10. Clue (human): MNIST samples look fine
