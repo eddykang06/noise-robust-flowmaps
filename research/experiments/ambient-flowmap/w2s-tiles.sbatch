@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# W2S tiles, Otsu background filter and the pilot's averages (w2s_tiles.py; lead, 2026-12-07): 120 FOVs x 3 channels. CPU.
+# W2S tiles, background filter (mode + 3 robust std) and the pilot's averages (w2s_tiles.py; lead, 2026-12-07): 120 FOVs x 3 channels. CPU.
 # Memory: averages (0.4 GB) + noisy block images (0.9 GB) + one channel's frames (0.2 GB); the noise-tolerance version
 # peaked at 0.65 GB (62040787): 4G.
 #SBATCH --partition=short

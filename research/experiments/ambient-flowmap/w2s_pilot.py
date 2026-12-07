@@ -1,8 +1,8 @@
 """W2S memorization pilot (human-approved 2026-12-07; pilot only: no src/datasets/w2s.py, no change to main).
 Question: with 8 clean FOVs, does the flow map memorize? Arms differ only in data: A = the 8 clean FOVs, B = all 76
 training FOVs (w2s-split.json, from w2s_tiles.py). Clean data only (sigma = 0): 400-frame averages, 3 channels,
-64 x 64 tiles at stride 32 x 8 dihedral symmetries, Otsu background filter (a tile is dropped if its mean is below
-the threshold in every channel); test tiles (FOVs 81-120) at stride 64, filtered. Per channel z-scored with the
+64 x 64 tiles at stride 32 x 8 dihedral symmetries, background filter (w2s_tiles.py: a tile is dropped if its mean is
+below mode + 3 robust background stds in every channel); test tiles (FOVs 81-120) at stride 64, filtered. Per channel z-scored with the
 training FOVs' mean and std. The loader is registered into DATASETS at runtime.
     torchrun ... w2s_pilot.py train <A|B> <key=value ...>      # configs/cifar10.yaml + overrides
     python w2s_pilot.py evaluate <run_dir> <out_dir> <snapshot.pt ...>
@@ -40,7 +40,7 @@ def averages():
 
 def tiles(fovs, stride) -> np.ndarray:
     """Filtered tiles [n, 3, 64, 64] on the raw scale (codes / 65535)."""
-    thr = np.array(meta()["otsu_threshold"])
+    thr = np.array(meta()["background_threshold"])
     out = []
     for f in fovs:
         img = np.asarray(averages()[f - 1])

@@ -3,8 +3,10 @@ Training FOVs 1-80 minus 4 validation FOVs (seeded), 8 of the rest clean (seeded
 An image is the 3 channels stacked. Clean = the 400-frame average. Noisy = per FOV one consecutive block of k frames
 for each k in KS, back to back in a seeded order from a seeded start (same frames in every channel); no gain correction.
 Training tiles 64 x 64 at stride 32 (225 per image) x 8 dihedral symmetries; validation and test at stride 64.
-Filter: per channel, the Otsu threshold of the tile means of the clean training tiles (all 76 training FOVs' averages,
-stride 32); a tile is dropped if its mean is below the threshold in every channel; the same rule on every split.
+Filter (drops pure background only): per channel, from the tile means of the clean training tiles (all 76 training
+FOVs' averages, stride 32): m0 = their histogram mode, s = 1.4826 x the median absolute deviation of the means below m0
+(the left half is pure background), threshold = m0 + 3 s; a tile is dropped if its mean is below the threshold in every
+channel; the same rule, on each tile's own mean, on every split.
 Writes w2s-tiles.json, w2s-tiles.png (borderline dropped and kept tiles), and averages.npy [120, 3, 512, 512]
 (float32, codes / 65535; FOV i at row i - 1) with w2s-split.json for the pilot.
     python w2s_tiles.py <W2S_raw.zip> <out_dir> <averages_dir>"""
@@ -32,13 +34,13 @@ def tile_means(img, stride):
     return np.array([img[:, i:i + TILE, j:j + TILE].mean((1, 2)) for i, j in corners(stride)])
 
 
-def otsu(x, bins=256):
-    hist, edges = np.histogram(x, bins)
-    mid = (edges[:-1] + edges[1:]) / 2
-    w0, m0 = np.cumsum(hist), np.cumsum(hist * mid)
-    w1, total = w0[-1] - w0, m0[-1]
-    between = np.where((w0 > 0) & (w1 > 0), w0 * w1 * (m0 / np.maximum(w0, 1) - (total - m0) / np.maximum(w1, 1)) ** 2, 0)
-    return float(edges[between.argmax() + 1])
+def background_threshold(x, width=0.25 / 65535):
+    """Mode of the tile means (histogram of `width` bins up to the 99th percentile) plus 3 robust stds of the
+    background, from the means below the mode, mirrored."""
+    hist, edges = np.histogram(x, np.arange(x.min(), np.percentile(x, 99) + width, width))
+    m0 = float(edges[hist.argmax()] + width / 2)
+    s = 1.4826 * float(np.median(m0 - x[x < m0]))
+    return m0 + 3 * s, m0, s
 
 
 def split():
@@ -76,21 +78,23 @@ def main(archive, out, avg_dir):
     np.save(avg_dir / "averages.npy", averages)
 
     train_means = np.concatenate([tile_means(averages[f - 1], 32) for f in train])
-    thr = np.array([otsu(train_means[:, c]) for c in range(3)])
+    fits = [background_threshold(train_means[:, c]) for c in range(3)]
+    thr = np.array([f[0] for f in fits])
     px = averages[[f - 1 for f in train]]
     stats = {"mean": px.mean((0, 2, 3)).tolist(), "std": px.std((0, 2, 3)).tolist(),
              "display_lo": [float(np.percentile(px[:, c], 0.5)) for c in range(3)],
              "display_hi": [float(np.percentile(px[:, c], 99.5)) for c in range(3)]}
     (avg_dir / "w2s-split.json").write_text(json.dumps(
         {"seed": SEED, "validation": val, "train": train, "clean": clean, "noisy": noisy, "test": TEST,
-         "otsu_threshold": thr.tolist(), "stats": stats}, indent=1))
+         "background_threshold": thr.tolist(), "stats": stats}, indent=1))
 
     kinds = {"clean (arm A)": ([averages[f - 1] for f in clean], 32, 8),
              "all training averages (arm B)": ([averages[f - 1] for f in train], 32, 8),
              **{f"noisy k={k}": ([noisy_imgs[k][f] for f in noisy], 32, 8) for k in KS},
              "validation": ([averages[f - 1] for f in val], 64, 1), "test": ([averages[f - 1] for f in TEST], 64, 1)}
     report = {"seed": SEED, "validation_fovs": val, "clean_fovs": clean, "n_noisy_fovs": len(noisy),
-              "otsu_threshold_codes": (thr * 65535).round(2).tolist(), "splits": {}}
+              "threshold_codes": (thr * 65535).round(2).tolist(), "mode_codes": [round(f[1] * 65535, 2) for f in fits],
+              "background_std_codes": [round(f[2] * 65535, 3) for f in fits], "splits": {}}
     for name, (imgs, stride, sym) in kinds.items():
         m = np.concatenate([tile_means(x, stride) for x in imgs])
         drop = np.all(m < thr, axis=1)
