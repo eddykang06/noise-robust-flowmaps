@@ -4,7 +4,7 @@
 # 1/2/4/8). Any gpu_quad card (soonest start); reports the card, s/step (log lines between steps 100 and 300) and
 # peak GPU memory (nvidia-smi every 2 s). Host memory an estimate: the 50k images (0.6 GB) and the stored
 # corruption mapped, one process.
-#   PR=<tree> DESC=... interns/bin/submit <this>
+#   PR=<tree> [PER_GPU=16] DESC=... interns/bin/submit <this>   (32 OOMs on 32 GB V100S: 62030775)
 #SBATCH --partition=gpu_quad
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
@@ -22,9 +22,9 @@ nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
 nvidia-smi --query-gpu=index,memory.used --format=csv,noheader,nounits -l 2 > $OUT/mem.csv &
 MON=$!
 python -m scripts.train --config configs/cifar10.yaml slug=cifar10-imf-smoke-1gpu out_root=$OUT runs_dir=$OUT \
-  train.batch_size=32 train.steps=300 train.log_every=50 metric.n_samples=1000 2>&1 \
+  train.batch_size=${PER_GPU:-32} train.steps=300 train.log_every=50 metric.n_samples=1000 2>&1 \
   | while IFS= read -r l; do echo "$(date +%s.%N) $l"; done | tee $OUT/train.log
 kill $MON
-awk '$2=="step" && $3==100 {t0=$1} $2=="step" && $3==300 && $5=="loss" {printf "RESULT %.3f s/step (1 GPU x 32)\n", ($1-t0)/200}' $OUT/train.log
+awk '$2=="step" && $3==100 {t0=$1} $2=="step" && $3==300 && $5=="loss" {printf "RESULT %.3f s/step (1 GPU x %s)\n", ($1-t0)/200, b}' b=${PER_GPU:-32} $OUT/train.log
 awk -F', ' '{m[$1] = ($2 > m[$1]) ? $2 : m[$1]} END {for (g in m) printf "RESULT GPU %s peak %d MiB\n", g, m[g]}' $OUT/mem.csv
 sacct -j $SLURM_JOB_ID -o Elapsed,MaxRSS -n
