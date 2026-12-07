@@ -217,6 +217,9 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 ### Decisions by the human
 
+- 2026-12-06: microscopy dataset is **W2S only** (human, brief); FMD's pipeline stays but is not reported.
+- 2026-12-06: Modal smoke (2 × H100, ~$4, cap $10) relayed by the lead as human-approved; not in the brief, so
+  confirmation asked of the human before spending. Script ready: modal_smoke.py + ddp_check.py (not run).
 - 2026-12-06: CIFAR spec replaced (brief, human go): iMF only, MeanFlow removed; branch claude/cifar-imf off main
   (claude/cifar-cleanup kept local as a record). Extra checks: GPU suite, bitwise single-GPU parity vs 5c634b0.
   Never touch the teammate's branch kondylisjg.
