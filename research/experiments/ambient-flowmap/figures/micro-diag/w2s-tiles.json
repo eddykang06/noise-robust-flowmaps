@@ -17,137 +17,59 @@
   78
  ],
  "n_noisy_fovs": 68,
- "noisy_blocks_example": {
-  "1": {
-   "2": [
-    330,
-    332
-   ],
-   "4": [
-    332,
-    336
-   ],
-   "8": [
-    336,
-    344
-   ],
-   "1": [
-    344,
-    345
-   ]
-  }
- },
- "background_codes": [
-  107.53,
-  110.85,
-  115.62
+ "otsu_threshold_codes": [
+  192.46,
+  216.04,
+  180.51
  ],
- "tolerance_codes": {
-  "clean": [
-   0.016,
-   0.022,
-   0.03
-  ],
-  "validation": [
-   0.016,
-   0.022,
-   0.03
-  ],
-  "test": [
-   0.016,
-   0.022,
-   0.03
-  ],
-  "noisy_k1": [
-   0.313,
-   0.442,
-   0.598
-  ],
-  "noisy_k2": [
-   0.222,
-   0.312,
-   0.423
-  ],
-  "noisy_k4": [
-   0.157,
-   0.221,
-   0.299
-  ],
-  "noisy_k8": [
-   0.111,
-   0.156,
-   0.211
-  ]
- },
  "splits": {
-  "clean": {
-   "images": 8,
+  "clean (arm A)": {
    "scenes": 8,
    "tiles_before": 14400,
-   "tiles_after": 14400,
-   "dropped_pct": 0.0,
-   "distinct_positions_after": 1800,
-   "symmetries": 8
+   "tiles_after": 6600,
+   "dropped_pct": 54.17
   },
-  "noisy_k1": {
-   "images": 68,
+  "all training averages (arm B)": {
+   "scenes": 76,
+   "tiles_before": 136800,
+   "tiles_after": 44488,
+   "dropped_pct": 67.48
+  },
+  "noisy k=1": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 122344,
-   "dropped_pct": 0.05,
-   "distinct_positions_after": 15293,
-   "symmetries": 8
+   "tiles_after": 38200,
+   "dropped_pct": 68.79
   },
-  "noisy_k2": {
-   "images": 68,
+  "noisy k=2": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 122368,
-   "dropped_pct": 0.03,
-   "distinct_positions_after": 15296,
-   "symmetries": 8
+   "tiles_after": 37928,
+   "dropped_pct": 69.01
   },
-  "noisy_k4": {
-   "images": 68,
+  "noisy k=4": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 122400,
-   "dropped_pct": 0.0,
-   "distinct_positions_after": 15300,
-   "symmetries": 8
+   "tiles_after": 37736,
+   "dropped_pct": 69.17
   },
-  "noisy_k8": {
-   "images": 68,
+  "noisy k=8": {
    "scenes": 68,
    "tiles_before": 122400,
-   "tiles_after": 122400,
-   "dropped_pct": 0.0,
-   "distinct_positions_after": 15300,
-   "symmetries": 8
+   "tiles_after": 38048,
+   "dropped_pct": 68.92
   },
   "validation": {
-   "images": 4,
    "scenes": 4,
    "tiles_before": 256,
-   "tiles_after": 256,
-   "dropped_pct": 0.0,
-   "distinct_positions_after": 256,
-   "symmetries": 1
+   "tiles_after": 62,
+   "dropped_pct": 75.78
   },
   "test": {
-   "images": 40,
    "scenes": 40,
    "tiles_before": 2560,
-   "tiles_after": 2560,
-   "dropped_pct": 0.0,
-   "distinct_positions_after": 2560,
-   "symmetries": 1
+   "tiles_after": 815,
+   "dropped_pct": 68.16
   }
- },
- "distinct_scenes": {
-  "train_clean": 8,
-  "train_noisy": 68,
-  "validation": 4,
-  "test": 40
  }
 }
