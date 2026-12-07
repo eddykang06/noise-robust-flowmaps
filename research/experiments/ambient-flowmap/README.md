@@ -88,6 +88,8 @@ which counts the camera's dark offset as photons (W2S ≈ 104 codes ≈ 7.6 phot
 1.00 ± 0.01 above ~2 true photons, 1.06 just below; unchanged after removing the per-frame gain), but most W2S
 pixels are dim background where the GAT does not stabilize (std 0.6–0.8 below ~2 true photons, 0.95–1.0 above).
 
+**W2S per-frame gain (62038567, w2s_gain.py; lead):** offset-removed signal, gain fitted on bright pixels per frame. Std 3.1–4.0% (1–99%: 0.92–1.09), mostly jitter (detrended 3.0–3.1%; lag-1 −0.20 to 0.24); channel 0 also drifts −8.7% over 400 frames (bleaching). Share of per-pixel temporal variance: median 0.5–1.0%, worst FOV ≤ 5.3% on bright pixels; cross-channel correlation 0.05–0.16. Negligible next to photon noise: left uncorrected.
+
 **Recommendation: W2S as the main microscopy dataset; FMD secondary.** The deciding item is the clean reference
 (6): W2S's is ~10× less noisy, with negligible bleaching bias and drift. On Gaussianity (3) both are photon-starved
 at the median after the correction; W2S's kurtosis stays ≤ 0.55 against FMD's up to 5.9 (zebrafish), and its
