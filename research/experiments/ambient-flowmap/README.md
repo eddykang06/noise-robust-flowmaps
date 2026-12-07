@@ -699,6 +699,9 @@ matching (layerscale 0.1, 50-step Euler) 0.165 vs 0.219. All samples are indepen
 included (`figures/patch-ladder/overfit-{mnist-x,mnist-u,hagen-fm-p16}.png`). The 3k-step protocol cannot separate a
 Hagen bug from under-training: at this lr and length this DiT has not learned cross-token structure for any data.
 Diagnostics spend $5.44 of $10.
+**x-prediction PR branch (claude/x-prediction f5420c4):** `model.layerscale_init` moved into `nrfm.models.build`
+(gates filled after construction), since editing the vendored imfDiT.py broke its upstream hash pin (suite 62100549:
+1 failed, 195 passed). CPU suite 62120391 on O2; GPU suite 62072290 and parity 62072291 still queued.
 **MNIST positive control at 5k steps (main's config, batch 64; `figures/mnist-timescale/digits-net-5000.png`):** still
 patch-grid noise. Online FID 824 (1 step) / 602 (2 steps), class accuracy 16-17% (chance 10%), attn_scale 0.021;
 EMA FID 1602, accuracy 10%. Our pipeline has no verified from-scratch pixel success; the timescale is beyond 5k steps.
