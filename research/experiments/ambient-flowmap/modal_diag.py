@@ -3,7 +3,7 @@ GPU queue starts days out). Tree: a standalone clone of claude/x-prediction (TRE
 holds the Hagen arrays, the weights and the pilot's arm-B 20k checkpoint; the MNIST run and the official iMF-B/2
 weights are uploaded to it once.
 `--mode t1`: token_mixing.py on CPU (Hagen, MNIST, ImageNet latents; init and trained).
-`--mode t2 --patches 16,8`: hagen_overfit.py on 2 x 2-averaged 256 tiles (data.average=2), x-prediction, one patch size
+`--mode t2 --patches 16,8 [--extra "<overrides>" --tag <suffix> --tests "<files>"]`: hagen_overfit.py on 2 x 2-averaged 256 tiles (data.average=2), x-prediction, one patch size
 per H100 call, 8 fixed tiles, 3000 steps, batch 8; 1- and 8-step samples next to the tiles.
 Cost bound from the timeouts at ~$4.6/h per H100 container: t1 15 min CPU (~$0.1); t2 40 min per patch ($3.1).
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_diag.py --mode t1"""
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import modal
 
-TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/hagen-pilot-tree"   # claude/x-prediction d4385ee
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/hagen-pilot-tree"   # claude/x-prediction d1f0fdf
 MNIST = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/robustness/61621298/mnist/imf-s42-672e5f16"
 IMF = "/n/data1/hms/dbmi/zitnik/lab/users/edk005/nrfm-data/weights/imf/iMF-B-2.pth"
 HAGEN_B = "/vol/out/hagen-pilot/hagen-pilot2-B/noise_robust_imf-s42-2339ad5e/ckpt-step20000.pt"
@@ -45,17 +45,18 @@ def t1():
 
 
 @app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=40 * 60, cpu=4, memory=32768)
-def t2(patch):
+def t2(patch, name, extra, tests):
     out = Path("/vol/out/diag")
-    log = sh(f"python /opt/diag/hagen_overfit.py p{patch} 8 3000 8 {out} data.average=2 model.input_size=256 "
-             f"model.patch_size={patch} 2>&1")
+    checked = sh(f"python -m pytest -q {tests} 2>&1 | tail -3") if tests else ""
+    log = sh(f"python /opt/diag/hagen_overfit.py {name} 8 3000 8 {out} data.average=2 model.input_size=256 "
+             f"model.patch_size={patch} {extra} 2>&1")
     vol.commit()
-    return {"log": "\n".join(l for l in log.splitlines() if l.startswith(("step", "{"))),
-            **{p.name: p.read_bytes() for p in out.glob(f"overfit-p{patch}.*")}}
+    return {"log": checked + "\n".join(l for l in log.splitlines() if l.startswith(("step", "{"))),
+            **{p.name: p.read_bytes() for p in out.glob(f"overfit-{name}.*")}}
 
 
 @app.local_entrypoint()
-def main(mode: str = "t1", patches: str = "16,8"):
+def main(mode: str = "t1", patches: str = "16,8", extra: str = "", tag: str = "", tests: str = ""):
     if mode == "t1":
         try:
             vol.listdir("diag/iMF-B-2.pth")
@@ -68,7 +69,7 @@ def main(mode: str = "t1", patches: str = "16,8"):
         return
     dest = HERE / "figures" / "patch-ladder"
     dest.mkdir(parents=True, exist_ok=True)
-    for p, c in [(p, t2.spawn(int(p))) for p in patches.split(",")]:
+    for p, c in [(p, t2.spawn(int(p), f"p{p}{tag}", extra, tests)) for p in patches.split(",")]:
         try:
             r = c.get()
         except Exception as e:
