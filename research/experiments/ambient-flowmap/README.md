@@ -72,7 +72,7 @@ and `{fmd,w2s}-diagnostics.png` (mean–variance fits, QQ after GAT, bleaching c
 |---|---|---|
 | 1 noise fit | Poisson-Gaussian R² 0.994–0.9997; a CV over fields 0.4–6.6%; dark offset | R² 0.9995–1.0; a CV 0.9–2.3%; offset ≈ 104 codes |
 | 2 clipping | no zeros; saturated 0–1.3% of pixels; fit uses ≥ 98.7% | none; fit uses 100% |
-| 3 Gaussianity after GAT (weighted) | median 0.24–4.6 photons/pixel; residual std 0.45–0.97; skew −0.28 to 1.3; excess kurtosis −0.22 to 5.9 (zebrafish); std 0.36–0.47 below 1 photon | median 8.4–11 photons; std 0.80–0.91 (≈ 1.0 above 20 photons); skew 0.15–0.32; kurtosis 0.12–0.55 |
+| 3 Gaussianity after GAT (weighted) | median ≤ 0.08–3.4 photons/pixel (offset removed); residual std 0.45–0.97; skew −0.28 to 1.3; excess kurtosis −0.22 to 5.9 (zebrafish); std 0.36–0.47 below 1 photon | median ≤ 0.8–3.3 photons (offset removed); std 0.80–0.91 (≈ 1.0 above ~4 photons); skew 0.15–0.32; kurtosis 0.12–0.55 |
 | 4 spatial corr. (lag 1–2) | horizontal 0.05–0.12 (scan), vertical ≤ 0.05 | ≤ 0.008 both directions |
 | 5 temporal | bleaching ≤ 10%/50 frames; frame-mean fluctuation 1.4–98× shot noise (two-photon 43–98×); drift ≤ 0.94 px | bleaching ≤ 2%/400 frames; fluctuation 23–29×; drift 0.04 px; consecutive corr. ≈ 0 |
 | 6 clean reference (weighted) | avg50 noise 5–7% of signal (zebrafish 16%); bleach bias ≤ 16%; drift blur ≤ 0.9 px | avg400 noise 0.8–0.9%; bleach bias ≤ 0.9%; drift 0.04 px |
@@ -81,14 +81,22 @@ and `{fmd,w2s}-diagnostics.png` (mean–variance fits, QQ after GAT, bleaching c
 | 9 one σ per image | region CV 0.003–0.16 (zebrafish 0.35); photon-bin std ratio 1.0–2.6 | region CV 0.07–0.14; photon-bin ratio 1.1–1.25 |
 | 10 calibration | fields 1–3 → rest: std Δ ≤ 0.04; a ±20% → σ ±15–25% (+45% low-photon) | fields 1–3 → rest: std Δ ≤ 0.004; a ±20% → σ +15–35% / −25–30%, kurtosis up to 3.7 |
 
-**Recommendation: W2S as the main microscopy dataset; FMD secondary.** On the two items weighted most, W2S wins
-clearly: its clean reference is ~10× less noisy, with negligible bleaching bias and drift (6), and its photon counts
-put the noise near Gaussian after the GAT with kurtosis ≤ 0.55 against FMD's up to 5.9 (3). Its noise is also
-spatially white (4) and one σ per image fits (9). Caveats: (i) unexplained: W2S residual std is 0.80–0.91 at 8–11
-photons where a calibrated GAT gives ≈ 1 (not quantization: ≈ 14 codes per photon), so σ from the GAT is biased low
-by ~10–20% unless this is resolved; (ii) frame-to-frame global intensity fluctuates 23–29× the shot-noise
-expectation (a per-frame gain term); (iii) one noise level per channel, so σ diversity must come from our own
-disjoint averages of the 400 frames; (iv) widefield only. If FMD is kept, drop zebrafish (0.24 photons/pixel).
+**Correction (2026-12-07, check 62030332):** the photon counts first reported (W2S 8.4–11, FMD 0.24–4.6) were m/a,
+which counts the camera's dark offset as photons (W2S ≈ 104 codes ≈ 7.6 photons; FMD 0.15–1.1). Offset removed
+(−b/a; an upper bound, as read noise makes the true offset larger), the medians are W2S ≤ 0.8–3.3 and FMD
+≤ 0.08–3.4. This also explains W2S's residual std < 1: the noise model holds (measured variance / (a m + b) =
+1.00 ± 0.01 above ~2 true photons, 1.06 just below; unchanged after removing the per-frame gain), but most W2S
+pixels are dim background where the GAT does not stabilize (std 0.6–0.8 below ~2 true photons, 0.95–1.0 above).
+
+**Recommendation: W2S as the main microscopy dataset; FMD secondary.** The deciding item is the clean reference
+(6): W2S's is ~10× less noisy, with negligible bleaching bias and drift. On Gaussianity (3) both are photon-starved
+at the median after the correction; W2S's kurtosis stays ≤ 0.55 against FMD's up to 5.9 (zebrafish), and its
+residual std is comparable to FMD's other setups. W2S's noise is also spatially white (4), and one σ per image
+fits (9). Caveats: (i) at ≤ ~2 photons the GAT under-stabilizes on both datasets, so σ from GAT residuals is low
+there: score the σ estimator on brighter pixels or in a model that keeps Poisson statistics; (ii) frame-to-frame
+global intensity fluctuates 23–29× the shot-noise expectation (frame gain std 0.6–2%); (iii) one noise level per
+channel, so σ diversity must come from our own disjoint averages of the 400 frames; (iv) widefield only. If FMD is
+kept, drop zebrafish (≤ 0.08 photons/pixel).
 
 ### M4Raw analysis (2026-12-03; jobs 61622990, 61624029; one training exam, 2022061003)
 
@@ -447,7 +455,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62024504, 62024505 | GPU and CPU suites on b37f921 (those two tests made device-correct) | `pr-gpu`, `pr-cpu.sbatch` | 7G / 1:30, 7G / 0:20 | GPU: 185 passed, 1 failed (test_name_alias: CPU noise, line 58); CPU: 172 passed, 14 skipped |
 | 62021913 | GPU suite on main e104e4e | `pr-gpu.sbatch` | 7G / 1:30 | 191 passed, the same 2 failed: both CUDA test failures predate this PR |
 | 62027812 | GPU rerun of test_name_alias + test_final_eval on 84a203c | `pr-gpu.sbatch` | 7G / 1:30 | 24 passed (V100S): with 62024504, the whole suite passes on GPU |
-| 62030332 | W2S residual-std check (caveat i): channel 1, FOVs 1–10 | `w2s-resid-check.sbatch` | 4G / 0:45 | running |
+| 62030332 | W2S residual-std check (caveat i): channel 1, FOVs 1–10 | `w2s-resid-check.sbatch` | 4G / 0:45 | 1 min, peak 1.5 GB: model holds; photon axis included the dark offset (correction in the diagnostics section) |
 | 62021913 | same on main e104e4e: are the GPU failures inherited? | `pr-gpu.sbatch` | 7G / 1:30 | queued |
 | 62013532 | bitwise single-GPU parity vs 5c634b0, imf + noise_robust_imf, 300 steps | `parity.sbatch` | 4G / 0:45 | 6 min, peak 1.1 GB: losses and every ckpt tensor (net, ema, opt, sched, rng) bitwise equal for both |
 | 62013628 | CIFAR iMF GPU smoke: torchrun 2 × L40S, 32/GPU, 300 steps, steps 1/2/4/8 (after 62013550) | `cifar-imf-smoke.sbatch` | 16G / 0:45 | queued: Slurm start estimate 2026-12-08 13:10 (priority); human to choose wait / Modal / open PR first |
