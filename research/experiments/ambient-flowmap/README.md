@@ -667,11 +667,17 @@ A slower rise of the 1-step off-plane error is not ambient-specific: clean iMF h
 ## Next step
 
 Merged: #20 (CIFAR on iMF only) and #21 (package layout: `src/nrfm`, `scripts/eval`, `scripts/tools`).
-Real data is Hagen 20x actin at 512² (human, 2026-12-07); W2S dropped. **Hagen pilot launched 2026-12-07 10:14 EST**
-(Modal ap-8J0sB5dV3OtZPJ7ZMffNBF; runs A noise_robust_imf-s42-7483fe73, B -0416e3e8; `modal_hagen.py` + `hagen_pilot.py`, 7846bc3; tree claude/x-prediction 0ef3dbb; cap $20,
-timeout bound ~$17): arms A (8 clean fields) and B (80), 1 × H100 each, 20k steps, snapshots 5k/10k/20k, 1 and 8 steps.
-Fixed criterion in the brief. Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups),
-GAT a = 3.98, b = −403, lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
+Real data is Hagen 20x actin at 512² (human, 2026-12-07); W2S dropped. **Hagen pilot, first launch crashed** (Modal
+ap-8J0sB5dV3OtZPJ7ZMffNBF, 10:14 EST, $3.06): both arms reached step 5000 (0.216 s/step), then `git_state` found no
+git in the image and the uncaught error stopped the app. Launcher fixed (688f9b9: git plus a standalone clone of
+claude/x-prediction 66f3b56; each arm its own guarded call). Check (ap-Vmq1SoU9jBdSySAFbEhPxz, $1.24): arm A end to
+end at 20 steps records git 66f3b56, clean, and runs hagen_pilot.py. **Loss by t at 5k** (hagen_tbins.py,
+`figures/hagen-pilot/tbins-{A,B}.json`): t < 0.2 holds 3% of samples and 10–11% of the loss; t < 0.05 is never drawn
+(t = max of two logit-normals); loss per pixel per term 0.04–0.18 across bins, x-space error rising with t
+(0.004 → 0.05/px). The 26k–100k losses are sums over 262,144 pixels, not a 1/t² blow-up. Spent $4.30 of $20; relaunch
+bound $14.2. Awaiting the lead's go.
+Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups), GAT a = 3.98, b = −403,
+lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
 PR suites: claude/loss-weighting CPU green (62075489, 182 passed; gmm run id pinned, 29a46af). claude/x-prediction
 CPU green (62076792, 193 passed, 66f3b56). Its synthetic split fixture had chained all fields into one overlap group:
 blobs cut by the border give zero-shift edge peaks ≥ OVERLAP between unrelated fields (62076530). Fixed in the

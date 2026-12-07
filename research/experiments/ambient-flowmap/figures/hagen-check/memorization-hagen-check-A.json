@@ -1,0 +1,33 @@
+{
+ "run": "/vol/out/hagen-pilot/hagen-check-A/noise_robust_imf-s42-1de6bb48",
+ "training_tiles": 3527,
+ "test_tiles": 7882,
+ "test_baseline": {
+  "median": 0.8853,
+  "iqr": [
+   0.8611,
+   0.9042
+  ],
+  "pct_above_0.95": 0.05
+ },
+ "snapshots": {
+  "20@1": {
+   "median": 0.2911,
+   "iqr": [
+    0.2807,
+    0.3026
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 468.7
+  },
+  "20@8": {
+   "median": 0.2967,
+   "iqr": [
+    0.2873,
+    0.3067
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 470.42
+  }
+ }
+}

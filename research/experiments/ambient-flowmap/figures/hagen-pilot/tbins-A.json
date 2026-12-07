@@ -1,0 +1,53 @@
+{
+ "run": "/vol/out/hagen-pilot/hagen-pilot-A/noise_robust_imf-s42-7483fe73",
+ "step": 5000,
+ "samples": 2048,
+ "pixels": 262144,
+ "P_mean": -0.4,
+ "P_std": 1.0,
+ "mean_loss_per_sample": 30172.0,
+ "bins": {
+  "[0.05, 0.1)": {
+   "share_samples": 0.001,
+   "share_loss": 0.0231,
+   "loss_u_per_px": 1.5431,
+   "loss_v_per_px": 1.1755,
+   "x_err_per_px": 0.01046
+  },
+  "[0.1, 0.2)": {
+   "share_samples": 0.0303,
+   "share_loss": 0.0874,
+   "loss_u_per_px": 0.1725,
+   "loss_v_per_px": 0.1599,
+   "x_err_per_px": 0.00386
+  },
+  "[0.2, 0.4)": {
+   "share_samples": 0.2207,
+   "share_loss": 0.2519,
+   "loss_u_per_px": 0.066,
+   "loss_v_per_px": 0.0654,
+   "x_err_per_px": 0.0063
+  },
+  "[0.4, 0.6)": {
+   "share_samples": 0.3711,
+   "share_loss": 0.2724,
+   "loss_u_per_px": 0.0427,
+   "loss_v_per_px": 0.0418,
+   "x_err_per_px": 0.01059
+  },
+  "[0.6, 0.8)": {
+   "share_samples": 0.2949,
+   "share_loss": 0.2347,
+   "loss_u_per_px": 0.048,
+   "loss_v_per_px": 0.0436,
+   "x_err_per_px": 0.02085
+  },
+  "[0.8, 1.0)": {
+   "share_samples": 0.082,
+   "share_loss": 0.1305,
+   "loss_u_per_px": 0.1128,
+   "loss_v_per_px": 0.0703,
+   "x_err_per_px": 0.05143
+  }
+ }
+}
