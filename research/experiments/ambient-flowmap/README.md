@@ -680,6 +680,13 @@ failure as the W2S arm A (u-prediction, patch 16), so x-prediction did not fix i
 (tbins above).
 Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups), GAT a = 3.98, b = −403,
 lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
+**Patch-grid diagnosis (brief 2026-12-07, top priority; Modal cap $10, human).** T1 (token_mixing.py, Modal CPU,
+e18b289): attention is gated off in every model we trained. attn_scale RMS mean/max: official ImageNet iMF-B/2
+0.123/0.585, Hagen B 20k EMA 0.009/0.015, MNIST (2000 steps) 0.001/0.001; other tokens' response to one perturbed
+patch at t = 1: 13%, 0.13%, 0.001% of the patch's own. LayerScale gates start at 0 (as official) and Adam at lr 1e-4
+opens them slowly; h and class reach patch tokens only through attention, so the Hagen output is the same at t = 1
+and 0.5. Patch dim is not the discriminator. No porting bug. T2 (patch 16 and 8 on 2 x 2-averaged 256, 8 tiles,
+3k steps) launched 12:55. Human: no four-arm launch; report the winning patch with a cost estimate and stop.
 **GMM loss weighting launched 2026-12-07 12:08 EST** (Modal ap-iQnog2G3OVMrzPwMoiDlmp, `modal_gmm.py` 8cf99c7, tree
 claude/loss-weighting 06188ba; 5 arms x seeds 42-44, 100k steps, evaluations every 20k, one L4 each; bound $33.8 of
 $35). The L4 timing pilot caught two PR bugs, both fixed with tests: `torch.bincount` has no deterministic CUDA kernel
