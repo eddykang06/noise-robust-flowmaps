@@ -36,7 +36,9 @@ def main(name: str, k: int, steps: int, batch: int, out_root: Path, extra: list[
     eps = torch.randn((16, *tiles.shape[1:]), generator=torch.Generator().manual_seed(0)).cuda()
     flat = tiles.flatten(1).var(1, correction=0).mean().item()   # MSE of each tile to its own flat mean
     report = {"name": name, "k": k, "steps": steps, "batch": batch, "extra": extra, "run": str(run),
-              "flat_image_mse": round(flat, 5)}
+              "flat_image_mse": round(flat, 5),
+              "attn_scale_rms": round(torch.stack([b.attn_scale for b in [*net.net.shared_blocks, *net.net.u_heads]])
+                                      .pow(2).mean().sqrt().item(), 5)}   # 0 at init: attention gated off
     rows = {}
     for s in (1, 8):
         with torch.no_grad():
