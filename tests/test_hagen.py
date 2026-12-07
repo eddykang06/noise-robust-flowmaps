@@ -15,9 +15,10 @@ from nrfm.objectives import OBJECTIVES
 from nrfm.sigma_estimator import fingerprint, fit
 from nrfm.training import build_dataset, dihedral
 
-# 128 px split thumbnails: the null phase-correlation surface has SD ~ sqrt(2) / 128 = 0.011, so OVERLAP = 0.1 is ~9 SD
-# (at 64 px it is ~4.5 SD and chance peaks over 4950 pairs chain every field into one group)
-SIZE, TILE, STRIDE, BLOBS = 512, 32, 64, 64
+# 512 px fields give 128 px split thumbnails, where chance phase-correlation peaks stay well below OVERLAP. Blob
+# centres keep 3 widths (EDGE px) from the borders: blobs cut by the border make edge steps whose correlation peaks at
+# zero shift along an axis reach OVERLAP between unrelated fields (62076530) and chain all fields into one group.
+SIZE, TILE, STRIDE, BLOBS, EDGE = 512, 32, 64, 64, 42
 SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "model.input_size=32", "model.patch_size=8",
          "sigma_estimator.batch=16", "sigma_estimator.eval_batch=32", "sigma_estimator.max_steps=3",
          "sigma_estimator.min_steps=0", "sigma_estimator.eval_every=3", "sigma_estimator.patience=1"]
@@ -39,7 +40,7 @@ def data_root(tmp_path_factory):
     for k in range(100):
         s = np.zeros((SIZE + 16, SIZE + 16))
         for _ in range(BLOBS):
-            i, j = rng.integers(0, SIZE + 16, 2)
+            i, j = rng.integers(8 + EDGE, SIZE + 8 - EDGE, 2)
             yy, xx = np.ogrid[:SIZE + 16, :SIZE + 16]
             s += 3000 * np.exp(-((yy - i) ** 2 + (xx - j) ** 2) / (2 * rng.uniform(6, 14) ** 2))
         big = s if k == 0 else big
