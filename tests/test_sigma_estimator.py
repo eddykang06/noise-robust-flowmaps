@@ -27,7 +27,8 @@ SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
 MAIN_RUN_IDS = {  # slug=test; changed deliberately by the corruption pipeline and the noise-robust rename
     "configs/noise_robust_imf.yaml": "noise_robust_imf-s42-df00404d", "configs/imagenet.yaml": "imf-s42-f3a3d75c",
     "configs/imf.yaml": "imf-s42-84122166", "configs/mnist.yaml": "imf-s42-f1f00261",
-    "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9", "configs/cifar10.yaml": "noise_robust_imf-s42-c350a6f9"}
+    "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9", "configs/cifar10.yaml": "noise_robust_imf-s42-c350a6f9",
+    "configs/gmm.yaml": "noise_robust_imf-s42-8f4a6cbf"}
 BEFORE_RENAME = {"configs/noise_robust_imf.yaml": "ambient_imf-s42-1ad94d6b", "configs/fmd.yaml": "ambient_imf-s42-751226d4"}
 
 
