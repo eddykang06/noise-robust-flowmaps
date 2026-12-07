@@ -18,6 +18,7 @@ export PATH="$HOME/.conda/envs/nrfm/bin:$PATH"
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 BASE=${BASE_TREE:-/n/scratch/users/e/edk005/nrfm/ambient-flowmap/main-5c634b0}   # not $BASE: the submit environment sets it (the base branch)
 OUT=/n/scratch/users/e/edk005/nrfm/ambient-flowmap/parity/$SLURM_JOB_ID && mkdir -p $OUT
+export NRFM_OUT=$OUT   # configs read it (estimate_sigma); the trainings set out_root
 nvidia-smi --query-gpu=name --format=csv,noheader
 for tree in $BASE $PR; do git -C $tree log -1 --oneline; done
 for c in imf noise_robust_imf; do
