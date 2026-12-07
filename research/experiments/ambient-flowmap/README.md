@@ -604,7 +604,7 @@ Both 2026-12-06 items are done. **CIFAR PR #20 merged** (iMF only, MeanFlow remo
 Modal 2 × H100 smoke: ranks bitwise equal, 0.202 s/step at 32/GPU, **actual cost $0.46** (H100 $0.39; billing
 report). Full run (100k × 256): 8 × H100 ≈ 5.6 h (≈ $190 on Modal; needs a separate go-ahead), 8 × L40S ≤ 28 h
 (fp32 bound; TF32 unmeasured), A100 ≈ 10–17 h (estimate). **Microscopy: W2S only** (human), FMD not reported.
-In flight: 62030696, O2 2 × L40S smoke (est. Dec 8 18:30), kept to measure L40S with TF32 for O2 cost.
+In flight: 62030696, O2 2 × L40S smoke (est. slipped to Dec 10 03:30), kept to measure L40S with TF32 for O2 cost.
 Awaiting the next brief item: the CIFAR training run (budget approval) and a W2S data pipeline are the natural next
 steps; neither is started. Earlier results (IS gap, ImageNet NN similarity, FMD cost) are under Results.
 
