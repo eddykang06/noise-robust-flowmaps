@@ -28,6 +28,33 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: loss weighting on a toy with an exact flow map (human, 2026-12-07)
+
+Runs alongside the Hagen work; the Hagen pilot keeps priority on Modal. O2, short jobs.
+**Mechanism.** The per-sample adaptive weight 1/(‖Δ‖² + c)^p depends on the target, so the minimizer is
+no longer E[v̂ | x̃_t]: a σ-dependent bias, since noisy targets have larger residuals. A weight that
+depends only on (t, r, σ) keeps the minimizer at v, because E[v̂ | x̃_t, σ] = v for every σ; the
+efficient one is inverse variance, w(t, r, σ) = 1/Var(v̂ | t, r, σ).
+**Exception (human):** this experiment may run the per-sample adaptive weight (norm_p 1) as a diagnostic
+arm; everywhere else norm_p stays 0.
+**Setup.**
+- Data: a 2D two-mode GMM dataset module whose velocity is closed-form; the exact flow map is that
+  ODE integrated with RK4 (a reference, not training). Corruption as in the toy convention: 33% clean,
+  the rest Gaussian with σ² ~ U[0, 1].
+- Arms (noise-robust iMF, MLP, everything else equal): (1) norm_p 0; (2) per-sample adaptive, norm_p 1,
+  iMF's c; (3) inverse-variance: w(t, r, σ) = 1/(running mean of ‖Δ‖² in that (t, σ) bin), normalised
+  to mean 1 over a batch, stop-gradient; a new objective option, off by default (run ids unchanged).
+  Plus controls on all-clean data for arms 1 and 2 (separates the target's own bias from the noise).
+- Metric: error against the exact flow map: MSE of the 1- and 2-step samples' maps Φ_{1→0}(ε) on a fixed
+  ε set, and MSE of u_θ(x, r, t) against the exact u on fixed (x, r, t) draws, reported by σ bin of the
+  training data where relevant; at 5 evaluation points through training. Seeds 42, 43, 44; mean ± SE.
+**Prediction, fixed now:** (a) arm 2's final error exceeds arm 1's by more than seed SE on noisy data,
+and by less (or not at all) on clean data; (b) arm 3's final error is within seed SE of arm 1's or below,
+and it reaches arm 1's final error in fewer steps. If (a) fails, the bias is not measurable at this
+scale: say so. If (b) fails, inverse-variance weighting is not worth carrying: say so.
+Budget: same steps as the existing spiral toy runs; set steps, batch and evaluation points explicitly.
+One PR off main for the GMM dataset and the weight option; the human merges. Results in your note.
+
 ## Now: Hagen 20x actin at 512 x 512, viability pilot (human, 2026-12-07)
 
 Hagen 20x actin at 512 x 512 replaces W2S as the real dataset from now on (human). If this pilot looks
