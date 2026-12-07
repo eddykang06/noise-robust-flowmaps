@@ -4,14 +4,15 @@ its .git, so records carry the commit); 100k steps, batch 1024, evaluations at e
 Arms: 1 norm_p 0; 2 norm_p 1 (the human's diagnostic exception); 3 inverse-variance weighting; clean controls of 1
 and 2. Seeds 42, 43, 44. Each run is its own guarded call and writes its records to its own file on the volume; the
 entrypoint appends them to research/runs/ambient-flowmap.jsonl.
-`--mode pilot`: arm 3, seed 42, 2000 steps (evaluations at 1000), to time a step on the L4.
+`--mode pilot`: arm 3, seed 42, 2000 steps (evaluations at 1000), to time a step on the L4; and the PR's GMM tests on
+the L4 (the O2 GPU queue is days out).
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_gmm.py --mode pilot"""
 import subprocess
 from pathlib import Path
 
 import modal
 
-TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/gmm-tree"   # claude/loss-weighting a08da14
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/gmm-tree"   # claude/loss-weighting 06188ba
 OUT = Path("/vol/out/gmm")
 ENV = {"NRFM_DATA": "/vol/data", "NRFM_OUT": "/vol/out", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4",
        "PYTHONUNBUFFERED": "1"}
@@ -44,10 +45,18 @@ def train(arm, seed, steps, every):
     return (runs / "ambient-flowmap.jsonl").read_text(), [l for l in out.stdout.splitlines() if l.startswith("step ")][-3:]
 
 
+@app.function(image=image, gpu="L4", timeout=20 * 60, cpu=4, memory=16384)
+def tests():
+    out = subprocess.run(["python", "-m", "pytest", "-q", "-rs", "tests/test_gmm_weighting.py"], cwd="/repo",
+                         capture_output=True, text=True)
+    return out.stdout[-3000:]
+
+
 @app.local_entrypoint()
 def main(mode: str = "pilot"):
     jobs = [("inverse_variance", 42, 2000, 1000)] if mode == "pilot" else [(a, s, 100000, 20000) for a in ARMS for s in SEEDS]
     calls = [(j, train.spawn(*j)) for j in jobs]
+    checks = tests.spawn() if mode == "pilot" else None
     for j, c in calls:
         try:
             records, tail = c.get()
@@ -58,3 +67,7 @@ def main(mode: str = "pilot"):
         if mode != "pilot":   # the direction's runs file (local paths only here: the container imports this module)
             with (Path(__file__).parents[2] / "runs" / "ambient-flowmap.jsonl").open("a") as f:
                 f.write(records)
+        else:
+            print(records, flush=True)
+    if checks:
+        print(checks.get(), flush=True)
