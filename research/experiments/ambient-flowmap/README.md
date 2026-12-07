@@ -675,7 +675,7 @@ end at 20 steps records git 66f3b56, clean, and runs hagen_pilot.py. **Loss by t
 `figures/hagen-pilot/tbins-{A,B}.json`): t < 0.2 holds 3% of samples and 10–11% of the loss; t < 0.05 is never drawn
 (t = max of two logit-normals); loss per pixel per term 0.04–0.18 across bins, x-space error rising with t
 (0.004 → 0.05/px). The 26k–100k losses are sums over 262,144 pixels, not a 1/t² blow-up. Spent $4.30 of $20; relaunch
-bound $14.2. Awaiting the lead's go.
+bound $14.2. **Relaunched 2026-12-07 10:54 EST** (lead go; ap-JO4e0uzmQ4ELXcJyModEiA, hagen-pilot2-{A,B}, 66f3b56, config as approved).
 Real-data assemble 62075188 (10.2 GB peak): split identical to the prep (80/20, 16 groups), GAT a = 3.98, b = −403,
 lo/hi 1.38/9.61, cuts clean −0.730 / noisy −0.735.
 PR suites: claude/loss-weighting CPU green (62075489, 182 passed; gmm run id pinned, 29a46af). claude/x-prediction
