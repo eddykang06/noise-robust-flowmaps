@@ -28,6 +28,59 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: W2S data pipeline (human, 2026-12-06)
+
+Build the W2S pipeline now, in parallel with the memorization pilot. One PR off main; the human
+merges. It must slot into the existing data-agnostic pipeline (`DATASETS` + `Batch` only; no
+dataset-specific code in training, objectives, sampling or evaluation), be clean and readable,
+and every decision below must be enforced by a test. No training runs; a smoke after the PR.
+
+**Data** (IVRL W2S raw, `raw/readme.txt`): FOVs 001–080 train, 081–120 test; each FOV has
+`wf_channel{0,1,2}.npy`, 400 × 512 × 512 uint16. One sample = one FOV as a **3-channel image**
+(the channels stacked; they image the same cells).
+- **Splits (seeded):** 4 validation FOVs from 1–80; 8 clean FOVs (10% of 80) from the rest; the
+  other 68 noisy. Test FOVs 81–120 are never read when building training data and never used for
+  model selection.
+- **Clean sample:** the 400-frame average, `sigma = 0`.
+- **Noisy samples:** per noisy FOV and k in {1, 2, 4, 8}, one block of k **consecutive** frames at a
+  seeded start, blocks non-overlapping within the FOV, averaged. So 4 noisy images per noisy FOV.
+- **No per-frame gain correction** (measured ~1% of the noise variance, note 5a65942).
+- **Noise transform:** per channel, Poisson-Gaussian (a, b) fit on training FOVs only, with the dark
+  offset as in micro_diag; generalized Anscombe; then **one shared affine rescale across channels**, so
+  a single frame's noise std is the same in every channel and each sample has one scalar sigma.
+  A k-frame average has sigma_1 / sqrt(k). Estimated sigma goes through the existing `data.sigma_hat`.
+- **Tiles 64×64:** training at stride 32 (15 × 15 per image) × the 8 dihedral symmetries,
+  precomputed and cached (off-device, like FMD); validation and test at stride 64, no symmetries.
+- **Background filter:** per channel, an Otsu threshold on the tile means of the clean training tiles
+  (the 76 training FOVs' 400-frame averages); drop a tile if its mean is below the threshold in
+  **every** channel; the same rule, on each tile's own mean, for clean, noisy, validation and test.
+- `prepare_data w2s` does the one-time work (it reads the archive; no network download needed if the
+  zip is present).
+
+**Config `configs/w2s.yaml`:** `imfDiT_B_2` with `input_size: 64`, `patch_size: 4` (256 tokens),
+`in_channels: 3`, `num_classes: 0`; `noise_robust_imf`, unconditional, `norm_p: 0`; `precision: tf32`;
+sampler and final_eval steps [1, 2, 4, 8]; train budget left as clearly marked placeholders (the
+human sets it after the pilot). The 5 arms as overrides listed in a short `configs/w2s/README.md`
+(not run): all-clean (76 FOVs' averages), clean-only (8), naive (noisy samples treated as clean),
+noise-robust with known sigma, noise-robust with estimated sigma.
+
+**Evaluation:** FID, precision/recall, nearest-neighbour similarity to training tiles, and a new
+general **energy distance** metric in pixel space and in Inception-feature space, against test tiles.
+Energy distance goes in `src/metrics.py` / `final_eval` as a general option any dataset can use;
+existing metrics' outputs must not change.
+
+**Tests (each decision enforced):** no FOV in two splits and test FOVs never read by the training
+build; tile counts equal the formula per split; noisy blocks consecutive and non-overlapping; sigma
+labels exactly sigma_1 / sqrt(k), clean exactly 0; shared scale gives equal single-frame noise std
+across channels (and the transformed noise is close to N(0, sigma^2) on bright pixels, within a stated
+tolerance, on a small real subset or a simulated Poisson-Gaussian stack); the 8 symmetries are
+distinct and applied to clean and noisy; the filter matches the rule and is identical across splits;
+data O(1); `w2s` exposes the same interface as the other datasets; `configs/w2s.yaml` builds and its
+run id is pinned; a CPU training step with a tiny DiT; energy distance is zero for identical sets,
+symmetric, and matches a closed form on Gaussians; every other config's run id and the core files
+(objectives, sampling, data, config, corrupt, models) byte-identical to main.
+
+
 ## Now: CIFAR-10 on iMF only; remove MeanFlow (human, 2026-12-06)
 
 The flow-map instantiation is **iMF only**. Supersedes the earlier CIFAR cleanup spec. One PR off
