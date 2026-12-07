@@ -30,7 +30,8 @@ Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling s
 
 ## Now: loss weighting on a toy with an exact flow map (human, 2026-12-07)
 
-Runs alongside the Hagen work; the Hagen pilot keeps priority on Modal. O2, short jobs.
+Runs alongside the Hagen work. Compute (human): Modal, one L4 per run, 5 runs (3 arms + 2 clean controls),
+one seed each (seed 42), about $8, cap $12 (human-approved).
 **Mechanism.** The per-sample adaptive weight 1/(‖Δ‖² + c)^p depends on the target, so the minimizer is
 no longer E[v̂ | x̃_t]: a σ-dependent bias, since noisy targets have larger residuals. A weight that
 depends only on (t, r, σ) keeps the minimizer at v, because E[v̂ | x̃_t, σ] = v for every σ; the
@@ -47,9 +48,12 @@ arm; everywhere else norm_p stays 0.
   Plus controls on all-clean data for arms 1 and 2 (separates the target's own bias from the noise).
 - Metric: error against the exact flow map: MSE of the 1- and 2-step samples' maps Φ_{1→0}(ε) on a fixed
   ε set, and MSE of u_θ(x, r, t) against the exact u on fixed (x, r, t) draws, reported by σ bin of the
-  training data where relevant; at 5 evaluation points through training. Seeds 42, 43, 44; mean ± SE.
-**Prediction, fixed now:** (a) arm 2's final error exceeds arm 1's by more than seed SE on noisy data,
-and by less (or not at all) on clean data; (b) arm 3's final error is within seed SE of arm 1's or below,
+  training data where relevant; at 5 evaluation points through training. One seed (human), so this
+  is an indicative pilot, not a claim: report it as such; a difference that matters is confirmed with
+  seeds 43 and 44 before it is written up.
+**Prediction, fixed now** (with one seed, "clearly" means a gap larger than the spread of the last two
+evaluation points of each run): (a) arm 2's final error clearly exceeds arm 1's on noisy data,
+and by less (or not at all) on clean data; (b) arm 3's final error is not clearly above arm 1's,
 and it reaches arm 1's final error in fewer steps. If (a) fails, the bias is not measurable at this
 scale: say so. If (b) fails, inverse-variance weighting is not worth carrying: say so.
 Budget: same steps as the existing spiral toy runs; set steps, batch and evaluation points explicitly.
