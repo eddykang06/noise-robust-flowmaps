@@ -1,6 +1,7 @@
 """W2S memorization pilot on Modal (human-approved 2026-12-07, hard cap $60; env Noise-Robust-Flow-Maps).
 The image holds main (TREE), w2s_pilot.py and the averages from w2s_tiles.py (PILOT); a Volume holds NRFM_DATA/OUT.
-`--mode dry`: arm A on 1 x H100 for 200 steps (snapshots every 100), then the evaluation: a cheap end-to-end check.
+`--mode dry`: arm A on 1 x H100 at 32 per GPU (the full run's per-GPU load; 128 on one H100 ran out of memory) for
+200 steps (snapshots every 100), then the evaluation: a cheap end-to-end check.
 `--mode full`: arms A and B in parallel, each 4 x H100, global batch 128, 20k steps, snapshots at every 5k (train()
 checkpoints at eval_every; each new ckpt.pt is copied once complete); then each arm's evaluation on 1 x H100.
 Cost bound from the timeouts: 2 x 4 x $4.29 x 85/60 + 2 x $4.29 x 30/60 + CPU and memory, about $57.
@@ -30,9 +31,9 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .add_local_dir(PILOT, "/pilot"))
 
 
-def overrides(arm, steps, every):
+def overrides(arm, steps, every, batch):
     return [f"slug=w2s-pilot-{arm}", "seed=42", "data.name=w2s_pilot", "corruption={clean_frac: 1.0, ops: []}",
-            "model.input_size=64", "model.patch_size=4", "train.batch_size=128", f"train.steps={steps}",
+            "model.input_size=64", "model.patch_size=4", f"train.batch_size={batch}", f"train.steps={steps}",
             f"train.eval_every={every}", f"train.log_every={min(500, every)}", "metric.n_samples=2000",
             "sampler.steps=[1, 8]", "sampler.batch=500", f"out_root={OUT}", f"runs_dir={OUT}/runs"]
 
@@ -72,12 +73,12 @@ def snapshotter(arm, stop):
         stop.wait(15)
 
 
-def run_arm(arm, steps, every, gpus):
+def run_arm(arm, steps, every, gpus):   # 32 per GPU: global 128 on 4 GPUs
     stop = threading.Event()
     threading.Thread(target=snapshotter, args=(arm, stop), daemon=True).start()
     t0 = time.time()
     log = sh(f"torchrun --standalone --nproc_per_node {gpus} w2s_pilot.py train {arm} "
-             + " ".join(f"'{o}'" for o in overrides(arm, steps, every))
+             + " ".join(f"'{o}'" for o in overrides(arm, steps, every, 32 * gpus))
              + " 2>&1 | while IFS= read -r l; do echo \"$(date +%s.%N) $l\"; done")
     time.sleep(50)   # the last checkpoint: complete and copied
     stop.set()
