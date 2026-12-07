@@ -28,24 +28,33 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
-## Now: x-prediction for the pixel DiT, then rerun W2S arm A (human, 2026-12-07)
+## Now: Hagen 20x actin at 512 x 512, viability pilot (human, 2026-12-07)
 
-W2S arm A did not learn (patch-grid colour noise), so memorization is untested. Likely cause: velocity
-prediction on 768-dim patches (16 × 16 × 3); JiT (Li & He 2025) and pixel MeanFlow use x-prediction there.
-1. CPU check first: how the uint16 tiles are scaled into the model's input range (per channel, the
-   range actually used, the fraction of pixels near the bottom). Report it; fix only a real error.
-2. x-prediction as a model option (as in pixel MeanFlow): the network outputs a clean-image estimate
-   x̂ and the flow-map quantities are derived from it (u = (z − x̂)/t). The objectives, the noise-robust
-   target and the loss are unchanged (still regression on v̂). Off by default: every existing config
-   and run id stays bitwise identical; test that, and that the x-prediction path is an exact
-   reparameterization. One PR off main; the human merges.
-3. Rerun arm A on Modal from that branch: same data, tiles (256, patch 16), budget and snapshots as
-   the first arm A, only the prediction changed. About $7, cap $10, 1 × H100 (human-approved). The pass
-   criterion is the one fixed before the first run, unchanged. Arm B stays on hold.
-Dataset choice (W2S or Hagen 20x actin) waits for this result.
-Also: cancel the O2 CIFAR smoke 62030696 (human; starts after the Dec 11 presentation and runs
-pre-refactor code); .wt/cifar-cleanup is then free. In your note, the Hagen recommendation paragraph
-still calls the residual lag-1 0.33 unresolved; the later section explains it (signal mismatch).
+Hagen 20x actin at 512 x 512 replaces W2S as the real dataset from now on (human). If this pilot looks
+reasonable, Hagen is the dataset; W2S is dropped (its pipeline work stays on the branch, unreported).
+1. Data (one dataset module, through `DATASETS`/`Batch` only): actin channel, 1 channel. Clean = high-SNR
+   page, noisy = low-SNR page of the same field, GAT, one σ per image, no gain correction beyond what the
+   diagnostics already fit. De-duplicate overlapping fields first (the 42 pairs with phase-correlation
+   peak > 0.1: overlapping fields go to the same split); then 80 train / 20 test fields. 512² tiles,
+   stride 64, 8 dihedral symmetries; test tiles at stride 64. Background filter as for W2S (drop a tile
+   if its mean < m0 + 3s), one channel. Report the tile counts.
+2. Model: x-prediction as a model option (as in pixel MeanFlow / JiT): the network outputs x̂ and
+   u = (z − x̂)/t; objectives, noise-robust target and loss unchanged. Off by default: every existing
+   config and run id stays bitwise identical; test that, and that x-prediction is an exact
+   reparameterization. iMF-B at input 512, patch 32 (256 tokens). One PR off main for model and data;
+   the human merges. The pilot runs from that branch.
+3. First, a CPU check of the input scaling (per-tile range used, fraction of pixels near the bottom).
+4. Pilot on Modal, 1 × H100 (human-approved), both arms in parallel, 20k steps each, snapshots at
+   5k/10k/20k, sampled at 1 and 8 steps, cap $20 total:
+   A. clean only, 10% of train fields (8 fields): tests memorization.
+   B. clean only, all 80 train fields: tests whether the model learns this data at all.
+   Pass criterion, fixed now: (i) B's samples look like actin cells to the human, and B's FID against
+   the test tiles falls from 5k to 20k; (ii) for A, median DINOv2 nearest-neighbour similarity to the
+   training tiles lies within the test baseline's IQR (test tiles vs training tiles), and the share
+   above 0.95 is at most 2x the baseline's. If B fails, report it; it is a model problem, not a
+   dataset one. Figures as for W2S (training tiles, generated next to nearest training tile,
+   histograms).
+Also: cancel the O2 CIFAR smoke 62030696 (human); .wt/cifar-cleanup is then free.
 
 ## Now: package layout refactor, behaviour-preserving (human, 2026-12-07)
 
@@ -589,8 +598,8 @@ is the **Needs you** section). `research/bin/` is gone: submit with
 
 ## Decisions
 
-- 2026-12-07: W2S model fix is x-prediction at 256 / patch 16, not smaller patches or latents (human);
-  SD-VAE latents are ruled out for real data: pixel Gaussian noise is not Gaussian of known σ in latent space.
+- 2026-12-07: real dataset is Hagen 20x actin at 512 x 512 (human), replacing W2S; pixel space with
+  x-prediction, patch 32. SD-VAE latents are ruled out: pixel Gaussian noise is not Gaussian of known σ in latent space.
 - 2026-12-01: no robotics in this direction. The Push-T proposal is not approved
   and the 2026-11-27 robotics redirect is withdrawn; drop both from the note.
 - 2026-12-02: framing (human): the method is a general plug-in for any teacher-free
