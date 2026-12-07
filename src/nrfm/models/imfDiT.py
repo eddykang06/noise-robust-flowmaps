@@ -77,7 +77,7 @@ class RoPEAttention(nn.Module):
 
 
 class TransformerBlock(nn.Module):
-    """Transformer block with zero-initialized vector gates on residuals."""
+    """Transformer block with vector gates on residuals, initialised to `scale_init` (0 as official; CaiT uses 0.1)."""
 
     def __init__(
         self,
@@ -86,6 +86,7 @@ class TransformerBlock(nn.Module):
         mlp_ratio=4.0,
         weight_init="scaled_variance",
         weight_init_constant=1.0,
+        scale_init=0.0,
     ):
         super().__init__()
         self.hidden_size = hidden_size
@@ -110,8 +111,8 @@ class TransformerBlock(nn.Module):
             weight_init_constant=self.weight_init_constant,
         )
 
-        self.attn_scale = nn.Parameter(torch.zeros(self.hidden_size))
-        self.mlp_scale = nn.Parameter(torch.zeros(self.hidden_size))
+        self.attn_scale = nn.Parameter(torch.full((self.hidden_size,), float(scale_init)))
+        self.mlp_scale = nn.Parameter(torch.full((self.hidden_size,), float(scale_init)))
 
     def forward(self, x, rope_freqs):
         x = x + self.attn(self.norm1(x), rope_freqs) * self.attn_scale
@@ -172,6 +173,7 @@ class imfDiT(nn.Module):
         embedding_init_constant: float = 1.0,
         weight_init_constant: float = 0.32,
         eval_mode: bool = False,
+        layerscale_init: float = 0.0,
     ):
         """
         Set up the imfDiT model components.
@@ -270,6 +272,7 @@ class imfDiT(nn.Module):
             mlp_ratio=self.mlp_ratio,
             weight_init="scaled_variance",
             weight_init_constant=self.weight_init_constant,
+            scale_init=layerscale_init,
         )
 
         self.shared_blocks = nn.ModuleList(
