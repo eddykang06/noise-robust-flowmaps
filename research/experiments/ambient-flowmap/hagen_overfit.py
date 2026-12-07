@@ -5,7 +5,7 @@ at 1 and 8 steps from fixed noise: per sample, the pixel MSE to the nearest of t
 to its own flat mean (a model that got only the intensity right); and a figure of the tiles and the samples.
 A model that cannot reproduce one tile is broken; one that can, but whose pilot samples were patch noise, was
 under-trained or under-sized.
-    python hagen_overfit.py <k> <steps> <batch> <out_root>"""
+    python hagen_overfit.py <name> <k> <steps> <batch> <out_root> [override ...]"""
 import json
 import sys
 from pathlib import Path
@@ -19,12 +19,12 @@ from nrfm.plots import image_grid
 from nrfm.training import draw, train
 
 
-def main(k: int, steps: int, batch: int, out_root: Path):
-    cfg = load("configs/hagen.yaml", [f"slug=hagen-overfit-{k}", "data.clean_frac=0.1", "data.keep_noisy=false",
+def main(name: str, k: int, steps: int, batch: int, out_root: Path, extra: list[str]):
+    cfg = load("configs/hagen.yaml", [f"slug=hagen-overfit-{name}", "data.clean_frac=0.1", "data.keep_noisy=false",
                                       "train.dihedral=false", f"train.steps={steps}", f"train.eval_every={steps}",
                                       f"train.batch_size={batch}", f"train.log_every={min(250, steps)}",
                                       "metric.n_samples=64", "sampler.steps=[1, 8]", f"out_root={out_root}",
-                                      f"runs_dir={out_root}/runs"])
+                                      f"runs_dir={out_root}/runs", *extra])
     full = hagen.build
     hagen.build = lambda c, gen: (lambda t: t[torch.randperm(len(t), generator=torch.Generator().manual_seed(5))[:k]])(full(c, gen))
     train(cfg)
@@ -35,7 +35,8 @@ def main(k: int, steps: int, batch: int, out_root: Path):
     tiles = hagen.build(cfg, torch.Generator().manual_seed(cfg.seed)).crop().x.cuda()
     eps = torch.randn((16, *tiles.shape[1:]), generator=torch.Generator().manual_seed(0)).cuda()
     flat = tiles.flatten(1).var(1, correction=0).mean().item()   # MSE of each tile to its own flat mean
-    report = {"k": k, "steps": steps, "batch": batch, "run": str(run), "flat_image_mse": round(flat, 5)}
+    report = {"name": name, "k": k, "steps": steps, "batch": batch, "extra": extra, "run": str(run),
+              "flat_image_mse": round(flat, 5)}
     rows = {}
     for s in (1, 8):
         with torch.no_grad():
@@ -43,10 +44,10 @@ def main(k: int, steps: int, batch: int, out_root: Path):
         mse = ((g[:, None] - tiles[None]) ** 2).flatten(2).mean(2).min(1).values
         report[f"nearest_mse@{s}"] = {"median": round(mse.median().item(), 5), "max": round(mse.max().item(), 5)}
         rows[s] = hagen.to_images(g[:8].cpu())
-    image_grid(hagen.to_images(tiles[torch.arange(8) % k].cpu()), rows, out_root / f"overfit-{k}.png", top=f"{k} training tile(s)")
+    image_grid(hagen.to_images(tiles[torch.arange(8) % k].cpu()), rows, out_root / f"overfit-{name}.png", top=f"{name}: {k} training tile(s)")
     print(json.dumps(report), flush=True)
-    (out_root / f"overfit-{k}.json").write_text(json.dumps(report, indent=1))
+    (out_root / f"overfit-{name}.json").write_text(json.dumps(report, indent=1))
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]))
+    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), Path(sys.argv[5]), sys.argv[6:])

@@ -1,0 +1,79 @@
+"""Why pixel samples are patch grids (brief, 2026-12-07; human: Modal 1 x H100 for these tests, cap $10 total; the O2
+GPU queue starts days out). Tree: a standalone clone of claude/x-prediction (TREE, with .git). Volume nrfm-w2s-pilot
+holds the Hagen arrays, the weights and the pilot's arm-B 20k checkpoint; the MNIST run and the official iMF-B/2
+weights are uploaded to it once.
+`--mode t1`: token_mixing.py on CPU (Hagen, MNIST, ImageNet latents; init and trained).
+`--mode t2 --patches 16,8`: hagen_overfit.py on 2 x 2-averaged 256 tiles (data.average=2), x-prediction, one patch size
+per H100 call, 8 fixed tiles, 3000 steps, batch 8; 1- and 8-step samples next to the tiles.
+Cost bound from the timeouts at ~$4.6/h per H100 container: t1 15 min CPU (~$0.1); t2 40 min per patch ($3.1).
+    ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_diag.py --mode t1"""
+import subprocess
+from pathlib import Path
+
+import modal
+
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/hagen-pilot-tree"   # claude/x-prediction d4385ee
+MNIST = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/robustness/61621298/mnist/imf-s42-672e5f16"
+IMF = "/n/data1/hms/dbmi/zitnik/lab/users/edk005/nrfm-data/weights/imf/iMF-B-2.pth"
+HAGEN_B = "/vol/out/hagen-pilot/hagen-pilot2-B/noise_robust_imf-s42-2339ad5e/ckpt-step20000.pt"
+HERE = Path(__file__).parent
+ENV = {"NRFM_DATA": "/vol/data", "NRFM_OUT": "/vol/out", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "8",
+       "PYTHONUNBUFFERED": "1"}
+
+app = modal.App("nrfm-diag")
+vol = modal.Volume.from_name("nrfm-w2s-pilot")
+image = (modal.Image.debian_slim(python_version="3.11")
+         .apt_install("git")
+         .run_commands("git config --global --add safe.directory '*'")
+         .pip_install_from_requirements(f"{TREE}/requirements.txt")
+         .env(ENV)
+         .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
+         .add_local_file(HERE / "token_mixing.py", "/opt/diag/token_mixing.py")
+         .add_local_file(HERE / "hagen_overfit.py", "/opt/diag/hagen_overfit.py"))
+
+
+def sh(cmd):
+    out = subprocess.run(["bash", "-c", f"set -o pipefail; {cmd}"], cwd="/repo", capture_output=True, text=True)
+    print(out.stdout[-8000:], out.stderr[-3000:], flush=True)
+    out.check_returncode()
+    return out.stdout
+
+
+@app.function(image=image, volumes={"/vol": vol}, timeout=15 * 60, cpu=8, memory=24576)
+def t1():
+    return sh(f"python /opt/diag/token_mixing.py {HAGEN_B} /vol/diag/mnist /vol/diag/iMF-B-2.pth 2>&1 | grep -v Warn")
+
+
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=40 * 60, cpu=4, memory=32768)
+def t2(patch):
+    out = Path("/vol/out/diag")
+    log = sh(f"python /opt/diag/hagen_overfit.py p{patch} 8 3000 8 {out} data.average=2 model.input_size=256 "
+             f"model.patch_size={patch} 2>&1")
+    vol.commit()
+    return {"log": "\n".join(l for l in log.splitlines() if l.startswith(("step", "{"))),
+            **{p.name: p.read_bytes() for p in out.glob(f"overfit-p{patch}.*")}}
+
+
+@app.local_entrypoint()
+def main(mode: str = "t1", patches: str = "16,8"):
+    if mode == "t1":
+        try:
+            vol.listdir("diag/iMF-B-2.pth")
+        except modal.exception.NotFoundError:
+            with vol.batch_upload() as up:
+                up.put_file(IMF, "diag/iMF-B-2.pth")
+                for f in ("config.yaml", "ckpt.pt"):
+                    up.put_file(f"{MNIST}/{f}", f"diag/mnist/{f}")
+        print(t1.remote())
+        return
+    dest = HERE / "figures" / "patch-ladder"
+    dest.mkdir(parents=True, exist_ok=True)
+    for p, c in [(p, t2.spawn(int(p))) for p in patches.split(",")]:
+        try:
+            r = c.get()
+        except Exception as e:
+            print(f"patch {p} failed: {e!r}", flush=True)
+            continue
+        print(f"patch {p}:\n{r.pop('log')}", flush=True)
+        for name, data in r.items():
+            (dest / name).write_bytes(data)
