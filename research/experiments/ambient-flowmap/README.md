@@ -253,6 +253,8 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 - 2026-12-07: CIFAR PR **#20** opened (claude/cifar-imf, 84a203c): iMF only, MeanFlow removed; full run extrapolated
   from the Modal smoke: 8 × H100 ≈ 5.6 h; 8 × L40S ≤ 28 h (fp32 bound); A100 ≈ 10–17 h (estimate). No run until the human approves.
+- 2026-12-06: real-data scope (human, brief): minimal: one dataset (W2S if the pilot passes, else Hagen 20x), one clean
+  fraction, arms clean-only / naive / noise-robust / all-clean, one run each; no sweeps.
 - 2026-12-06: microscopy dataset is **W2S only** (human, brief); FMD's pipeline stays but is not reported.
 - 2026-12-06: Modal smoke (2 × H100, ~$4, cap $10) relayed by the lead as human-approved; not in the brief, so
   confirmation asked of the human before spending. Script ready: modal_smoke.py + ddp_check.py (not run).
@@ -503,7 +505,7 @@ GPU header unless noted: `--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:
 | 62031491 | same at 16/GPU | `cifar-imf-smoke-1gpu.sbatch` | 8G / 0:30 | V100S: 0.753 s/step at 16 (21 img/s), peak 19.5 GB; eval at 1/2/4/8 steps ran; full run ≈ 336 V100S-hours |
 | — | 62030697 (2 × V100S at 32/GPU) cancelled: would OOM like 62030775; 62030696 (2 × L40S, 48 GB) stays queued | | | |
 | Modal ap-6NnvMviljKDmPPNEW5KtEM | W2S pilot dry run at 256² (arm A, 1 × H100, 200 steps + evaluation) | `modal_pilot.py --mode dry` | — | passed: 0.23 s/step at 32/GPU; A = 648 tiles × 8; test 3,239 after the filter; baseline DINOv2 nn median 0.907 (IQR 0.884–0.923), 1.0% > 0.95 |
-| Modal ap-XZNqKqVz5cSwlERpenzjiS | W2S memorization pilot, arms A and B, 4 × H100 each, 20k steps, snapshots 5k/10k/20k (human-approved, cap $60) | `modal_pilot.py --mode full` | — | running since 23:38 EST; ETA ≈ 01:20 |
+| Modal ap-XZNqKqVz5cSwlERpenzjiS | W2S memorization pilot, arms A and B, 4 × H100 each, 20k steps, snapshots 5k/10k/20k (human-approved, cap $60) | `modal_pilot.py --mode full` | — | no GPU container allocated in 90 min (H100:4 capacity or workspace limit; cost $0.004); options sent to the lead |
 | 62046218 | Hagen 2021 (GigaDB folder 04 = paper's 20× dataset 3) and EMDiffuse: download and layout | `candidates-download.sbatch` | 4G / 4:00 | 20 min, data complete; layout step failed on a .DS_Store |
 | 62047409 | candidate diagnostics (Hagen done; EMDiffuse failed on a .DS_Store) | `candidates-diag.sbatch` | 16G / 3:00 | 12 min, peak 7.0 GB |
 | 62048707 | candidate diagnostics, EMDiffuse | `candidates-diag.sbatch` | 11G / 3:00 | 5 min, peak 1.3 GB |
