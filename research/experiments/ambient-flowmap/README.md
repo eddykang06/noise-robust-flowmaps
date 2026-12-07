@@ -256,6 +256,12 @@ samples sit at $W_2$ 0.20–0.25. The thresholds are now 0.6 at 1 step and 0.75 
 
 - 2026-12-07: CIFAR PR **#20** opened (claude/cifar-imf, 84a203c): iMF only, MeanFlow removed; full run extrapolated
   from the Modal smoke: 8 × H100 ≈ 5.6 h; 8 × L40S ≤ 28 h (fp32 bound); A100 ≈ 10–17 h (estimate). No run until the human approves.
+- 2026-12-07: loss weighting on a toy with an exact flow map (human, brief): branch claude/loss-weighting
+  (e49a4bf): gmm dataset (closed-form v, RK4 flow map, exact_scores added by evaluate) and objective.weighting:
+  inverse_variance (off by default); CPU suite 62074991. Runs: Modal L4, 5 arms × seeds 42–44 (15 runs, cap $35,
+  human); mean ± SE against the fixed prediction.
+- 2026-12-07: Hagen module on claude/x-prediction (a5f90ef: lazy Tiles, overlap-aware split, GAT, foreground filter,
+  configs/hagen.yaml); CPU suite 62074879; noisy-filter calibration vs the clean pair and GAT floor: 62074471.
 - 2026-12-07: Hagen 20x actin at 512² replaces W2S (human, brief): one data module + x-prediction (patch 32) in one
   PR; pilot A (10% clean, memorization) and B (all 80 clean, learnability), 1 × H100 each, cap $20. Foreground
   filter: keep a tile if ≥ f of its pixels exceed m0 + 3s (f picked from 10/25/50%, default 25%). Lead review:
