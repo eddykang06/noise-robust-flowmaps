@@ -11,10 +11,21 @@ omega and [t_min, t_max] the guidance scale and interval, y the class label
 `LICENSE-imeanflow`), copied unchanged except for package-relative imports
 (`from models.x` -> `from .x`); `tests/test_models.py` checks them against the
 upstream SHA-256. `mlp.py` is this repo's toy analogue.
+
+`build(model)` makes the network a config's `model` section names. With `prediction: x` (as in pixel MeanFlow and
+JiT) the network's two heads estimate the clean image and the flow-map quantities are derived from them,
+u = (z - x_u) / t and v = (z - x_v) / t, t floored at T_MIN; the objectives, targets and loss are unchanged. Without
+the key (the default) `build` returns the network itself, so existing configs and run ids are untouched.
 """
 
+from torch import nn
+
+from nrfm.config import kwargs
 from nrfm.models import imfDiT
 from nrfm.models.mlp import MLP
+from nrfm.path import bcast
+
+T_MIN = 0.05   # JiT's floor on the time in the x-prediction denominator
 
 MODELS = {
     "mlp": MLP,
@@ -23,3 +34,27 @@ MODELS = {
     "imfDiT_L_2": imfDiT.imfDiT_L_2,
     "imfDiT_XL_2": imfDiT.imfDiT_XL_2,
 }
+
+
+class XPrediction(nn.Module):
+    """A network whose heads predict the clean image, read as the iMF signature (u, v)."""
+
+    def __init__(self, net: nn.Module):
+        super().__init__()
+        self.net = net
+        self.num_classes = net.num_classes
+
+    def forward(self, z, t, h, *args, **kw):
+        x_u, x_v = self.net(z, t, h, *args, **kw)
+        s = bcast(t.clamp_min(T_MIN), z)
+        return (z - x_u) / s, None if x_v is None else (z - x_v) / s
+
+
+def build(model: dict) -> nn.Module:
+    """The network of a config's `model` section; `prediction: x` wraps it in XPrediction."""
+    options = kwargs(model)
+    prediction = options.pop("prediction", "u")
+    if prediction not in ("u", "x"):
+        raise ValueError(f"model.prediction is u or x, not {prediction!r}")
+    net = MODELS[model["name"]](**options)
+    return XPrediction(net) if prediction == "x" else net

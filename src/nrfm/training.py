@@ -33,7 +33,7 @@ from nrfm.corrupt import corrupt
 from nrfm.data import DEVICE, Batch, batches
 from nrfm.datasets import DATASETS, root, sha256
 from nrfm.metrics import METRICS
-from nrfm.models import MODELS
+from nrfm.models import build
 from nrfm.objectives import OBJECTIVES
 from nrfm.sampling import SAMPLERS
 from nrfm.sigma_estimator import fingerprint
@@ -194,7 +194,7 @@ def train(cfg: Config):
         dist.barrier()
     data, ref = build_dataset(cfg), reference(cfg).to(device)
     data = data.to(device) if dataset.ON_DEVICE else data
-    net = MODELS[cfg.model["name"]](**kwargs(cfg.model)).to(device)
+    net = build(cfg.model).to(device)
     if world > 1:  # every rank starts from rank 0's initialization
         for t in net.state_dict().values():
             dist.broadcast(t, 0)
@@ -272,7 +272,7 @@ def load_run(run_dir: Path) -> tuple[Config, torch.nn.Module, int]:
     cfg = Config(**yaml.safe_load((run_dir / "config.yaml").read_text()))
     if "ops" not in cfg.corruption:
         raise ValueError(f"{run_dir}: config predates the corruption pipeline (#11): re-create the run dir")
-    ema = MODELS[cfg.model["name"]](**kwargs(cfg.model))
+    ema = build(cfg.model)
     ckpt = torch.load(run_dir / "ckpt.pt", map_location="cpu")
     ema.load_state_dict(ckpt["ema"])
     return cfg, ema.to(DEVICE).eval(), ckpt["step"]

@@ -49,6 +49,8 @@ at a fixed `sigma`, `var_max` (σ² ~ U[0, var_max] per sample) or `levels` (a p
 `seed`, sample i's noise is keyed by (seed, i), so settings with one seed share each sample's draw.
 `blur` (`sigma_px`) blurs pixel-space images and marks them non-Gaussian (`objective.nongaussian`).
 `split` fixes which samples stay clean (a file from `src/nrfm/corrupt.py: save_split`, class-stratified).
+x-prediction (pixel-space models, as in pixel MeanFlow and JiT): `model.prediction=x` makes the network's heads
+estimate the clean image, with u = (z - x_u)/t and v = (z - x_v)/t (`src/nrfm/models/__init__.py`); off by default.
 Several GPUs: launch `scripts.train` with `python -m torch.distributed.run --nproc_per_node=<n>`;
 `train.batch_size` is the global batch.
 ImageNet follows iMF exactly: SD-VAE latents, per-channel normalization, no flips.

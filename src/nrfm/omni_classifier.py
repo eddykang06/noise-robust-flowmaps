@@ -31,7 +31,7 @@ from nrfm.path import interpolate, noise_level
 class Classifier(nn.Module):
     def __init__(self, model: dict):
         super().__init__()
-        full = {**MODELS[model["name"]].keywords, **kwargs(model)}
+        full = {**MODELS[model["name"]].keywords, **{k: v for k, v in kwargs(model).items() if k != "prediction"}}
         self.backbone = imfDiT.imfDiT(**{**full, "depth": full["depth"] // 2, "aux_head_depth": 0})
         del self.backbone.u_final_layer, self.backbone.v_final_layer   # pooled to a logit instead
         self.norm = nn.LayerNorm(self.backbone.hidden_size)

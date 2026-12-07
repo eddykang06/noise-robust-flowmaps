@@ -14,14 +14,14 @@ from pathlib import Path
 import torch
 import yaml
 
-from nrfm.config import kwargs, load
-from nrfm.models import MODELS
+from nrfm.config import load
+from nrfm.models import build
 
 
 def import_imf(path: Path, run_dir: Path, overrides: list[str] = ()):
     cfg = load("configs/imagenet.yaml", ["slug=imf-official", *overrides])
     torch.manual_seed(cfg.seed)
-    net = MODELS[cfg.model["name"]](**kwargs(cfg.model))
+    net = build(cfg.model)
     official = {k.removeprefix("net."): v for k, v in torch.load(path, map_location="cpu").items()}
     missing, unexpected = net.load_state_dict(official, strict=False)
     if unexpected or not all(k.startswith("v_heads.") for k in missing):
