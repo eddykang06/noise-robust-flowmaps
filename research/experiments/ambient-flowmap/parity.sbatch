@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Bitwise single-GPU equivalence of train() between a base tree ($BASE, default main 5c634b0) and a PR tree ($PR):
+# Bitwise single-GPU equivalence of train() between a base tree ($BASE_TREE, default main 5c634b0) and a PR tree ($PR):
 # configs/imf.yaml and configs/noise_robust_imf.yaml, seed 42, 300 steps (loss logged every 50, one
 # evaluation and checkpoint at the end), both trees on this one GPU. Compares the logged losses and every
 # tensor of the final checkpoint (net, ema, opt, sched, rng). Then the PR tree loads the base's run directory
 # (load_run) and a labels file written by the base's estimate_sigma (build_dataset with data.sigma_hat).
 # Each tree runs with its own src on PYTHONPATH (flat src/ or src/nrfm/). Memory: toy runs peak at ~1.1 GB.
-#   PR=<pr tree> [BASE=<base tree>] DESC=... interns/bin/submit <this>
+#   PR=<pr tree> [BASE_TREE=<base tree>] DESC=... interns/bin/submit <this>
 #SBATCH --partition=gpu,gpu_quad
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
@@ -16,7 +16,7 @@
 set -euo pipefail
 export PATH="$HOME/.conda/envs/nrfm/bin:$PATH"
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
-BASE=${BASE:-/n/scratch/users/e/edk005/nrfm/ambient-flowmap/main-5c634b0}
+BASE=${BASE_TREE:-/n/scratch/users/e/edk005/nrfm/ambient-flowmap/main-5c634b0}   # not $BASE: the submit environment sets it (the base branch)
 OUT=/n/scratch/users/e/edk005/nrfm/ambient-flowmap/parity/$SLURM_JOB_ID && mkdir -p $OUT
 nvidia-smi --query-gpu=name --format=csv,noheader
 for tree in $BASE $PR; do git -C $tree log -1 --oneline; done
