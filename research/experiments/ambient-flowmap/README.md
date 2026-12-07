@@ -701,7 +701,10 @@ Hagen bug from under-training: at this lr and length this DiT has not learned cr
 Diagnostics spend $5.44 of $10.
 **GMM interim (6 of 15 runs, 100k steps, 06188ba):** map_mse@1 plain 0.270/0.270/0.264 vs adaptive 0.0220/0.0222/
 0.0219 (seeds 42-44): adaptive about 12x lower; u_mse plain 0.388/0.384/0.383 vs adaptive 0.398/0.395/0.408. Not a
-verdict until all arms are in (gmm_summary.py).
+verdict until all arms are in (gmm_summary.py). Inverse variance s42 (06188ba): map_mse@1 0.262, u_mse 0.351.
+**Proposed fourth arm (needs the human's budget):** exact inverse variance (PR #22's form) on the GMM, branch
+claude/gmm-exact-iv 7407ece (loss-weighting + the PR's objective, hook and tests), seeds 42-44, 100k steps, one L4
+each: about $5.7, plus about $0.5 for its suites on Modal.
 **x-prediction PR branch (claude/x-prediction f5420c4):** `model.layerscale_init` moved into `nrfm.models.build`
 (gates filled after construction), since editing the vendored imfDiT.py broke its upstream hash pin (suite 62100549:
 1 failed, 195 passed). CPU suite 62120391: 196 passed. **PR #23 open**
