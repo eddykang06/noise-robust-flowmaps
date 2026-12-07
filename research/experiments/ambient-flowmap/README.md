@@ -699,6 +699,9 @@ matching (layerscale 0.1, 50-step Euler) 0.165 vs 0.219. All samples are indepen
 included (`figures/patch-ladder/overfit-{mnist-x,mnist-u,hagen-fm-p16}.png`). The 3k-step protocol cannot separate a
 Hagen bug from under-training: at this lr and length this DiT has not learned cross-token structure for any data.
 Diagnostics spend $5.44 of $10.
+**GMM interim (6 of 15 runs, 100k steps, 06188ba):** map_mse@1 plain 0.270/0.270/0.264 vs adaptive 0.0220/0.0222/
+0.0219 (seeds 42-44): adaptive about 12x lower; u_mse plain 0.388/0.384/0.383 vs adaptive 0.398/0.395/0.408. Not a
+verdict until all arms are in (gmm_summary.py).
 **x-prediction PR branch (claude/x-prediction f5420c4):** `model.layerscale_init` moved into `nrfm.models.build`
 (gates filled after construction), since editing the vendored imfDiT.py broke its upstream hash pin (suite 62100549:
 1 failed, 195 passed). CPU suite 62120391: 196 passed. **PR #23 open**
