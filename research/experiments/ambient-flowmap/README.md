@@ -39,13 +39,16 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - **MNIST** as on main is still patch noise at 5k steps (online FID 824).
 - Spend: pilot $19.58 of $20; diagnostics about $9.4 of $10.
 
-**Hagen MeanFlow vs iMF pilot (brief 2026-12-08), running.**
+**Hagen MeanFlow vs iMF pilot (brief 2026-12-08), done.**
 - Launched 00:51 in Modal app ap-AGqVCohzO16ExhFkM3EzuP (modal_hagen_mf.py, 5259a4a), 1 × H100 per arm, cap $10 each.
 - Setting for both: averaged 256, 80 clean fields, imfDiT-B/16, u-pred, gates 0, 20k × 32, EMA 0.999; EMA and online scored every 5k.
 - Objectives:
   - MeanFlow on branch claude/hagen-meanflow 66c628d (#20's objective restored), at ImageNet settings: logit-normal(−0.4, 1), 25% r ≠ t, norm_p 1;
   - iMF with norm_p 1.
-- Through 15k steps both arms are still patch-grid noise. EMA FID at 1 step for 5k / 10k / 15k: MeanFlow 617 / 622 / 633, iMF 587 / 500 / 479. attn_scale is 0.009 → 0.014 in both. 20k pending (`figures/hagen-mf/`).
+- **Result at 20k: neither arm is coherent.** Samples are still independent 16 × 16 patch blocks, some with actin-like texture inside a block, against cell-filled training tiles (`figures/hagen-mf/{meanflow,imf}/`).
+  - EMA FID at 1 step for 5k / 10k / 15k / 20k: MeanFlow 617 / 622 / 633 / 519, iMF 587 / 500 / 479 / 459.
+  - attn_scale reaches 0.017 in both.
+  - Spend is about $12 of $20 (estimated from step time; billing not yet posted).
 
 **Next.**
 - GMM done ($22.03 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
