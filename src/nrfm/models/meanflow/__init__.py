@@ -7,7 +7,8 @@ SongUNet in its NCSN++ form with two time embeddings, t and h = t - r (about 55M
 
 Architectures are named entries of `ARCHS`, each a whole SongUNet configuration: `cifar10` is upstream's (the
 default; `mf_unet`), `hagen256` the same family for 1-channel 256 x 256 Hagen tiles (`mf_unet_hagen256`): six levels
-256 -> 8, attention at 16, EDM's DDPM++ widths (model_channels 128, 4 blocks per level, SongUNet's defaults).
+256 -> 8, attention at 16, model_channels 128 (SongUNet's default) and 2 blocks per level as ADM's 256 x 256 U-Net
+(EDM's 4 blocks run out of memory at batch 64 on one 80 GB GPU with MeanFlow's JVP).
 
 `MFUNet` gives the network this repo's signature net(z, t, h, omega, t_min, t_max, y) -> (u, None)
 (src/nrfm/models/__init__.py): unconditional and unguided, as MeanFlow's CIFAR-10 model, so omega, the
@@ -24,7 +25,7 @@ CONFIG = {"img_resolution": 32, "in_channels": 3, "out_channels": 3, "channel_mu
           "decoder_type": "standard"}
 ARCHS = {"cifar10": CONFIG,
          "hagen256": {**CONFIG, "img_resolution": 256, "in_channels": 1, "out_channels": 1,
-                      "channel_mult": [1, 1, 2, 2, 4, 4], "attn_resolutions": [16]}}
+                      "channel_mult": [1, 1, 2, 2, 4, 4], "attn_resolutions": [16], "num_blocks": 2}}
 
 
 class MFUNet(nn.Module):
