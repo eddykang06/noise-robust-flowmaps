@@ -2,26 +2,40 @@
 lazy crops, build_dataset with and without estimated sigma, a training step, the sigma estimator, and train.dihedral."""
 
 
+import json
+from dataclasses import asdict
+
 import numpy as np
 import pytest
 import torch
+import yaml
 from PIL import Image
 
 from nrfm.config import kwargs, load
 from nrfm.data import Batch
 from nrfm.datasets import hagen
-from nrfm.models import build as build_model
+from nrfm.metrics import FEATURES
+from nrfm.models import build as build_model, meanflow
 from nrfm.objectives import OBJECTIVES
 from nrfm.sigma_estimator import fingerprint, fit
 from nrfm.training import build_dataset, dihedral
+from scripts.eval import final_eval as final_eval_script
 
 # 512 px fields give 128 px split thumbnails, where chance phase-correlation peaks stay well below OVERLAP. Blob
 # centres keep 3 widths (EDGE px) from the borders: blobs cut by the border make edge steps whose correlation peaks at
 # zero shift along an axis reach OVERLAP between unrelated fields (62076530) and chain all fields into one group.
 SIZE, TILE, STRIDE, BLOBS, EDGE = 512, 32, 64, 64, 42
-SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "model.input_size=32", "model.patch_size=8",
+SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "data.average=1",
          "sigma_estimator.batch=16", "sigma_estimator.eval_batch=32", "sigma_estimator.max_steps=3",
          "sigma_estimator.min_steps=0", "sigma_estimator.eval_every=3", "sigma_estimator.patience=1"]
+
+
+@pytest.fixture(autouse=True)
+def tiny_unet(monkeypatch):
+    """The Hagen U-Net architecture at the test tiles' size (32 px), two levels, 16 channels."""
+    monkeypatch.setitem(meanflow.ARCHS, "hagen256", {**meanflow.CONFIG, "img_resolution": TILE, "in_channels": 1,
+                                                    "out_channels": 1, "channel_mult": [1, 1], "attn_resolutions": [16],
+                                                    "model_channels": 16, "num_blocks": 1})
 
 
 def save_stack(path, images):
@@ -132,12 +146,12 @@ def test_build_dataset_takes_estimated_sigma(data_root, tmp_path):
     assert torch.equal(labelled.sigma, sigma_hat) and torch.equal(labelled.pos, data.pos)
 
 
-def test_a_cpu_training_step_with_a_tiny_x_prediction_dit(data_root):
+def test_a_cpu_training_step_with_a_tiny_unet(data_root):
     cfg = config()
     data = build_dataset(cfg)
     batch = data[torch.randperm(len(data), generator=torch.Generator().manual_seed(0))[:4]].to("cpu")
     torch.manual_seed(0)
-    net = build_model({**cfg.model, "hidden_size": 64, "depth": 2, "num_heads": 4, "aux_head_depth": 1})
+    net = build_model(cfg.model)
     loss, _ = OBJECTIVES[cfg.objective["name"]](net, dihedral(batch), **kwargs(cfg.objective))
     loss.backward()
     assert torch.isfinite(loss)
@@ -177,9 +191,54 @@ def test_dihedral_moves_a_per_pixel_mask_with_its_pixels():
 
 
 def test_average_option_averages_the_crop_and_halves_sigma(data_root, meta):
-    plain, averaged = build_dataset(config()), build_dataset(config("data.average=2"))
+    plain, averaged = build_dataset(config("data.average=1")), build_dataset(config("data.average=2"))
     assert torch.equal(plain.pos, averaged.pos) and torch.allclose(averaged.sigma, plain.sigma / 2)
     assert averaged.x.shape == (len(plain), 1, TILE // 2, TILE // 2)
     idx = torch.arange(0, len(plain), max(len(plain) // 7, 1))
     full, small = plain[idx].crop().x, averaged[idx].crop().x
     assert torch.allclose(small, full.reshape(len(idx), 1, TILE // 2, 2, TILE // 2, 2).mean((3, 5)), atol=1e-6)
+
+
+def clean_slices():
+    """The clean training tiles sliced explicitly from the transformed fields, as uint8 images."""
+    data = build_dataset(config())
+    keep = data.sigma == 0
+    tiles = torch.stack([data.fields[f, :, i:i + TILE, j:j + TILE] for f, i, j in data.pos[keep].tolist()])
+    return hagen.to_images(tiles)
+
+
+def test_nn_references_are_the_clean_tiles_cropped_chunk_by_chunk(data_root, monkeypatch):
+    monkeypatch.setattr(final_eval_script, "CHUNK", 7)   # chunks cut through the set
+    cfg = config("final_eval.nn_symmetries=false")
+    refs = final_eval_script.nn_references(cfg, "raw")
+    assert set(refs) == {"clean"} and torch.equal(refs["clean"], clean_slices().flatten(1).float())
+
+
+def test_nn_references_with_the_eight_symmetries(data_root, monkeypatch):
+    monkeypatch.setattr(final_eval_script, "CHUNK", 7)
+    refs = final_eval_script.nn_references(config(), "raw")["clean"]
+    tiles = clean_slices()
+    assert len(refs) == 8 * len(tiles)
+    for k in range(8):
+        assert torch.equal(refs[k * len(tiles):(k + 1) * len(tiles)], final_eval_script.symmetry(tiles, k).flatten(1).float())
+
+
+def test_final_eval_scores_hagen_end_to_end(data_root, tmp_path, monkeypatch):
+    """An untrained tiny run directory: FID against every clean test tile and nearest-neighbour similarity to the
+    clean training tiles in 8 symmetries, with stand-in Inception features."""
+    monkeypatch.setitem(FEATURES, "inception", lambda images: (images.flatten(1).float()[:, :6], None))
+    cfg = config(f"out_root={tmp_path}", f"runs_dir={tmp_path}")
+    torch.manual_seed(0)
+    net = build_model(cfg.model)
+    run = tmp_path / cfg.run_id
+    run.mkdir()
+    (run / "config.yaml").write_text(yaml.safe_dump(asdict(cfg)))
+    torch.save({"ema": net.state_dict(), "step": 3}, run / "ckpt.pt")
+    final_eval_script.final_eval(run, ["final_eval.n_samples=16", "final_eval.steps=[1]", "final_eval.nn_features=raw"])
+    record = json.loads((tmp_path / "test.jsonl").read_text().splitlines()[-1])
+    high, _, meta = hagen.load()
+    test = hagen.tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
+    assert record["reference"]["split"] == "test" and record["reference"]["tiles"] == len(test)
+    assert np.isfinite(record["metrics"]["fid"]) and 0 <= record["metrics"]["nn_clean_above"] <= 1
+    index = np.load(record["arrays"])["nn_clean_index"]
+    assert len(index) == 16 and index.max() < 8 * len(clean_slices())

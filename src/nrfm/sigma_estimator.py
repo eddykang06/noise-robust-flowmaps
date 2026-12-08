@@ -24,6 +24,7 @@ from torch import nn
 
 from nrfm.data import Batch
 from nrfm.objectives.imf import sample_tr
+from nrfm.objectives.noise_robust_mf import sample_tr_v0
 from nrfm.path import bcast, noise_level
 
 
@@ -54,9 +55,14 @@ def fingerprint(cfg) -> str:
 
 
 def flow_schedule(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
-    """t exactly as the objective draws it (its global-RNG draws), sigma = t / (1 - t)."""
+    """t exactly as the objective draws it (its global-RNG draws), sigma = t / (1 - t): MeanFlow's v0 sampler for an
+    objective with its keys (P_mean_t, ...), iMF's otherwise."""
     o = cfg.objective
-    return noise_level(sample_tr(n, o["P_mean"], o["P_std"], o["data_proportion"], device)[0])
+    if "P_mean_t" in o:
+        t = sample_tr_v0(n, o["P_mean_t"], o["P_std_t"], o["P_mean_r"], o["P_std_r"], o["ratio"], device)[0]
+    else:
+        t = sample_tr(n, o["P_mean"], o["P_std"], o["data_proportion"], device)[0]
+    return noise_level(t)
 
 
 def log_uniform(n: int, cfg, gen: torch.Generator, device) -> torch.Tensor:
