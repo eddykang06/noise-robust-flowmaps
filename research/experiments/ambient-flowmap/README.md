@@ -39,6 +39,13 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - **MNIST** as on main is still patch noise at 5k steps (online FID 824).
 - Spend: pilot $19.58 of $20; diagnostics about $9.4 of $10.
 
+**Hagen MeanFlow vs iMF pilot (brief 2026-12-08), running.**
+- Launched 00:51 in Modal app ap-AGqVCohzO16ExhFkM3EzuP (modal_hagen_mf.py, 5259a4a), 1 × H100 per arm, cap $10 each.
+- Setting for both: averaged 256, 80 clean fields, imfDiT-B/16, u-pred, gates 0, 20k × 32, EMA 0.999; EMA and online scored every 5k.
+- Objectives:
+  - MeanFlow on branch claude/hagen-meanflow 66c628d (#20's objective restored), at ImageNet settings: logit-normal(−0.4, 1), 25% r ≠ t, norm_p 1;
+  - iMF with norm_p 1.
+
 **Next.**
 - GMM done ($22.03 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
 - PR #22 (inverse variance) and PR #23 (Hagen, x-prediction, dihedral, average, layerscale_init) await the human's merge.
