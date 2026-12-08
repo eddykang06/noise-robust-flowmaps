@@ -1,6 +1,6 @@
 <h1 align="center">Noise-Robust Flow Maps</h1>
 
-<p align="center"><img src="docs/static/images/method.png" alt="Method: (a) a noisy sample becomes a training point; (b) the flow map follows the learned ODE" width="100%"></p>
+<p align="center"><img src="docs/static/images/method.png" alt="Method: (a) a noisy sample y lies on the interpolant at t_sigma and is renoised to tilde x_t; (b) the flow map sends tilde x_t to the end of its ODE trajectory" width="100%"></p>
 
 Noise-robust flow maps train on corrupted data and learn to generate clean samples in few steps. We use
 improved MeanFlow (iMF; Geng et al., 2025) as our instantiation, with exact ambient training according to 
