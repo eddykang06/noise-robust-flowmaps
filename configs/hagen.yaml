@@ -20,7 +20,7 @@ corruption:
   ops: []                 # the noise is in the data
 
 model:                    # MeanFlow's U-Net family for 1-channel 256 x 256 tiles (src/nrfm/models/meanflow/: ARCHS)
-  name: mf_unet_hagen256  # SongUNet, six levels 256 -> 8, attention at 16, 128 channels, 2 blocks per level (ADM's 256)
+  name: mf_unet_hagen256  # SongUNet, six levels 256 -> 8, attention at 16, 64 channels, 2 blocks per level
   dropout: 0.2            # [MF]
   augment_dim: 0          # no EDM augmentation: its pipe interpolates, which would change the noise; train.dihedral instead
 
