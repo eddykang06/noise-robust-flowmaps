@@ -1,5 +1,5 @@
 """Loss weighting on the GMM toy (brief, 2026-12-07): mean +- SE over seeds 42-44 of the error against the exact flow map
-(map_mse@1, map_mse@2, u_mse) per arm and evaluation step, from research/runs/ambient-flowmap.jsonl (records of the
+(map_mse@1, map_mse@2, u_mse, and u_mse by t bin) per arm and evaluation step, from research/runs/ambient-flowmap.jsonl (records of the
 gmm config at GIT), and the brief's fixed prediction:
   (a) arm 2 (adaptive, norm_p 1) ends above arm 1 (plain) by more than seed SE on noisy data, and by less or not at
       all on clean data;
@@ -35,11 +35,14 @@ def mean_se(values) -> tuple[float, float]:
 def main(runs: Path, out: Path):
     out.mkdir(parents=True, exist_ok=True)
     table = defaultdict(lambda: defaultdict(dict))   # arm -> step -> seed -> metrics (last record wins)
+    bins = set()
     for line in runs.read_text().splitlines():
         r = json.loads(line)
         if r.get("config", {}).get("data", {}).get("name") == "gmm" and r["git"].startswith(GIT):
             table[arm(r["config"])][r["step"]][r["seed"]] = r["metrics"]
-    summary = {a: {step: {"seeds": sorted(seeds), **{m: mean_se([s[m] for s in seeds.values()]) for m in METRICS}}
+            bins |= {k for k in r["metrics"] if k.startswith("u_mse_t[")}
+    bins = sorted(bins)
+    summary = {a: {step: {"seeds": sorted(seeds), **{m: mean_se([s[m] for s in seeds.values()]) for m in (*METRICS, *bins)}}
                    for step, seeds in sorted(table[a].items())} for a in ARMS if a in table}
     final = {a: s[max(s)] for a, s in summary.items()}
     verdict = {}
@@ -74,7 +77,7 @@ def main(runs: Path, out: Path):
     axes[0].legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(out / "gmm-curves.png", dpi=150)
-    for m in METRICS:
+    for m in (*METRICS, *bins):   # u_mse_t[lo,hi): t bins at the noise levels' edges t = s / (1 + s), s in SIGMA_EDGES
         print(m, {a: f"{final[a][m][0]:.4f} +- {final[a][m][1]:.4f} (n={len(final[a]['seeds'])})" for a in final})
     print(json.dumps(verdict, indent=1, default=float))
 
