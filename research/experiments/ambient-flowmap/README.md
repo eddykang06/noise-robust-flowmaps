@@ -50,6 +50,11 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - attn_scale reaches 0.017 in both.
   - Spend is about $12 of $20 (estimated from step time; billing not yet posted).
 
+**MeanFlow U-Net Hagen check (brief 2026-12-08), blocked before launch.**
+- The code is on claude/nn-tiles (71346fc): x-prediction removed, the named U-Net architectures (`mf_unet` unchanged, `mf_unet_hagen256`), configs/hagen.yaml on MeanFlow, and nn-similarity on lazy tiles.
+- Timing on Modal: out of memory at batch 64 on one H100, with both 4 blocks per level (76.9 GB) and 2 (74.7 GB), at 128 channels and 256.
+- Options sent to the lead: 64 channels, batch 32 for 60k steps, or gradient accumulation.
+
 **Next.**
 - GMM done (spend: $22.03 posted for 2026-12-07 UTC, plus the 12-08 UTC hours, about $5, not yet posted; about $27 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
 - PR #23 merged (GPU suite 211 passed at defbf9e). Main now has MeanFlow as `noise_robust_mf` (#24, 8ca4149). New MeanFlow runs use it; the pilot branch claude/hagen-meanflow's `meanflow` objective is superseded (kept as the pilot's record). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
