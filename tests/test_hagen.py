@@ -25,7 +25,8 @@ from scripts.eval import final_eval as final_eval_script
 # centres keep 3 widths (EDGE px) from the borders: blobs cut by the border make edge steps whose correlation peaks at
 # zero shift along an axis reach OVERLAP between unrelated fields (62076530) and chain all fields into one group.
 SIZE, TILE, STRIDE, BLOBS, EDGE = 512, 32, 64, 64, 42
-SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "model.input_size=32", "model.patch_size=8",
+SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "data.average=1", "model.img_resolution=32",
+         "model.channel_mult=[1, 1]", "model.attn_resolutions=[16]", "model.model_channels=16", "model.num_blocks=1",
          "sigma_estimator.batch=16", "sigma_estimator.eval_batch=32", "sigma_estimator.max_steps=3",
          "sigma_estimator.min_steps=0", "sigma_estimator.eval_every=3", "sigma_estimator.patience=1"]
 
@@ -138,12 +139,12 @@ def test_build_dataset_takes_estimated_sigma(data_root, tmp_path):
     assert torch.equal(labelled.sigma, sigma_hat) and torch.equal(labelled.pos, data.pos)
 
 
-def test_a_cpu_training_step_with_a_tiny_x_prediction_dit(data_root):
+def test_a_cpu_training_step_with_a_tiny_unet(data_root):
     cfg = config()
     data = build_dataset(cfg)
     batch = data[torch.randperm(len(data), generator=torch.Generator().manual_seed(0))[:4]].to("cpu")
     torch.manual_seed(0)
-    net = build_model({**cfg.model, "hidden_size": 64, "depth": 2, "num_heads": 4, "aux_head_depth": 1})
+    net = build_model(cfg.model)
     loss, _ = OBJECTIVES[cfg.objective["name"]](net, dihedral(batch), **kwargs(cfg.objective))
     loss.backward()
     assert torch.isfinite(loss)
@@ -183,7 +184,7 @@ def test_dihedral_moves_a_per_pixel_mask_with_its_pixels():
 
 
 def test_average_option_averages_the_crop_and_halves_sigma(data_root, meta):
-    plain, averaged = build_dataset(config()), build_dataset(config("data.average=2"))
+    plain, averaged = build_dataset(config("data.average=1")), build_dataset(config("data.average=2"))
     assert torch.equal(plain.pos, averaged.pos) and torch.allclose(averaged.sigma, plain.sigma / 2)
     assert averaged.x.shape == (len(plain), 1, TILE // 2, TILE // 2)
     idx = torch.arange(0, len(plain), max(len(plain) // 7, 1))
@@ -219,8 +220,7 @@ def test_final_eval_scores_hagen_end_to_end(data_root, tmp_path, monkeypatch):
     """An untrained tiny run directory: FID against every clean test tile and nearest-neighbour similarity to the
     clean training tiles in 8 symmetries, with stand-in Inception features."""
     monkeypatch.setitem(FEATURES, "inception", lambda images: (images.flatten(1).float()[:, :6], None))
-    cfg = config(f"out_root={tmp_path}", f"runs_dir={tmp_path}", "model.hidden_size=64", "model.depth=2",
-                 "model.num_heads=4", "model.aux_head_depth=1")
+    cfg = config(f"out_root={tmp_path}", f"runs_dir={tmp_path}")
     torch.manual_seed(0)
     net = build_model(cfg.model)
     run = tmp_path / cfg.run_id
