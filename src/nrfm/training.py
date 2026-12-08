@@ -33,7 +33,7 @@ from nrfm.corrupt import corrupt
 from nrfm.data import DEVICE, Batch, batches
 from nrfm.datasets import DATASETS, root, sha256
 from nrfm.metrics import METRICS
-from nrfm.models import MODELS
+from nrfm.models import build
 from nrfm.objectives import OBJECTIVES
 from nrfm.sampling import SAMPLERS
 from nrfm.sigma_estimator import fingerprint
@@ -126,6 +126,29 @@ def draw(net, cfg: Config, eps, steps: int, y, omega: float):
                       for e, c in zip(eps.split(size), ys)])
 
 
+def dihedral(batch: Batch) -> Batch:
+    """Each sample under a uniformly drawn one of the 8 symmetries of the square (`train.dihedral`), applied alike to
+    every field shaped like its pixels (x, and e.g. a per-pixel mask: trailing dims H, W); per-sample fields are kept.
+    A pixel permutation, so i.i.d. noise stays i.i.d. with the same sigma."""
+    h, w = batch.x.shape[-2:]
+    if h != w:
+        raise ValueError(f"train.dihedral needs square images, got {(h, w)}")
+    k = torch.randint(8, (len(batch.x),), device=batch.x.device)
+
+    def apply(v: torch.Tensor) -> torch.Tensor:
+        if v.ndim < 3 or v.shape[-2:] != (h, w):
+            if v.ndim >= 3 and v.shape[-1] == h:
+                raise ValueError(f"train.dihedral: a field of shape {tuple(v.shape)} is only partly per-pixel")
+            return v
+        out = torch.empty_like(v)
+        for s in range(8):
+            m = k == s
+            out[m] = torch.rot90(v[m].flip(-1) if s >= 4 else v[m], s % 4, (-2, -1))
+        return out
+
+    return batch.map(apply)
+
+
 def build_optimizer(net, train: dict):
     """Adam with the official iMF `warmup_const` schedule: linear from 0 over
     `warmup_steps` (the first update has lr 0, as in optax), then constant."""
@@ -194,7 +217,7 @@ def train(cfg: Config):
         dist.barrier()
     data, ref = build_dataset(cfg), reference(cfg).to(device)
     data = data.to(device) if dataset.ON_DEVICE else data
-    net = MODELS[cfg.model["name"]](**kwargs(cfg.model)).to(device)
+    net = build(cfg.model).to(device)
     if world > 1:  # every rank starts from rank 0's initialization
         for t in net.state_dict().values():
             dist.broadcast(t, 0)
@@ -227,8 +250,11 @@ def train(cfg: Config):
               f"{world} rank(s) of {cfg.train['batch_size'] // world}", flush=True)
     stream, start = batches(data, cfg.train["batch_size"] // world), time.time() - elapsed
     while step < cfg.train["steps"]:
+        batch = next(stream).to(device).resample()
+        if cfg.train.get("dihedral"):
+            batch = dihedral(batch)
         with torch.autocast("cuda", dtype=dtype, enabled=dtype != torch.float32):
-            loss, logs = loss_fn(net, next(stream).to(device).resample())
+            loss, logs = loss_fn(net, batch)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         if world > 1:
@@ -272,7 +298,7 @@ def load_run(run_dir: Path) -> tuple[Config, torch.nn.Module, int]:
     cfg = Config(**yaml.safe_load((run_dir / "config.yaml").read_text()))
     if "ops" not in cfg.corruption:
         raise ValueError(f"{run_dir}: config predates the corruption pipeline (#11): re-create the run dir")
-    ema = MODELS[cfg.model["name"]](**kwargs(cfg.model))
+    ema = build(cfg.model)
     ckpt = torch.load(run_dir / "ckpt.pt", map_location="cpu")
     ema.load_state_dict(ckpt["ema"])
     return cfg, ema.to(DEVICE).eval(), ckpt["step"]
