@@ -30,7 +30,7 @@ Verdict against the fixed prediction:
 
   The adaptive weight moves accuracy from t ≥ 0.5 to t < 0.5, below even plain on clean data, and it does the same on clean data, so it reweights rather than corrects noise. Inverse variance improves every bin below t = 0.5, where noisy samples train, at a small cost above it.
 
-Caveat: arm 3 at 06188ba lets an example's own residual enter its weight (coefficient 0.01 / bin count). The exact, past-batch form is PR #22.
+Caveat: arm 3 at 06188ba lets an example's own residual enter its weight (coefficient 0.01 / bin count). The exact, past-batch form is on claude/inverse-variance (PR #22, closed unmerged).
 
 Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-timescale}`):
 - **Pilot** (ap-JO4e0uzmQ4ELXcJyModEiA): both arms give independent 32×32 patch blocks and fail the fixed criterion. Arm B at 20k, evaluated on O2 (62098852): FID 416 (1 step) / 518 (8 steps), DINOv2 nearest-neighbour median 0.21.
