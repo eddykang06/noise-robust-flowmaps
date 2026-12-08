@@ -57,7 +57,8 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - EMA FID: 147 at 1 step, 76 at 2 steps.
   - Online FID: 196 at 1 step, 108 at 2 steps.
   - Against the best DiT pilot (459).
-- PR #25 (code): CPU suite 211 passed.
+- PR #25 (code) merged (CPU suite 211 passed at 68ab9f5).
+- After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
 **Next.**
 - GMM done (spend: $22.03 posted for 2026-12-07 UTC, plus the 12-08 UTC hours, about $5, not yet posted; about $27 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
