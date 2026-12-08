@@ -6,7 +6,7 @@ ckpt-step<n>.pt (a resumed run snapshots its existing checkpoint first); each sn
 (pilot_scores.py: FID vs 2000 test tiles at 1 and 2 steps, sample grids under test tiles, a training-tile grid).
 Tree: a clone of the PR branch with .git.
 `--mode time`: 300 steps on the H100 (scored there), for the step time over steps 100-300.
-`--mode check`: STEPS steps. Cost bound: the training timeout (3.5 h x $4.6/h, the run resumes from its 5k
+`--mode check`: STEPS steps. `--mode memo`: memorization.py on the final snapshot, on one L4 (45-min timeout). Cost bound: the training timeout (3.5 h x $4.6/h, the run resumes from its 5k
 checkpoint) plus 30 min per scoring L4 at $1.1/h.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_hagen_unet.py --mode check"""
 import os
@@ -36,7 +36,8 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .pip_install_from_requirements(f"{TREE}/requirements.txt")
          .env(ENV)
          .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
-         .add_local_file(HERE / "pilot_scores.py", "/opt/pilot/pilot_scores.py"))
+         .add_local_file(HERE / "pilot_scores.py", "/opt/pilot/pilot_scores.py")
+         .add_local_file(HERE / "memorization.py", "/opt/pilot/memorization.py"))
 
 
 def overrides(name, steps, every):
@@ -102,8 +103,21 @@ def time_steps():
         vol.commit()
 
 
+@app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=45 * 60, cpu=8, memory=65536)
+def memo(name, step):
+    os.chdir("/repo")
+    vol.reload()
+    out = OUT / name
+    subprocess.run([sys.executable, "/opt/pilot/memorization.py", "configs/hagen.yaml", str(out / f"ckpt-step{step}.pt"),
+                    str(out / "memorization"), *overrides(name, STEPS, 5000)[:-2]], check=True)
+    vol.commit()
+
+
 @app.local_entrypoint()
 def main(mode: str = "time"):
+    if mode == "memo":   # the final snapshot's memorization check (memorization.py), on one L4
+        memo.remote("check", STEPS)
+        return
     if mode == "time":
         time_steps.remote()
         return
