@@ -18,7 +18,7 @@ ENV = {"NRFM_DATA": "/vol/data", "NRFM_OUT": "/vol/out", "PYTHONPATH": "/repo/sr
        "PYTHONUNBUFFERED": "1"}
 COMMON = ["seed=42", "data.clean_frac=1.0", "train.batch_size=64", "train.ema=0.999", "metric.n_samples=2000",
           "sampler.steps=[1, 2]"]
-STEPS = 30000
+STEPS = 20000   # 0.765 s/step measured at batch 64: 30k (6.4 h, ~$29) exceeds the $25 cap; 20k is ~$21
 
 app = modal.App("nrfm-hagen-unet")
 vol = modal.Volume.from_name("nrfm-w2s-pilot")

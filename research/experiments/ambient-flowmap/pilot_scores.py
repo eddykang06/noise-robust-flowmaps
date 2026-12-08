@@ -1,6 +1,6 @@
 """A run trained by scripts.train in a subprocess, scored at every eval point with the EMA and the online weights:
 the config's metric (FID vs the dataset's reference, e.g. Hagen test tiles) at the configured sampler steps, the
-attention gates' RMS (attn_scale) and a sample grid under the reference images; one JSON line per point in
+attention gates' RMS (attn_scale, for models that have them) and a sample grid under the reference images; one JSON line per point in
 <out>/scores.jsonl, written as each lands (the caller can persist it); a grid of training samples once.
 Generalises mnist_timescale.py (MNIST positive control) to any config.
     python pilot_scores.py <config> <out> [override ...]   (train.eval_every sets the points)"""
@@ -27,11 +27,10 @@ def score(cfg, state, ref, images, out: Path, step: int) -> dict:
         net = build(cfg.model)
         net.load_state_dict(state[key])
         net = net.cuda().eval()
-        raw = getattr(net, "net", net)
-        gates = torch.stack([b.attn_scale for b in [*raw.shared_blocks, *raw.u_heads]])
+        gates = [p for n, p in net.named_parameters() if n.endswith("attn_scale")]   # imfDiT's; a U-Net has none
         with torch.no_grad():
             generated = samples(net, cfg, ref)
-        point[key] = {"attn_scale_rms": round(gates.pow(2).mean().sqrt().item(), 5),
+        point[key] = {**({"attn_scale_rms": round(torch.cat(gates).pow(2).mean().sqrt().item(), 5)} if gates else {}),
                       **{k: round(v, 3) for k, v in METRICS[cfg.metric["name"]](cfg, generated, ref).items()}}
         image_grid(images(ref.x[:12]), {s: images(g[:12]) for s, g in generated.items()},
                    out / f"samples-{key}-{step}.png", top="test tiles")
