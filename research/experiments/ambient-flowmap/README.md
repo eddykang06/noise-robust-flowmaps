@@ -1,6 +1,6 @@
 ---
 status: running
-result: "Hagen pilot failed (patch-grid samples); diagnosis: closed attention gates + EMA lag in short runs, and main's MNIST is still patch noise at 5k steps. GMM final: prediction (a) fails (adaptive 12x lower 1-step map error, noisy and clean), (b) holds on u_mse and map_mse@2."
+result: "MeanFlow U-Net on Hagen gives coherent cells at 5k steps (FID 76 at 2 steps). Earlier: Hagen DiT pilots failed (patch-grid samples); diagnosis: closed attention gates + EMA lag in short runs, and main's MNIST is still patch noise at 5k steps. GMM final: prediction (a) fails (adaptive 12x lower 1-step map error, noisy and clean), (b) holds on u_mse and map_mse@2."
 ---
 
 # ambient-flowmap
@@ -50,10 +50,14 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - attn_scale reaches 0.017 in both.
   - Spend is about $12 of $20 (estimated from step time; billing not yet posted).
 
-**MeanFlow U-Net Hagen check (brief 2026-12-08), blocked before launch.**
-- The code is on claude/nn-tiles (71346fc): x-prediction removed, the named U-Net architectures (`mf_unet` unchanged, `mf_unet_hagen256`), configs/hagen.yaml on MeanFlow, and nn-similarity on lazy tiles.
-- Timing on Modal: out of memory at batch 64 on one H100, with both 4 blocks per level (76.9 GB) and 2 (74.7 GB), at 128 channels and 256.
-- Options sent to the lead: 64 channels, batch 32 for 60k steps, or gradient accumulation.
+**MeanFlow U-Net Hagen check (brief 2026-12-08), running.**
+- Setup: `mf_unet_hagen256` with 64 channels, 2 blocks per level, six levels and attention at 16; MF's objective and recipe; all 80 fields clean; batch 64; EMA 0.999 plus online weights; 20k steps (the $25 cap).
+- Runs: ap-ao8eowES7xNsDnRc5SHR4R stopped at 5k (my in-process scorer OOM'd); ap-ja0YkIqjpD5yWyNyXlODaw resumed it, scoring each snapshot on an L4.
+- **At 5k: coherent cells with actin fibres** (`figures/hagen-unet/samples-ema-5000.png`).
+  - EMA FID: 147 at 1 step, 76 at 2 steps.
+  - Online FID: 196 at 1 step, 108 at 2 steps.
+  - Against the best DiT pilot (459).
+- PR #25 (code): CPU suite 211 passed.
 
 **Next.**
 - GMM done (spend: $22.03 posted for 2026-12-07 UTC, plus the 12-08 UTC hours, about $5, not yet posted; about $27 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
