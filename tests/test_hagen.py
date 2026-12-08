@@ -240,5 +240,7 @@ def test_final_eval_scores_hagen_end_to_end(data_root, tmp_path, monkeypatch):
     test = hagen.tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
     assert record["reference"]["split"] == "test" and record["reference"]["tiles"] == len(test)
     assert np.isfinite(record["metrics"]["fid"]) and 0 <= record["metrics"]["nn_clean_above"] <= 1
+    m = record["metrics"]
+    assert all(np.isfinite(m[k]) for k in ("energy_features", "energy_pixels", "precision", "recall"))
     index = np.load(record["arrays"])["nn_clean_index"]
     assert len(index) == 16 and index.max() < 8 * len(clean_slices())

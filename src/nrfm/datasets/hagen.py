@@ -249,16 +249,16 @@ def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
 
 
 def final_reference(cfg: Config) -> dict:
-    """Every kept clean test tile (the test fields' crops, `data.average` applied), on the metric classifier's
-    features, cropped CHUNK tiles at a time."""
+    """Every kept clean test tile (the test fields' crops, `data.average` applied), as images (`view`, for pixel
+    metrics) and on the metric classifier's features, cropped CHUNK tiles at a time."""
     from nrfm.metrics import FEATURES, mean_cov
     high, _, meta = load()
     test = tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
-    feats = torch.cat([FEATURES[cfg.metric["features"]](to_images(test[rows].crop().x))[0].cpu()
-                       for rows in torch.arange(len(test)).split(CHUNK)])
+    view = torch.cat([to_images(test[rows].crop().x) for rows in torch.arange(len(test)).split(CHUNK)])
+    feats = torch.cat([FEATURES[cfg.metric["features"]](v)[0].cpu() for v in view.split(CHUNK)])
     mu, sigma = mean_cov(feats)
     path = root() / "hagen" / "meta.json"
-    return {"stats": {"test": (mu, sigma)}, "features": feats, "shape": tuple(test.x.shape[1:]),
+    return {"stats": {"test": (mu, sigma)}, "features": feats, "view": view, "shape": tuple(test.x.shape[1:]),
             "source": {"file": path.name, "sha256": sha256(path), "split": "test", "tiles": len(test)}}
 
 
