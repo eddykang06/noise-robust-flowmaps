@@ -23,6 +23,12 @@ Verdict against the fixed prediction:
 - **(a) fails.** On the map metrics the adaptive arm is far lower, not higher. On u_mse it is higher on noisy data (+0.015 ± 0.004) and even more so on clean data (+0.103 ± 0.008), not less. The adaptive weight's u cost is not noise-driven, and its 1-step map gain holds without noise.
 - **(b) holds on u_mse and map_mse@2.** Inverse variance is within SE or below on all three metrics, and reaches plain's final u_mse by 60k and map_mse@2 by 80k. On map_mse@1 it is within SE but matches plain's final value only at 100k, so not faster there.
 - Plain's large 1-step map error (≈ 0.27) is the same with and without noise.
+- u_mse by t (62163408), t < 0.2 / 0.2–0.33 / 0.33–0.43 / 0.43–0.5 / ≥ 0.5:
+  - plain 0.83 / 0.50 / 0.40 / 0.31 / 0.20;
+  - adaptive 0.70 / 0.24 / 0.15 / 0.14 / 0.42;
+  - inverse variance 0.74 / 0.41 / 0.33 / 0.27 / 0.21.
+
+  The adaptive weight moves accuracy from t ≥ 0.5 to t < 0.5, below even plain on clean data, and it does the same on clean data, so it reweights rather than corrects noise. Inverse variance improves every bin below t = 0.5, where noisy samples train, at a small cost above it.
 
 Caveat: arm 3 at 06188ba lets an example's own residual enter its weight (coefficient 0.01 / bin count). The exact, past-batch form is PR #22.
 
