@@ -199,7 +199,10 @@ def train(cfg: Config):
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     rank, world = distributed()
     device = f"cuda:{torch.cuda.current_device()}" if world > 1 else "cuda"
-    torch.use_deterministic_algorithms(True)
+    if cfg.train.get("deterministic", True):
+        torch.use_deterministic_algorithms(True)
+    else:  # as py-meanflow: cuDNN picks the fastest (non-deterministic) algorithms; runs are not bitwise reproducible
+        torch.backends.cudnn.benchmark = True
     run_dir = REPO / cfg.out_root / cfg.slug / cfg.run_id
     runs_file = REPO / cfg.runs_dir / f"{cfg.slug}.jsonl"
     if cfg.train["batch_size"] % world:
@@ -221,10 +224,12 @@ def train(cfg: Config):
     if world > 1:  # every rank starts from rank 0's initialization
         for t in net.state_dict().values():
             dist.broadcast(t, 0)
-    ema = copy.deepcopy(net).requires_grad_(False)  # starts at the initial weights
+    ema = copy.deepcopy(net).requires_grad_(False).eval()  # starts at the initial weights; eval: no dropout
     opt, sched = build_optimizer(net, cfg.train)
     loss_fn = partial(OBJECTIVES[cfg.objective["name"]], **kwargs(cfg.objective))
     dtype = DTYPES[cfg.train["precision"]]
+    if cfg.train.get("compile"):  # as py-meanflow, which compiles its train step
+        loss_fn = torch.compile(loss_fn)
     if cfg.train["precision"] == "tf32":  # TF32 matmuls and convolutions; src/nrfm/data.py turns them off by default
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
 

@@ -7,7 +7,7 @@
 # The `classifier` section configures scripts/tools/omni_classifier.py only (Ambient Omni noise levels).
 #
 # Settings: this config plus these overrides (tests/test_cifar10.py loads and builds every row). They test
-# what happens when the ambient target's assumption, Gaussian noise of the stated sigma, fails.
+# what happens when the noise-robust target's assumption, Gaussian noise of the stated sigma, fails.
 # | setting | overrides |
 # | clean 10% only | `data.keep_noisy=false` |
 # | all clean | `corruption.clean_frac=1.0` `corruption.split=null` `corruption.ops=[]` |
@@ -53,7 +53,7 @@ objective:
   data_proportion: 0.5    # share of each batch with r = t
   cfg_beta: 1.0           # guidance only
   class_dropout_prob: 0.1 # guidance only
-  norm_p: 0.0             # plain squared error: keeps the ambient target unbiased
+  norm_p: 0.0             # plain squared error: keeps the noise-robust target unbiased
   norm_eps: 0.01
   guidance: false         # unconditional
   t_margin: 0.05          # noisy samples train only at t > sigma / (1 + sigma) + t_margin

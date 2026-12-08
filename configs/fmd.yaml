@@ -32,7 +32,7 @@ objective:
   data_proportion: 0.5
   cfg_beta: 1.0
   class_dropout_prob: 0.1
-  norm_p: 0.0             # plain squared error: keeps the ambient target unbiased
+  norm_p: 0.0             # plain squared error: keeps the noise-robust target unbiased
   norm_eps: 0.01
   guidance: true          # conditional on the setup
   t_margin: 0.05

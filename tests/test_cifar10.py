@@ -185,7 +185,7 @@ def test_a_cpu_training_step_with_a_tiny_dit(cifar_files):
 
 # --- objective and classifier --------------------------------------------------------------------
 
-def test_ambient_objective_trains_blurred_samples_only_when_asked():
+def test_noise_robust_objective_trains_blurred_samples_only_when_asked():
     cfg = load(CONFIG, ["slug=test"])
     net = None  # both checks raise before the network is called
     batch = Batch(x=torch.zeros(4, 3, 32, 32), sigma=torch.zeros(4), cond=torch.zeros(4, dtype=torch.long),
