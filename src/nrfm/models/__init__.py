@@ -17,6 +17,8 @@ upstream SHA-256. `mlp.py` is this repo's toy analogue. `meanflow/` is MeanFlow'
 initial value after construction (vendored code stays upstream).
 """
 
+from functools import partial
+
 import torch
 from torch import nn
 
@@ -32,6 +34,7 @@ MODELS = {
     "imfDiT_L_2": imfDiT.imfDiT_L_2,
     "imfDiT_XL_2": imfDiT.imfDiT_XL_2,
     "mf_unet": MFUNet,   # MeanFlow's CIFAR-10 U-Net (src/nrfm/models/meanflow/), (u, None) behind the same signature
+    "mf_unet_hagen256": partial(MFUNet, arch="hagen256"),   # the same family for 1-channel 256 x 256 Hagen tiles
 }
 
 

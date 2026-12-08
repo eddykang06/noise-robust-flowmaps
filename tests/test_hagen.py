@@ -15,7 +15,7 @@ from nrfm.config import kwargs, load
 from nrfm.data import Batch
 from nrfm.datasets import hagen
 from nrfm.metrics import FEATURES
-from nrfm.models import build as build_model
+from nrfm.models import build as build_model, meanflow
 from nrfm.objectives import OBJECTIVES
 from nrfm.sigma_estimator import fingerprint, fit
 from nrfm.training import build_dataset, dihedral
@@ -25,10 +25,17 @@ from scripts.eval import final_eval as final_eval_script
 # centres keep 3 widths (EDGE px) from the borders: blobs cut by the border make edge steps whose correlation peaks at
 # zero shift along an axis reach OVERLAP between unrelated fields (62076530) and chain all fields into one group.
 SIZE, TILE, STRIDE, BLOBS, EDGE = 512, 32, 64, 64, 42
-SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "data.average=1", "model.img_resolution=32",
-         "model.channel_mult=[1, 1]", "model.attn_resolutions=[16]", "model.model_channels=16", "model.num_blocks=1",
+SMALL = ["slug=test", f"data.tile={TILE}", f"data.stride={STRIDE}", "data.average=1",
          "sigma_estimator.batch=16", "sigma_estimator.eval_batch=32", "sigma_estimator.max_steps=3",
          "sigma_estimator.min_steps=0", "sigma_estimator.eval_every=3", "sigma_estimator.patience=1"]
+
+
+@pytest.fixture(autouse=True)
+def tiny_unet(monkeypatch):
+    """The Hagen U-Net architecture at the test tiles' size (32 px), two levels, 16 channels."""
+    monkeypatch.setitem(meanflow.ARCHS, "hagen256", {**meanflow.CONFIG, "img_resolution": TILE, "in_channels": 1,
+                                                    "out_channels": 1, "channel_mult": [1, 1], "attn_resolutions": [16],
+                                                    "model_channels": 16, "num_blocks": 1})
 
 
 def save_stack(path, images):
