@@ -73,6 +73,14 @@ dominated by the EMA's initial weights (their share is 0.9999^step: 61% at 5k, 5
 An earlier iMF attempt (December 3: patch 4, class-conditional with guidance, batch 256, `norm_p` 0, run
 under `runs/aborted-imf-2026-12-03/`) was stopped at 15k steps with EMA FID-10k ~400.
 
+## Run 4 with a weaker adaptive weight (`clean10_gauss-std0.50_known_normp0.5.yaml`)
+
+Run 4 again with MeanFlow's loss weight 1/sg(err + 1e-3)^p at p = 0.5 instead of 0.75 (user decision, December 8),
+nothing else changed (`tests/test_cifar10.py` checks that the two configs differ only in `norm_p` and the slug). A
+smaller p sits between run 4 and the unbiased plain squared error (p = 0), which diverged in the first campaign.
+Slug `cifar10_clean10_gauss-std0.50_known_normp0.5`; launched alone with
+`bash configs/cifar10/run_all.sh clean10_gauss-std0.50_known_normp0.5`, logging to `logs/cifar10/` like the campaign's runs.
+
 ## Classifier for runs 9 and 10 (`classifier_blur0.8.yaml`)
 
 The classifier separates clean 10% from blurred 90% (run 8's stored training set), sampled 50/50.

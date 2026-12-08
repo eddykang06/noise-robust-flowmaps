@@ -21,6 +21,7 @@ RUNS = {  # run number in the brief -> config
     5: "clean10_gauss-std0.75_known", 6: "clean10_laplace-std0.50_as-gauss", 7: "clean10_uniform-std0.50_as-gauss",
     8: "clean10_blur0.8_naive", 9: "clean10_blur0.8_omni", 10: "clean10_noblur-gauss-omnilevels_twin"}
 IMF = "clean100_imf"  # run 2 with Improved MeanFlow's network, objective and recipe, no adaptive weight
+NORMP05 = "clean10_gauss-std0.50_known_normp0.5"  # run 4 with norm_p 0.5 instead of MeanFlow's 0.75
 
 
 @pytest.fixture
@@ -141,10 +142,18 @@ def test_slugs_are_unique_and_every_run_trains_the_same_way():
 
 def test_every_meanflow_config_keeps_meanflows_adaptive_weight():
     """MeanFlow's CIFAR-10 norm_p (py-meanflow scripts/cifar10_v0.sh); plain squared error (0) diverged."""
-    meanflow = [p for p in CONFIGS.glob("*.yaml") if p.stem != IMF]
+    meanflow = [p for p in CONFIGS.glob("*.yaml") if p.stem not in (IMF, NORMP05)]
     assert len(meanflow) == len(RUNS) + 1  # the ten runs and the Omni classifier
     for path in meanflow:
         assert load(str(path)).objective["norm_p"] == 0.75, path.name
+
+
+def test_normp05_run_is_run_4_with_a_weaker_adaptive_weight():
+    """configs/cifar10/clean10_gauss-std0.50_known_normp0.5.yaml: run 4 with norm_p 0.5, nothing else changed."""
+    variant = load(str(CONFIGS / f"{NORMP05}.yaml"))
+    assert variant.slug == f"cifar10_{NORMP05}"
+    assert diff(asdict(variant), asdict(config(4))) == {"slug", "objective.norm_p"}
+    assert variant.objective["norm_p"] == 0.5
 
 
 def test_imf_run_is_clean100_with_imfs_network_objective_and_recipe():

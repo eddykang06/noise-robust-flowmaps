@@ -8,6 +8,7 @@
 # run with a `done` line in campaign.log is skipped (no data check, no re-scoring).
 #
 #   bash configs/cifar10/run_all.sh            # from the repo root; rerun to resume
+#   bash configs/cifar10/run_all.sh <config>...  # only these configs (by stem), in this order, e.g. a one-off variant
 #
 # Environment: PY (default .venv/bin/python), NGPU (default: all), NRFM_OUT (default runs/out),
 # NRFM_DATA (default data/). Logs: logs/cifar10/<config>.{train,eval}.log, classifier.log and
@@ -29,6 +30,7 @@ say() { echo "$(date '+%F %T') $*" | tee -a "$LOG/campaign.log"; }
 ORDER=(clean100_imf clean100 clean10_gauss-std0.50_known clean10_laplace-std0.50_as-gauss clean10_uniform-std0.50_as-gauss
        classifier clean10_blur0.8_omni clean10_noblur-gauss-omnilevels_twin
        clean10_only clean10_gauss-std0.25_known clean10_gauss-std0.75_known clean10_blur0.8_naive)
+[ $# -gt 0 ] && ORDER=("$@")
 LAST=(clean10_blur0.8_omni clean10_noblur-gauss-omnilevels_twin)  # need the classifier's levels
 CLS=configs/cifar10/classifier_blur0.8.yaml
 
@@ -54,7 +56,7 @@ run() {  # build and check the data, train on all GPUs, then FID-50K at 1, 2, 4 
   say "done $1: $(grep -E '^steps [0-9]+ omega' "$LOG/$1.eval.log" | tail -3 | cut -c1-60 | tr '\n' ';')"
 }
 
-say "campaign on $NGPU GPUs, NRFM_OUT=$NRFM_OUT"
+say "campaign on $NGPU GPUs, NRFM_OUT=$NRFM_OUT: ${ORDER[*]}"
 levels=ok
 for c in "${ORDER[@]}"; do
   if [ "$c" = classifier ]; then
