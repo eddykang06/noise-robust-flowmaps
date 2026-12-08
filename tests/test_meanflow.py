@@ -1,4 +1,4 @@
-"""MeanFlow (configs/cifar10_mf.yaml, src/nrfm/objectives/noise_robust_mf.py, src/nrfm/models/meanflow/): kondylisjg's
+"""MeanFlow (configs/cifar10.yaml, src/nrfm/objectives/noise_robust_mf.py, src/nrfm/models/meanflow/): kondylisjg's
 setup (#20), restored. The vendored network is upstream's; on clean data the objective is upstream's loss."""
 import hashlib
 from pathlib import Path
@@ -11,7 +11,7 @@ from nrfm.models import MODELS, build
 from nrfm.objectives import OBJECTIVES
 from nrfm.objectives.noise_robust_mf import apply_augment, sample_tr_v0
 
-CONFIG = "configs/cifar10_mf.yaml"
+CONFIG = "configs/cifar10.yaml"
 VENDORED = Path(__file__).resolve().parents[1] / "src/nrfm/models/meanflow"
 
 
@@ -61,3 +61,8 @@ def test_corrupted_images_get_only_noise_preserving_flips():
     same, flipped = (c == x[corrupted]).flatten(1).all(1), (c == x[corrupted].flip(-1)).flatten(1).all(1)
     assert (same | flipped).all() and (labels[corrupted][:, 1:] == 0).all()
     assert not (out[~corrupted] == x[~corrupted]).flatten(1).all(1).all()  # clean images: the full pipe
+
+
+def test_meanflows_legacy_name_loads_old_run_dirs():
+    """#20's runs were saved under `ambient_mf`; the name stays a load-only alias."""
+    assert OBJECTIVES["ambient_mf"] is OBJECTIVES["noise_robust_mf"]

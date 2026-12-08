@@ -27,14 +27,22 @@ SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
 MAIN_RUN_IDS = {  # slug=test; changed deliberately by the corruption pipeline and the noise-robust rename
     "configs/noise_robust_imf.yaml": "noise_robust_imf-s42-df00404d", "configs/imagenet.yaml": "imf-s42-f3a3d75c",
     "configs/imf.yaml": "imf-s42-84122166", "configs/mnist.yaml": "imf-s42-f1f00261",
-    "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9", "configs/cifar10.yaml": "noise_robust_imf-s42-c350a6f9",
-    "configs/hagen.yaml": "noise_robust_imf-s42-0320ceb2", "configs/cifar10_mf.yaml": "noise_robust_mf-s42-c1ad01be"}
+    "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9", "configs/cifar10_imf.yaml": "noise_robust_imf-s42-c350a6f9",
+    "configs/hagen.yaml": "noise_robust_imf-s42-0320ceb2", "configs/cifar10.yaml": "noise_robust_mf-s42-c1ad01be"}
+
+BEFORE_RENAME = {"configs/noise_robust_imf.yaml": "ambient_imf-s42-1ad94d6b", "configs/fmd.yaml": "ambient_imf-s42-751226d4"}
 
 
 def test_every_config_keeps_mains_run_id():
     assert sorted(glob.glob("configs/*.yaml")) == sorted(MAIN_RUN_IDS)
     for config, run_id in MAIN_RUN_IDS.items():
         assert load(config, ["slug=test"]).run_id == run_id, config
+
+
+def test_renamed_configs_differ_only_in_the_objective_name():
+    """With the old objective name they give the run ids they had before the rename (2026-12-06)."""
+    for config, run_id in BEFORE_RENAME.items():
+        assert load(config, ["slug=test", "objective.name=ambient_imf"]).run_id == run_id, config
 
 
 def test_estimator_settings_stay_out_of_the_run_id():

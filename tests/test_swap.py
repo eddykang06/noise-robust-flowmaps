@@ -12,7 +12,7 @@ from nrfm.models import build
 from nrfm.objectives import OBJECTIVES
 from nrfm.training import build_dataset, samples
 
-FLOW_MAPS = {"mf": "configs/cifar10_mf.yaml", "imf": "configs/cifar10.yaml"}
+FLOW_MAPS = {"mf": "configs/cifar10.yaml", "imf": "configs/cifar10_imf.yaml"}
 CORRUPTIONS = {  # each a corruption section override; non-Gaussian ones train as Gaussian at their recorded level
     "gaussian": ["corruption.ops=[{name: additive, noise: gaussian, sigma: 0.5, seed: 42}]"],
     "laplace": ["corruption.ops=[{name: additive, noise: laplace, sigma: 0.5, seed: 42}]", "objective.nongaussian=as_gaussian"],
