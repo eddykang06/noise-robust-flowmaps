@@ -51,7 +51,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Spend is about $12 of $20 (estimated from step time; billing not yet posted).
 
 **Next.**
-- GMM done ($22.03 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
+- GMM done (spend: $22.03 posted for 2026-12-07 UTC, plus the 12-08 UTC hours, about $5, not yet posted; about $27 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
 - PR #23 merged (GPU suite 211 passed at defbf9e). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
 
 **Needs you.**
