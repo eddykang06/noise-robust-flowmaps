@@ -1,7 +1,6 @@
 """Hagen 20x actin (nrfm.datasets.hagen) on synthetic TIFFs: the overlap-aware split, the transform, the tile filter,
 lazy crops, build_dataset with and without estimated sigma, a training step, the sigma estimator, and train.dihedral."""
 
-from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -9,6 +8,7 @@ import torch
 from PIL import Image
 
 from nrfm.config import kwargs, load
+from nrfm.data import Batch
 from nrfm.datasets import hagen
 from nrfm.models import build as build_model
 from nrfm.objectives import OBJECTIVES
@@ -138,7 +138,7 @@ def test_a_cpu_training_step_with_a_tiny_x_prediction_dit(data_root):
     batch = data[torch.randperm(len(data), generator=torch.Generator().manual_seed(0))[:4]].to("cpu")
     torch.manual_seed(0)
     net = build_model({**cfg.model, "hidden_size": 64, "depth": 2, "num_heads": 4, "aux_head_depth": 1})
-    loss, _ = OBJECTIVES[cfg.objective["name"]](net, replace(batch, x=dihedral(batch.x)), **kwargs(cfg.objective))
+    loss, _ = OBJECTIVES[cfg.objective["name"]](net, dihedral(batch), **kwargs(cfg.objective))
     loss.backward()
     assert torch.isfinite(loss)
 
@@ -153,11 +153,27 @@ def test_the_sigma_estimator_fits_on_tiles(data_root):
 def test_dihedral_gives_the_eight_symmetries():
     x = torch.arange(16.0).view(1, 1, 4, 4).expand(400, 1, 4, 4).contiguous()
     torch.manual_seed(0)
-    out = dihedral(x)
+    out = dihedral(Batch(x=x, sigma=torch.zeros(400))).x
     distinct = {tuple(o.flatten().tolist()) for o in out}
     assert len(distinct) == 8 and all(sorted(o.flatten().tolist()) == list(range(16)) for o in out)
     with pytest.raises(ValueError, match="square"):
-        dihedral(torch.zeros(2, 1, 4, 6))
+        dihedral(Batch(x=torch.zeros(2, 1, 4, 6), sigma=torch.zeros(2)))
+
+
+def test_dihedral_moves_a_per_pixel_mask_with_its_pixels():
+    """x and its mask under the same symmetry: masked entries stay where the values they mask went; sigma is kept."""
+    gen = torch.Generator().manual_seed(1)
+    x = torch.randn(64, 1, 5, 5, generator=gen)
+    mask = torch.rand(64, 1, 5, 5, generator=gen) < 0.5
+    sigma = torch.rand(64, generator=gen)
+    torch.manual_seed(0)
+    out = dihedral(Batch(x=x, sigma=sigma, mask=mask))
+    assert torch.equal(out.sigma, sigma)
+    for i in range(64):   # the masked values are the same set before and after, and the mask moved with them
+        assert torch.equal(out.x[i][out.mask[i]].sort().values, x[i][mask[i]].sort().values)
+    assert not torch.equal(out.mask, mask)
+    with pytest.raises(ValueError, match="partly per-pixel"):
+        dihedral(Batch(x=x, sigma=sigma, mask=torch.ones(64, 1, 5, dtype=torch.bool)))
 
 
 def test_average_option_averages_the_crop_and_halves_sigma(data_root, meta):
