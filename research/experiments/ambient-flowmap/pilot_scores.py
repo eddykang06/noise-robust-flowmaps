@@ -2,7 +2,8 @@
 the config's metric (FID vs the dataset's reference, e.g. Hagen test tiles) at the configured sampler steps, the
 attention gates' RMS (attn_scale, for models that have them) and a sample grid under the reference images; one JSON line per point in
 <out>/scores.jsonl, written as each lands (the caller can persist it); a grid of training samples once.
-Generalises mnist_timescale.py (MNIST positive control) to any config.
+Generalises mnist_timescale.py (MNIST positive control) to any config. `main` trains and scores in one process on one
+GPU; when training fills the GPU, train elsewhere and call `setup`, `score` and `record` on saved checkpoints.
     python pilot_scores.py <config> <out> [override ...]   (train.eval_every sets the points)"""
 import json
 import shutil
@@ -37,14 +38,27 @@ def score(cfg, state, ref, images, out: Path, step: int) -> dict:
     return point
 
 
-def main(config: str, out: Path, overrides: list[str]):
+def setup(config: str, out: Path, overrides: list[str]):
+    """The run's config, its reference batch on the GPU, the image map, and a grid of training samples (once)."""
     out.mkdir(parents=True, exist_ok=True)
     cfg = load(config, [*overrides, f"out_root={out}", f"runs_dir={out}/runs"])
     images = DATASETS[cfg.data["name"]].to_images
-    ref = reference(cfg).to("cuda")
-    data = build_dataset(cfg)
-    pick = data[torch.randperm(len(data), generator=torch.Generator().manual_seed(3))[:12]]
-    image_grid(images((pick.crop() if hasattr(pick, "crop") else pick).x), {}, out / "training.png", top="training tiles")
+    if not (out / "training.png").exists():
+        data = build_dataset(cfg)
+        pick = data[torch.randperm(len(data), generator=torch.Generator().manual_seed(3))[:12]]
+        image_grid(images((pick.crop() if hasattr(pick, "crop") else pick).x), {}, out / "training.png",
+                   top="training tiles")
+    return cfg, reference(cfg).to("cuda"), images
+
+
+def record(out: Path, point: dict):
+    print(json.dumps(point), flush=True)
+    with open(out / "scores.jsonl", "a") as f:
+        f.write(json.dumps(point) + "\n")
+
+
+def main(config: str, out: Path, overrides: list[str]):
+    cfg, ref, images = setup(config, out, overrides)
     proc = subprocess.Popen([sys.executable, "-m", "scripts.train", "--config", config, *overrides,
                              f"out_root={out}", f"runs_dir={out}/runs"])
     done = set()
@@ -57,10 +71,7 @@ def main(config: str, out: Path, overrides: list[str]):
             state = torch.load(out / "ckpt-copy.pt", map_location="cpu")
             if state["step"] not in done:
                 done.add(state["step"])
-                point = score(cfg, state, ref, images, out, state["step"])
-                print(json.dumps(point), flush=True)
-                with open(out / "scores.jsonl", "a") as f:
-                    f.write(json.dumps(point) + "\n")
+                record(out, score(cfg, state, ref, images, out, state["step"]))
                 yield
         if finished:
             if proc.returncode:
