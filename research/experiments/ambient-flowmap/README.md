@@ -1,6 +1,6 @@
 ---
 status: running
-result: "Hagen pilot failed (patch-grid samples); diagnosis: closed attention gates + EMA lag in short runs, and main's MNIST is still patch noise at 5k steps. GMM (8/15): adaptive weight 12x lower 1-step map error than plain; inverse variance lowest u_mse."
+result: "Hagen pilot failed (patch-grid samples); diagnosis: closed attention gates + EMA lag in short runs, and main's MNIST is still patch noise at 5k steps. GMM final: prediction (a) fails (adaptive 12x lower 1-step map error, noisy and clean), (b) holds on u_mse and map_mse@2."
 ---
 
 # ambient-flowmap
@@ -9,19 +9,20 @@ result: "Hagen pilot failed (patch-grid samples); diagnosis: closed attention ga
 
 **Kill criterion.** Fixed before the first run (checkerboard, MeanFlow, energy distance): dead if, in at least 2 of 3 noise levels σ ∈ {0.1, 0.3, 1.0}, ambient MeanFlow's mean 1-step energy distance is not lower than the better of naive and clean-only MeanFlow by more than 2 SE over seeds 42–44, at matched forward passes. The human ruled (2026-11-10) that the spiral/iMF/W2 experiment runs without a kill criterion.
 
-**Results.** GMM loss weighting (brief 2026-12-07), interim, 100k steps, 06188ba, mean ± SE over seeds (`gmm_summary.py`, records in `research/runs/ambient-flowmap.jsonl`):
+**Results.** GMM loss weighting (brief 2026-12-07), final: 100k steps, 06188ba, mean ± SE over seeds 42–44 (job 62148329; `figures/gmm/gmm-{summary.json,curves.png}`):
 
-| arm | n | map_mse@1 | map_mse@2 | u_mse |
-|---|---|---|---|---|
-| plain (norm_p 0) | 3 | 0.268 ± 0.002 | 0.068 ± 0.0002 | 0.385 ± 0.002 |
-| adaptive (norm_p 1) | 3 | 0.022 ± 0.0001 | 0.031 ± 0.003 | 0.400 ± 0.004 |
-| inverse variance | 2 (s44: 0.262, u 0.353) | 0.266 ± 0.004 | 0.062 ± 0.0004 | 0.351 ± 0.0005 |
-| plain, clean data | 3 | 0.265 ± 0.003 | 0.045 ± 0.0005 | 0.313 ± 0.0007 |
+| arm | map_mse@1 | map_mse@2 | u_mse |
+|---|---|---|---|
+| plain (norm_p 0) | 0.268 ± 0.002 | 0.068 ± 0.0002 | 0.385 ± 0.002 |
+| adaptive (norm_p 1) | 0.022 ± 0.0001 | 0.031 ± 0.003 | 0.400 ± 0.004 |
+| inverse variance | 0.265 ± 0.003 | 0.063 ± 0.0003 | 0.352 ± 0.0008 |
+| plain, clean data | 0.265 ± 0.003 | 0.045 ± 0.0005 | 0.313 ± 0.0007 |
+| adaptive, clean data | 0.029 ± 0.011 | 0.036 ± 0.009 | 0.416 ± 0.008 |
 
-Interim reading against the fixed prediction:
-- (a) fails on the map metrics (adaptive far lower) and holds on u_mse (adaptive +0.015 ± 0.004).
-- The plain clean control (3 seeds) has map_mse@1 0.265 ± 0.003, the same as on noisy data, so plain's 1-step map error is not caused by the noise. u_mse is 0.313 on clean data, against 0.385 on noisy. Adaptive-clean s42: map_mse@1 0.019, u_mse 0.408 (one seed; 2 pending).
-- (b) inverse variance is within SE or below on every metric.
+Verdict against the fixed prediction:
+- **(a) fails.** On the map metrics the adaptive arm is far lower, not higher. On u_mse it is higher on noisy data (+0.015 ± 0.004) and even more so on clean data (+0.103 ± 0.008), not less. The adaptive weight's u cost is not noise-driven, and its 1-step map gain holds without noise.
+- **(b) holds on u_mse and map_mse@2.** Inverse variance is within SE or below on all three metrics, and reaches plain's final u_mse by 60k and map_mse@2 by 80k. On map_mse@1 it is within SE but matches plain's final value only at 100k, so not faster there.
+- Plain's large 1-step map error (≈ 0.27) is the same with and without noise.
 
 Caveat: arm 3 at 06188ba lets an example's own residual enter its weight (coefficient 0.01 / bin count). The exact, past-batch form is PR #22.
 
@@ -33,7 +34,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - Spend: pilot $19.58 of $20; diagnostics about $9.4 of $10.
 
 **Next.**
-- GMM: the remaining 7 runs finish about 22:00; then gmm_summary.py gives the (a)/(b) verdict.
+- GMM done; the fourth arm (exact inverse variance) waits for the human's budget.
 - PR #22 (inverse variance) and PR #23 (Hagen, x-prediction, dihedral, average, layerscale_init) await the human's merge.
 - O2: the PR #23 GPU suite (62072290) and parity check (62072291) are queued for 2026-12-09.
 
