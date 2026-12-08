@@ -45,6 +45,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - Objectives:
   - MeanFlow on branch claude/hagen-meanflow 66c628d (#20's objective restored), at ImageNet settings: logit-normal(−0.4, 1), 25% r ≠ t, norm_p 1;
   - iMF with norm_p 1.
+- At 5k steps both arms are still patch-grid noise. FID at 1 / 2 steps (EMA, online): MeanFlow 617 / 564 and 651 / 509; iMF 587 / 545 and 596 / 453. attn_scale is about 0.009 in both. 10k and 20k pending (`figures/hagen-mf/`).
 
 **Next.**
 - GMM done ($22.03 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.

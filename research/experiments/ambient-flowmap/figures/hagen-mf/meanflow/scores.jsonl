@@ -1,0 +1,1 @@
+{"step": 5000, "ema": {"attn_scale_rms": 0.00862, "fid@1": 616.845, "precision@1": 0.0, "recall@1": 0.0, "is@1": 1.361, "fid@2": 564.109, "precision@2": 0.0, "recall@2": 0.0, "is@2": 1.048}, "net": {"attn_scale_rms": 0.00949, "fid@1": 651.42, "precision@1": 0.0, "recall@1": 0.0, "is@1": 1.255, "fid@2": 509.171, "precision@2": 0.0, "recall@2": 0.0, "is@2": 1.37}}
