@@ -36,7 +36,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 **Next.**
 - GMM done ($22.03 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
 - PR #22 (inverse variance) and PR #23 (Hagen, x-prediction, dihedral, average, layerscale_init) await the human's merge.
-- O2: the PR #23 GPU suite (62072290) and parity check (62072291) are queued for 2026-12-09.
+- PR #23: bitwise parity against main passed (62072291, f5420c4); the GPU suite (62072290) is queued for 2026-12-09.
 
 **Needs you.**
 - The MNIST positive-control timescale: 30k steps at fp32 is about $16 on Modal. Our pipeline has no verified from-scratch pixel success.
