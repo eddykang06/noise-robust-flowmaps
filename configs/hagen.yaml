@@ -52,6 +52,18 @@ metric:
   features: inception
   n_samples: 2000
 
+final_eval:               # scripts/eval/final_eval.py; not part of run_id
+  n_samples: 2000
+  class_balanced: false   # unconditional
+  steps: [1, 2]
+  omega: [1.0]
+  interval: [0.0, 1.0]
+  reference: test         # every kept clean test tile (hagen.final_reference)
+  metrics: [fid, nn_similarity]
+  nn_features: dinov2     # nearest-neighbour similarity to the clean training tiles, cropped chunk by chunk
+  nn_threshold: 0.95
+  nn_symmetries: true     # the training tiles in all 8 symmetries of the square (train.dihedral trains on them)
+
 train:
   steps: 20000            # placeholder: no budget set beyond the pilot
   batch_size: 32

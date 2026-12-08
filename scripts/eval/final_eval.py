@@ -44,20 +44,39 @@ def labels(cfg: Config, n: int):
     return torch.arange(n, device=DEVICE) % classes
 
 
+CHUNK = 256   # training rows per feature pass (a lazy set's rows are cropped chunk by chunk)
+
+
+def symmetry(x: torch.Tensor, k: int) -> torch.Tensor:
+    """The k-th of the 8 symmetries of the square on images [B, C, H, W] (k < 4: rotations; k >= 4: after a flip)."""
+    return torch.rot90(x.flip(-1) if k >= 4 else x, k % 4, (-2, -1))
+
+
 def nn_references(cfg: Config, features: str) -> dict:
     """Reference features for nearest-neighbour similarity, from the training set as build_dataset
     makes it (every row: `sigma_hat` and `keep_noisy` ignored): `clean`, the clean samples, and with a
     synthetic corruption (`corruption.ops`), `noisy_signals`, the noisy samples' signals before it.
     Features come from the dataset's `nn_features(cfg, observed, features)` if it has one (ImageNet:
-    cached features of the raw images), else from its images (`to_images`) or points."""
+    cached features of the raw images), else from its images (`to_images`) or points, CHUNK rows at a time; a lazy
+    training set (rows with `crop()`, e.g. Hagen tiles) is cropped per chunk. With `final_eval.nn_symmetries`, every
+    image in each of the 8 symmetries of the square (rows symmetry-major: k * len + i)."""
     full = replace(cfg, data={**{k: v for k, v in cfg.data.items() if k != "sigma_hat"}, "keep_noisy": True})
     clean = build_dataset(full).sigma == 0
     dataset = DATASETS[cfg.data["name"]]
     observed = dataset.build(full, torch.Generator().manual_seed(cfg.seed))
+    copies = 8 if cfg.final_eval.get("nn_symmetries") else 1
     if hasattr(dataset, "nn_features"):
+        if copies > 1:
+            raise ValueError(f"final_eval.nn_symmetries: {cfg.data['name']} gives cached features, not images")
         feats = dataset.nn_features(full, observed, features)
     else:
-        feats = NN_FEATURES[features](dataset.to_images(observed.x) if hasattr(dataset, "to_images") else observed.x).cpu()
+        def view(rows):
+            part = observed[rows]
+            x = part.crop().x if hasattr(part, "crop") else part.x
+            return dataset.to_images(x) if hasattr(dataset, "to_images") else x
+        feats = torch.cat([NN_FEATURES[features](symmetry(view(rows), k) if k else view(rows)).cpu()
+                           for k in range(copies) for rows in torch.arange(len(observed)).split(CHUNK)])
+        clean = clean.repeat(copies)
     refs = {"clean": feats[clean]}
     if cfg.corruption["ops"]:
         refs["noisy_signals"] = feats[~clean]

@@ -35,7 +35,7 @@ from scipy import ndimage
 
 from nrfm.config import Config
 from nrfm.data import Batch
-from nrfm.datasets import root
+from nrfm.datasets import root, sha256
 from nrfm.plots import image_grid
 
 PIXELS = True  # pixel images (after the variance-stabilizing transform)
@@ -44,6 +44,7 @@ URL = "https://s3.ap-northeast-1.wasabisys.com/gigadb-datasets/live/pub/10.5524/
 FILES = {"clean": "actin-20x-noise1-highsnr.tif", "noisy": "actin-20x-noise1-lowsnr.tif"}
 SEED, TEST_FIELDS, OVERLAP, NOISY_SMOOTH = 0, 20, 0.1, 9
 DISPLAY = (-1.0, 1.0)
+CHUNK = 256                     # tiles per feature pass (final_reference)
 
 
 def download():
@@ -248,7 +249,17 @@ def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
 
 
 def final_reference(cfg: Config) -> dict:
-    raise NotImplementedError("hagen: final evaluation (nearest-neighbour references on lazy tiles) is not supported yet")
+    """Every kept clean test tile (the test fields' crops, `data.average` applied), on the metric classifier's
+    features, cropped CHUNK tiles at a time."""
+    from nrfm.metrics import FEATURES, mean_cov
+    high, _, meta = load()
+    test = tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
+    feats = torch.cat([FEATURES[cfg.metric["features"]](to_images(test[rows].crop().x))[0].cpu()
+                       for rows in torch.arange(len(test)).split(CHUNK)])
+    mu, sigma = mean_cov(feats)
+    path = root() / "hagen" / "meta.json"
+    return {"stats": {"test": (mu, sigma)}, "features": feats, "shape": tuple(test.x.shape[1:]),
+            "source": {"file": path.name, "sha256": sha256(path), "split": "test", "tiles": len(test)}}
 
 
 def to_images(x: torch.Tensor) -> torch.Tensor:
