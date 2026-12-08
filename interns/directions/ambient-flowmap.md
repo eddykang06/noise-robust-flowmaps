@@ -39,11 +39,12 @@ Decisions (human):
   tiles, all dim background below the camera offset; it cannot affect a clean-only learnability check; refinements
   (linear continuation, exact inverse) add complexity without changing whether the model learns. Revisit only if
   the four-arm results show a problem in dim regions.
-Model: mf_unet gets generic SongUNet options (img_resolution, in_channels, out_channels, channel_mult, num_blocks,
-attn_resolutions, model_channels), defaulting to py-meanflow's CIFAR-10 config exactly (CIFAR stays bitwise and
-keeps its run id; test that). Hagen: in/out channels 1, img_resolution 256, six levels (256 -> 8, e.g. channel_mult
-[1, 1, 2, 2, 4, 4]), attention at 16, EDM's sizing for larger images; augment: null (EDM's pipe interpolates, which
-would change the noise) with train.dihedral on. Everything else MeanFlow's: noise_robust_mf, v0 (t, r) sampler, ratio
+Model (human): one architecture per dataset, each a named model the config selects, each sized for its data; no
+generic size options on one class. `mf_unet` stays py-meanflow's CIFAR-10 U-Net exactly (bitwise, same run id;
+test that). Add a Hagen architecture as its own named entry (e.g. `mf_unet_hagen256`): the same SongUNet family,
+1 in/out channel, img_resolution 256, six levels (256 -> 8, e.g. channel_mult [1, 1, 2, 2, 4, 4]), attention at 16,
+EDM's sizing for larger images; its whole configuration in one place next to the CIFAR one. Hagen's config selects
+it; augment: null (EDM's pipe interpolates, which would change the noise) with train.dihedral on. Everything else MeanFlow's: noise_robust_mf, v0 (t, r) sampler, ratio
 0.75, norm_p 0.75, norm_eps 1e-3, lr 6e-4, Adam (0.9, 0.999), dropout as MF.
 Learnability check (human-approved, Modal 1 x H100, cap $25): all 80 train fields clean (data.keep_noisy=false
 with clean_frac 1, or the all-clean setting), 2x2-averaged 256, about 30k steps at batch 64 (~1.9M images, ~60 epochs);
