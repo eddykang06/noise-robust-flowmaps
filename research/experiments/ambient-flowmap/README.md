@@ -57,6 +57,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - EMA FID: 147 at 1 step, 76 at 2 steps.
   - Online FID: 196 at 1 step, 108 at 2 steps.
   - Against the best DiT pilot (459).
+- At 10k (`samples-ema-10000.png`): sharper cells. EMA FID 99 at 1 step and 57 at 2 steps, still falling; online FID 208 and 104, flat.
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5).
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
