@@ -52,7 +52,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 
 **Next.**
 - GMM done (spend: $22.03 posted for 2026-12-07 UTC, plus the 12-08 UTC hours, about $5, not yet posted; about $27 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
-- PR #23 merged (GPU suite 211 passed at defbf9e). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
+- PR #23 merged (GPU suite 211 passed at defbf9e). Main now has MeanFlow as `noise_robust_mf` (#24, 8ca4149). New MeanFlow runs use it; the pilot branch claude/hagen-meanflow's `meanflow` objective is superseded (kept as the pilot's record). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
 
 **Needs you.**
 - The MNIST positive-control timescale: 30k steps at fp32 is about $16 on Modal. Our pipeline has no verified from-scratch pixel success.
