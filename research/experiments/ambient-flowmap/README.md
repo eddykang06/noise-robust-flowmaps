@@ -16,10 +16,11 @@ result: "Hagen pilot failed (patch-grid samples); diagnosis: closed attention ga
 | plain (norm_p 0) | 3 | 0.268 ± 0.002 | 0.068 ± 0.0002 | 0.385 ± 0.002 |
 | adaptive (norm_p 1) | 3 | 0.022 ± 0.0001 | 0.031 ± 0.003 | 0.400 ± 0.004 |
 | inverse variance | 2 (s44: 0.262, u 0.353) | 0.266 ± 0.004 | 0.062 ± 0.0004 | 0.351 ± 0.0005 |
+| plain, clean data | 3 | 0.265 ± 0.003 | 0.045 ± 0.0005 | 0.313 ± 0.0007 |
 
 Interim reading against the fixed prediction:
 - (a) fails on the map metrics (adaptive far lower) and holds on u_mse (adaptive +0.015 ± 0.004).
-- The plain clean control (s42, s43) has map_mse@1 0.261 and 0.270, the same as on noisy data, so plain's 1-step map error is not caused by the noise. u_mse is 0.313 and 0.312 on clean data, against 0.385 on noisy. Adaptive-clean is pending.
+- The plain clean control (3 seeds) has map_mse@1 0.265 ± 0.003, the same as on noisy data, so plain's 1-step map error is not caused by the noise. u_mse is 0.313 on clean data, against 0.385 on noisy. Adaptive-clean is pending.
 - (b) inverse variance is within SE or below on every metric.
 
 Caveat: arm 3 at 06188ba lets an example's own residual enter its weight (coefficient 0.01 / bin count). The exact, past-batch form is PR #22.
