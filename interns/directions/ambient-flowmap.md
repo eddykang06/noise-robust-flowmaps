@@ -28,6 +28,18 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: MeanFlow + adaptive weighting pilot on Hagen (human, 2026-12-08)
+
+Question: does MeanFlow with adaptive loss weighting produce anything coherent on the microscopy data?
+A learnability pilot only, no claim. MeanFlow was removed from main on 2026-12-06: restore its objective from
+git history (or the teammate's branch) on a separate branch, never on main.
+- Data: Hagen 512 crops 2x2-averaged to 256, clean tiles of all 80 train fields (as arm B), f = 25%.
+- Objective: MeanFlow (official form), adaptive weighting norm_p 1 (human-approved exception to norm_p 0).
+- Model: imfDiT-B, patch 16, u-prediction as in MeanFlow; everything else official (gates at 0).
+- Budget: 20k steps, batch 32; sample both the online weights and an EMA with decay 0.999 (0.9999 lags in
+  short runs); FID vs test tiles and sample grids at 5k/10k/20k, plus attn_scale.
+- Compute: Modal 1 x H100, cap $10 (human-approved). Report samples next to training tiles.
+
 ## Priority (human, 2026-12-07 ~13:20): Hagen first. GMM queue paused (stop ap-iQnog2G3OVMrzPwMoiDlmp) so the
 LayerScale check and T2 get the GPUs; relaunch the remaining GMM runs within the $35 cap after them.
 
