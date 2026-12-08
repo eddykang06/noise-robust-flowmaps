@@ -31,7 +31,7 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .add_local_file(HERE / "pilot_scores.py", "/opt/pilot/pilot_scores.py"))
 
 
-@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=6 * 3600, cpu=8, memory=65536)
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=5 * 3600, cpu=8, memory=65536)   # bound $23 at ~$4.6/h (cap $25)
 def run(name, steps, every):
     os.chdir("/repo")
     sys.path.insert(0, "/opt/pilot")
