@@ -1,5 +1,5 @@
-"""CIFAR-10 on noise-robust iMF (configs/cifar10.yaml): seeded and per-sample-level noise, Laplace and
-uniform noise, fixed splits, the config and every setting in configs/cifar10.yaml's header as overrides of it
+"""CIFAR-10 on noise-robust iMF (configs/cifar10_imf.yaml): seeded and per-sample-level noise, Laplace and
+uniform noise, fixed splits, the config and every setting in configs/cifar10_imf.yaml's header as overrides of it
 (on synthetic CIFAR-10 files), a CPU training step with a tiny DiT, the objective's opt-in for blur, and
 the Omni classifier."""
 
@@ -21,7 +21,7 @@ from nrfm.objectives import OBJECTIVES
 from nrfm.omni_classifier import Classifier, annotate_levels, grid, pools, summary, to_sigma
 from nrfm.training import build_dataset
 
-CONFIG = "configs/cifar10.yaml"
+CONFIG = "configs/cifar10_imf.yaml"
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def images(n, gen):
 
 
 def settings() -> dict:
-    """configs/cifar10.yaml's header table: setting -> its overrides."""
+    """configs/cifar10_imf.yaml's header table: setting -> its overrides."""
     rows = [line[2:].split(" | ", 1) for line in Path(CONFIG).read_text().splitlines()
             if line.startswith("# | ") and not line.startswith("# | setting")]
     return {name[2:]: re.findall(r"`([^`]+)`", rest) for name, rest in rows}
@@ -185,7 +185,7 @@ def test_a_cpu_training_step_with_a_tiny_dit(cifar_files):
 
 # --- objective and classifier --------------------------------------------------------------------
 
-def test_ambient_objective_trains_blurred_samples_only_when_asked():
+def test_noise_robust_objective_trains_blurred_samples_only_when_asked():
     cfg = load(CONFIG, ["slug=test"])
     net = None  # both checks raise before the network is called
     batch = Batch(x=torch.zeros(4, 3, 32, 32), sigma=torch.zeros(4), cond=torch.zeros(4, dtype=torch.long),

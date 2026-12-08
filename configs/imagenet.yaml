@@ -31,7 +31,7 @@ objective:
   cfg_beta: 1.0           # omega density ~ omega^-beta (guidance only)
   class_dropout_prob: 0.1 # guidance only
   norm_p: 0.0             # adaptive weight (loss + norm_eps)^norm_p; 0 = plain squared error,
-                          # which keeps the ambient target unbiased (iMF default: 1.0)
+                          # which keeps the noise-robust target unbiased (iMF default: 1.0)
   norm_eps: 0.01
   guidance: true          # class-conditional, trained with classifier-free guidance
 

@@ -1,4 +1,4 @@
-"""iMF trained on partly noisy data with an ambient target: the exact training on Gaussian-noisy
+"""iMF trained on partly noisy data with the noise-robust target (src/nrfm/objectives/noise_robust.py): the exact training on Gaussian-noisy
 data of Daras et al., "Consistent Diffusion Meets Tweedie" (ICML 2024), for t above a sample's
 noise level, applied to the iMF velocity regression. Its consistency loss for lower t is not
 used: noisy samples are skipped there and clean samples cover those times.
@@ -24,7 +24,7 @@ experiment, not a correction: the target is unbiased only for Gaussian observati
 `guidance=True` trains class-conditionally as iMF does (src/nrfm/objectives/imf.py), with v_hat in
 place of e - x: the guided target is v_hat + (1 - 1/omega)(v_cond - v_uncond). The guidance term
 is the network's own prediction at z_t, so E[target | z_t] is iMF's guided target and the
-ambient target stays unbiased; noisy samples still train only above their noise level.
+noise-robust target stays unbiased; noisy samples still train only above their noise level.
 """
 
 import torch
@@ -32,16 +32,8 @@ import torch
 from nrfm.data import Batch
 from nrfm.objectives.imf import (adp_wt_fn, compound, cond_drop, guidance_fn, sample_cfg_interval,
                                 sample_cfg_scale, sample_tr, v_cond_fn)
+from nrfm.objectives.noise_robust import renoise
 from nrfm.path import bcast, sq_err
-
-
-def ambient_noising(y, sigma, t, e):
-    """z_t from an observation at noise level sigma, and the unbiased velocity target."""
-    t_ = bcast(t, y)
-    c = (bcast(sigma, y) * (1 - t_) / t_) ** 2
-    a = (1 - c).clamp_min(0).sqrt()
-    z = (1 - t_) * y + t_ * a * e
-    return z, a * (1 + c / ((1 - t_) * (1 - c))) * e - y
 
 
 def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
@@ -57,7 +49,7 @@ def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
     labels = batch.cond if guidance else torch.full((n,), net.num_classes, device=device)
     t, r, fm_mask = sample_tr(n, P_mean, P_std, data_proportion, device)
     valid = (sigma == 0) | (t > sigma / (1 + sigma) + t_margin)
-    z, v_hat = ambient_noising(y, sigma, t, torch.randn_like(y))
+    z, v_hat = renoise(y, sigma, t, torch.randn_like(y))
     v_hat = torch.where(bcast(valid, y), v_hat, 0.0)  # masked targets may be inf; keep grads finite
 
     with torch.no_grad():  # as in iMF, the target and the JVP tangent carry no gradient

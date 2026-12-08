@@ -10,7 +10,8 @@ omega and [t_min, t_max] the guidance scale and interval, y the class label
 (github.com/Lyy-iiis/imeanflow, branch `torch`, commit 0468798, MIT license in
 `LICENSE-imeanflow`), copied unchanged except for package-relative imports
 (`from models.x` -> `from .x`); `tests/test_models.py` checks them against the
-upstream SHA-256. `mlp.py` is this repo's toy analogue.
+upstream SHA-256. `mlp.py` is this repo's toy analogue. `meanflow/` is MeanFlow's CIFAR-10 U-Net
+(github.com/Gsunshine/py-meanflow, CC BY-NC-SA 4.0), behind the same signature.
 
 `build(model)` makes the network a config's `model` section names. With `prediction: x` (as in pixel MeanFlow and
 JiT) the network's two heads estimate the clean image and the flow-map quantities are derived from them,
@@ -24,6 +25,7 @@ from torch import nn
 
 from nrfm.config import kwargs
 from nrfm.models import imfDiT
+from nrfm.models.meanflow import MFUNet
 from nrfm.models.mlp import MLP
 from nrfm.path import bcast
 
@@ -35,6 +37,7 @@ MODELS = {
     "imfDiT_M_2": imfDiT.imfDiT_M_2,
     "imfDiT_L_2": imfDiT.imfDiT_L_2,
     "imfDiT_XL_2": imfDiT.imfDiT_XL_2,
+    "mf_unet": MFUNet,   # MeanFlow's CIFAR-10 U-Net (src/nrfm/models/meanflow/), (u, None) behind the same signature
 }
 
 

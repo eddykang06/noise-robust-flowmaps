@@ -1,123 +1,77 @@
-# Noise-robust iMF on CIFAR-10 pixels, unconditional: the project's method, as configs/imagenet.yaml
-# with iMF-B/2 on 32 x 32 x 3 images (256 tokens, as ImageNet's latents). 10% clean by the fixed
-# class-stratified split (500 clean images per class, seed 42, $NRFM_DATA/cifar10/splits/clean0.10-seed42.json);
-# the other 90% Gaussian noise of std 0.5 by default. `slug` is set per run on the command line. Needs
-# `python -m scripts.prepare_data cifar10` (data and split) and `inception`. Every corruption is applied once
-# and stored (float32, not clipped) under $NRFM_DATA/cifar10/observed/<fingerprint>/ with a manifest.json.
-# The `classifier` section configures scripts/tools/omni_classifier.py only (Ambient Omni noise levels).
-#
-# Settings: this config plus these overrides (tests/test_cifar10.py loads and builds every row). They test
-# what happens when the ambient target's assumption, Gaussian noise of the stated sigma, fails.
-# | setting | overrides |
-# | clean 10% only | `data.keep_noisy=false` |
-# | all clean | `corruption.clean_frac=1.0` `corruption.split=null` `corruption.ops=[]` |
-# | Gaussian, std 0.25 | `corruption.ops=[{name: additive, noise: gaussian, sigma: 0.25, seed: 42}]` |
-# | Gaussian, std 0.50 | (none: the base) |
-# | Gaussian, std 0.75 | `corruption.ops=[{name: additive, noise: gaussian, sigma: 0.75, seed: 42}]` |
-# | Laplace, std 0.50, trained as Gaussian | `corruption.ops=[{name: additive, noise: laplace, sigma: 0.5, seed: 42}]` |
-# | uniform, std 0.50, trained as Gaussian | `corruption.ops=[{name: additive, noise: uniform, sigma: 0.5, seed: 42}]` |
-# | blur 0.8 px, trained as clean | `corruption.ops=[{name: blur, sigma_px: 0.8}]` `objective.nongaussian=as_gaussian` |
-# Matching: every additive op has seed 42, so image i's noise is the quantile transform of one set of
-# uniforms seeded by (42, i): the Gaussian settings add the same eta at different scales, and Laplace and
-# uniform differ from the base only in the distribution. Blur: sigma_px 0.8, a normalised 7 x 7 kernel,
-# reflect padding (src/nrfm/corrupt.py: blur); blurred images train only with objective.nongaussian=as_gaussian.
-# Blur noise levels (Ambient Omni): `python -m scripts.tools.omni_classifier train|annotate --config
-# configs/cifar10.yaml slug=cifar10_blur0.8_classifier "corruption.ops=[{name: blur, sigma_px: 0.8}]"`, then
-# corruption.ops=[{name: blur, sigma_px: 0.8}, {name: additive, noise: gaussian,
-# levels: cifar10/levels/blur0.8_omni-tau0.45.pt, seed: 42}] objective.nongaussian=as_gaussian.
+# MeanFlow (the default flow map) on CIFAR-10 pixels, exactly kondylisjg's setup (#20, configs/cifar10/clean10_gauss-std0.50_known.yaml
+# before its removal in 745423e): the 10% clean class-stratified split, the other 90% with Gaussian noise of std 0.50,
+# level passed to training. The clean-10%-only baseline is this config with `data.keep_noisy=false`
+# (slug cifar10_clean10_only); iMF on the same data is configs/cifar10_imf.yaml. Provenance of every setting below: [MF] MeanFlow (Geng et al. 2025,
+# arXiv 2505.13447) and its official PyTorch code (github.com/Gsunshine/py-meanflow, commit 1f6d72d), [repo] this
+# repository's choice, [guess] chosen for these experiments, [user decision] chosen by the user.
+slug: cifar10
 seed: 42
-out_root: $NRFM_OUT       # run directories; scripts/train.sbatch sets NRFM_OUT
+out_root: $NRFM_OUT       # run directories
 runs_dir: runs            # <slug>.jsonl evaluation records, relative to the repo root
 
 data:
-  name: cifar10           # train split in [-1, 1]; no augmentation
+  name: cifar10           # train split, [-1, 1]; augmentation is in objective.augment
   n: null                 # all 50,000 training images
-  keep_noisy: true        # false drops corrupted samples (clean-only training)
+  keep_noisy: true
 
-corruption:               # src/nrfm/corrupt.py
+corruption:               # src/nrfm/corrupt.py; the images of `split`'s noisy list (90%, class-stratified, seeded) are corrupted
   clean_frac: 0.1
-  split: cifar10/splits/clean0.10-seed42.json   # 500 clean images per class, seed 42
+  split: cifar10/splits/clean0.10-seed42.json   # scripts/prepare_data.py cifar10
   ops:
-    - {name: additive, noise: gaussian, sigma: 0.5, seed: 42}   # unit noise keyed by (seed, image index)
+    - {name: additive, noise: gaussian, sigma: 0.50, seed: 42}   # unit noise keyed by (seed, image index)
 
-model:
-  name: imfDiT_B_2
-  input_size: 32
-  in_channels: 3
-  num_classes: 0          # unconditional: the null class only
+model:                    # MeanFlow's CIFAR-10 U-Net [MF: py-meanflow models/model_configs.py, 55.9M params]
+  name: mf_unet
+  dropout: 0.2            # [MF]
+  augment_dim: 6          # EDM augmentation labels condition the network [MF: --use_edm_aug]
 
-objective:
-  name: noise_robust_imf  # noisy samples train only above their noise level (src/nrfm/objectives/noise_robust_imf.py)
-  P_mean: -0.4            # iMF's (t, r) sampling, as configs/imagenet.yaml
-  P_std: 1.0
-  data_proportion: 0.5    # share of each batch with r = t
-  cfg_beta: 1.0           # guidance only
-  class_dropout_prob: 0.1 # guidance only
-  norm_p: 0.0             # plain squared error: keeps the ambient target unbiased
-  norm_eps: 0.01
-  guidance: false         # unconditional
-  t_margin: 0.05          # noisy samples train only at t > sigma / (1 + sigma) + t_margin
+objective:                # MeanFlow's loss with the noise-robust target (src/nrfm/objectives/noise_robust_mf.py)
+  name: noise_robust_mf   # noisy samples train only above their level; reduces to MeanFlow at sigma = 0
+  P_mean_t: -2.0          # (t, r) sampler v0, lognorm(-2, 2) [MF paper; py-meanflow cifar10_v0.sh]
+  P_std_t: 2.0
+  P_mean_r: -2.0
+  P_std_r: 2.0
+  ratio: 0.75             # share of samples with r != t [MF]
+  norm_p: 0.75            # MeanFlow's adaptive weight 1/sg(err + eps)^p [MF cifar10_v0.sh]; the noisy-sample optimum becomes a weighted mean [user decision]
+  norm_eps: 0.001         # [MF]
+  t_margin: 0.05          # noisy samples train only at t > sigma / (1 + sigma) + t_margin [repo]
+  guidance: false         # unconditional [MF]
+  nongaussian: as_gaussian  # blurred samples train as Gaussian at their recorded sigma (0: as clean)
+  augment:                # MF's: unlabelled x-flip 1/2, then EDM's pipe; corrupted images: flips only
+    noisy: flip           # (the pipe's scaling and translation would resample their noise) [user decision]
+    pipe: {p: 0.12, xflip: 1.0e+8, yflip: 0, scale: 1, rotate_frac: 0, aniso: 1, translate_frac: 1}  # [MF train_loop.py]
 
 sampler:
-  name: imf
-  steps: [1, 2, 4, 8]     # each step count is evaluated
+  name: imf               # z_r = z_t - (t - r) u(z_t, t, t - r) on a uniform grid [MF's 1-step sampler at 1 step]
+  steps: [1, 2, 4]
   omega: 1.0              # unconditional: no guidance
   t_min: 0.0
   t_max: 1.0
   batch: 1000
 
 metric:
-  name: fid               # FID-10k etc. against the test split during training, Inception features
+  name: fid               # during training: FID-10k etc. against the test split, Inception features
   features: inception
   n_samples: 10000
 
-final_eval:               # scripts/eval/final_eval.py; not part of run_id
+final_eval:               # scripts/final_eval.py; not part of run_id
   n_samples: 50000        # FID-50K
   class_balanced: false   # unconditional
-  steps: [1, 2, 4, 8]
+  steps: [1, 2, 4]
   omega: [1.0]
   interval: [0.0, 1.0]
-  reference: [train, test]  # FID against the clean train split (primary) and the test split
+  reference: [train, test]  # FID against the clean train split's statistics (primary), and the test split's
   metrics: [fid, is, precision_recall]
 
-train:                    # budget (human, 2026-12-06); optimizer as configs/imagenet.yaml (iMF)
-  steps: 100000           # 25.6M images, ~3% of MeanFlow's CIFAR-10 budget (800k x 1024)
-  batch_size: 256         # global: 8 GPUs x 32 (40-48 GB) or 4 x 64 (80 GB); iMF/MeanFlow's ImageNet batch
-  lr: 1.0e-4
-  adam_b2: 0.95
-  warmup_steps: 1000
-  ema: 0.9999
-  precision: tf32         # TF32 matmuls/convolutions (allowed 2026-12-06); no effect on V100 or RTX 8000
-  log_every: 1000
-  eval_every: 20000
-
-classifier:               # scripts/tools/omni_classifier.py only; not in run_id (Ambient Omni, arXiv 2506.10038)
-  images: 5000000         # samples seen (Ambient Omni ablates 5M-15M)
-  batch: 256              # half clean, half corrupted
-  warmup_steps: 1953      # 10 epochs at batch 256
-  ema: 0.999
-  log_every: 1000
-  annotate:
-    threshold: 0.45       # first level with mean clean probability > 0.45 (Ambient Omni)
-    draws: 4              # noise draws averaged per level (Ambient Omni's annotate.py)
-    t_step: 0.005         # grid in path time t = sigma / (1 + sigma)
-    t_max: 0.99           # largest level sigma = 99; samples that never cross get it
-    batch: 1000
-    seed: 0
-    levels: cifar10/levels/blur0.8_omni-tau0.45.pt   # output under the data root (additive op `levels`)
-
-sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
-  name: cnn               # images [B, C, H, W]
-  prior: flow_schedule    # training noise levels: t as the objective draws it, sigma = t/(1-t)
-  max_steps: 200000
-  min_steps: 5000
-  eval_every: 1000
-  patience: 20
-  min_delta: 0.01
-  batch: 256
-  lr: 1.0e-3
-  ema: 0.999
-  sigma_min: 0.01
-  sigma_max: 2.0
-  uncertainty: false
-  eval_batch: 4096
+train:                    # MeanFlow's CIFAR-10 recipe at 1/10 of its budget, on 8 GPUs
+  steps: 80000            # 80k x 1024 = 81.9M images, 1/10 of MF's 800k iterations [user decision]
+  batch_size: 1024        # global, 128 per GPU [MF]
+  lr: 6.0e-4              # [MF]
+  adam_b2: 0.999          # Adam (0.9, 0.999), no weight decay [MF]
+  warmup_steps: 10000     # linear warm-up, then constant [MF: 10K iterations]
+  ema: 0.9999             # [MF code's primary EMA; the paper's 0.99995 averages over a quarter of this shorter run]
+  precision: tf32         # fp32 with TF32 matmuls [MF: set_float32_matmul_precision('high')]
+  deterministic: false    # cuDNN picks its fastest algorithms [MF]; not bitwise reproducible
+  compile: true           # torch.compile of the loss [MF compiles its train step]
+  log_every: 500
+  eval_every: 10000       # FID-10k etc. at 1, 2, 4 steps
