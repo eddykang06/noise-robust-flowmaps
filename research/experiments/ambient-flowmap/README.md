@@ -40,7 +40,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 
 **Needs you.**
 - The MNIST positive-control timescale: 30k steps at fp32 is about $16 on Modal. Our pipeline has no verified from-scratch pixel success.
-- The fourth GMM arm, exact inverse variance on claude/gmm-exact-iv 7407ece: about $5.7, plus $0.5 for its tests.
+- The fourth GMM arm, exact inverse variance on claude/gmm-exact-iv 7407ece (CPU suite 62152520: 187 passed): about $5.7, plus $0.5 for its GPU tests.
 
 **Dead ends.**
 - MeanFlow with adaptive weighting (p = 1) on the checkerboard degrades with training (59157265).
