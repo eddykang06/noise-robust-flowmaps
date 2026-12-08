@@ -28,6 +28,31 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: MeanFlow U-Net on Hagen, learnability check (human, 2026-12-08)
+
+Decisions (human):
+- Remove x-prediction everywhere: the XPrediction wrapper, the model.prediction option, its tests. MeanFlow
+  predicts u directly. configs/hagen.yaml switches to MeanFlow (its run id changes by design; re-pin).
+- Noise transform: keep the current GAT with its clip at 0, unchanged. Justification (lead): Hagen's raw noise is
+  Poisson-Gaussian, so a variance-stabilising transform is required for a known sigma per image, and the GAT is the
+  standard one (Makitalo & Foi 2013), already implemented and tested; the clip touches ~2.7% of pixels in kept noisy
+  tiles, all dim background below the camera offset; it cannot affect a clean-only learnability check; refinements
+  (linear continuation, exact inverse) add complexity without changing whether the model learns. Revisit only if
+  the four-arm results show a problem in dim regions.
+Model: mf_unet gets generic SongUNet options (img_resolution, in_channels, out_channels, channel_mult, num_blocks,
+attn_resolutions, model_channels), defaulting to py-meanflow's CIFAR-10 config exactly (CIFAR stays bitwise and
+keeps its run id; test that). Hagen: in/out channels 1, img_resolution 256, six levels (256 -> 8, e.g. channel_mult
+[1, 1, 2, 2, 4, 4]), attention at 16, EDM's sizing for larger images; augment: null (EDM's pipe interpolates, which
+would change the noise) with train.dihedral on. Everything else MeanFlow's: noise_robust_mf, v0 (t, r) sampler, ratio
+0.75, norm_p 0.75, norm_eps 1e-3, lr 6e-4, Adam (0.9, 0.999), dropout as MF.
+Learnability check (human-approved, Modal 1 x H100, cap $25): all 80 train fields clean (data.keep_noisy=false
+with clean_frac 1, or the all-clean setting), 2x2-averaged 256, about 30k steps at batch 64 (~1.9M images, ~60 epochs);
+EMA 0.999 (0.9999 lags in short runs; MF's value is kept for long runs) and the online weights both sampled; samples
+under test tiles, FID vs test tiles and attn-free diagnostics every 5k. Pass: visible cell/actin structure and FID
+falling steadily below the iMF pilot's best (459). Measure the step time first; if 30k steps exceeds the cap, report
+before launching. One PR to main for the code (x-prediction removal, U-Net options, Hagen config); the check runs
+from that branch.
+
 ## Now: nearest-neighbour similarity supports Hagen (human, 2026-12-08)
 
 MeanFlow (`noise_robust_mf`, `mf_unet`) is the project's default flow map since PR #24 (merged; kondylisjg's exact
