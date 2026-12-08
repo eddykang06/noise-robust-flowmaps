@@ -28,6 +28,15 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Next: energy distance in the final evaluation (human, 2026-12-08)
+
+Add energy distance as a generic final_eval metric (src/nrfm/metrics.py FINAL), on pixels and on Inception
+features: E = 2 E|X - Y| - E|X - X'| - E|Y - Y'| between the generated samples and the reference set (unbiased
+U-statistic form; chunked so 2,000+ samples fit in memory). No dataset names in metric code. Turn on
+precision_recall (already implemented) and energy distance in configs/hagen.yaml's final_eval. Tests: a closed form
+or known case (identical sets give ~0; two Gaussians with a known shift), and end to end on a small synthetic Hagen.
+One PR to main; the human merges. Do not launch any run (the human decides after the U-Net check).
+
 ## Now: MeanFlow U-Net on Hagen, learnability check (human, 2026-12-08)
 
 Decisions (human):
