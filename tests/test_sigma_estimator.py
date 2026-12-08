@@ -28,7 +28,7 @@ MAIN_RUN_IDS = {  # slug=test; changed deliberately by the corruption pipeline a
     "configs/noise_robust_imf.yaml": "noise_robust_imf-s42-df00404d", "configs/imagenet.yaml": "imf-s42-f3a3d75c",
     "configs/imf.yaml": "imf-s42-84122166", "configs/mnist.yaml": "imf-s42-f1f00261",
     "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9", "configs/cifar10_imf.yaml": "noise_robust_imf-s42-c350a6f9",
-    "configs/hagen.yaml": "noise_robust_imf-s42-0320ceb2", "configs/cifar10.yaml": "noise_robust_mf-s42-c1ad01be"}
+    "configs/hagen.yaml": "noise_robust_mf-s42-efc2ece5", "configs/cifar10.yaml": "noise_robust_mf-s42-c1ad01be"}
 
 BEFORE_RENAME = {"configs/noise_robust_imf.yaml": "ambient_imf-s42-1ad94d6b", "configs/fmd.yaml": "ambient_imf-s42-751226d4"}
 
