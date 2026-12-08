@@ -28,6 +28,17 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: nearest-neighbour similarity supports Hagen (human, 2026-12-08)
+
+MeanFlow (`noise_robust_mf`, `mf_unet`) is the project's default flow map since PR #24 (merged; kondylisjg's exact
+setup, verified bitwise against py-meanflow); iMF stays swappable by config. Microscopy proceeds with MeanFlow and
+adaptive weighting, u-prediction as MeanFlow (no x-prediction).
+Task now: make scripts/eval/final_eval.py's nn_references (and nn_similarity) work on Hagen. They read
+observed.x, which the lazy Tiles dataset does not have: read the reference tiles through Tiles crops (chunked over
+the kept positions, as the pilot's memorization eval does), for train and test, with the same 8 symmetries option.
+Generic: no dataset names in eval code; any dataset whose build returns Tiles works. Test it against explicit
+slicing on a few fields and end to end on a small synthetic Hagen. One PR to main off current main; the human merges.
+
 ## Now: MeanFlow vs iMF, both with adaptive weighting, pilot on Hagen (human, 2026-12-08)
 
 Question: does MeanFlow with adaptive loss weighting produce anything coherent on the microscopy data?
