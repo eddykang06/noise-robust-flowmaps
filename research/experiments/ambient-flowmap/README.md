@@ -34,7 +34,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - Spend: pilot $19.58 of $20; diagnostics about $9.4 of $10.
 
 **Next.**
-- GMM done; the fourth arm (exact inverse variance) waits for the human's budget.
+- GMM done ($22.03 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
 - PR #22 (inverse variance) and PR #23 (Hagen, x-prediction, dihedral, average, layerscale_init) await the human's merge.
 - O2: the PR #23 GPU suite (62072290) and parity check (62072291) are queued for 2026-12-09.
 
