@@ -33,7 +33,7 @@ Verdict against the fixed prediction:
 Caveat: arm 3 at 06188ba lets an example's own residual enter its weight (coefficient 0.01 / bin count). The exact, past-batch form is PR #22.
 
 Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-timescale}`):
-- **Pilot** (ap-JO4e0uzmQ4ELXcJyModEiA): both arms give independent 32×32 patch blocks and fail the fixed criterion.
+- **Pilot** (ap-JO4e0uzmQ4ELXcJyModEiA): both arms give independent 32×32 patch blocks and fail the fixed criterion. Arm B at 20k, evaluated on O2 (62098852): FID 416 (1 step) / 518 (8 steps), DINOv2 nearest-neighbour median 0.21.
 - **T1:** trained attn_scale is about 0.01, against 0.12 in the official ImageNet iMF.
 - **T2, LayerScale 0.1, T3:** nothing overfits 8 tiles in 3k steps, MNIST included, on EMA (0.9999 keeps 74% of the init) or online weights.
 - **MNIST** as on main is still patch noise at 5k steps (online FID 824).
@@ -52,8 +52,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 
 **Next.**
 - GMM done ($22.03 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
-- PR #22 (inverse variance) and PR #23 (Hagen, x-prediction, dihedral, average, layerscale_init) await the human's merge.
-- PR #23 (head defbf9e, CPU 197 passed): bitwise parity against main passed (62072291); the GPU suite (62072290) is queued for 2026-12-09.
+- PR #23 merged (GPU suite 211 passed at defbf9e). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
 
 **Needs you.**
 - The MNIST positive-control timescale: 30k steps at fp32 is about $16 on Modal. Our pipeline has no verified from-scratch pixel success.

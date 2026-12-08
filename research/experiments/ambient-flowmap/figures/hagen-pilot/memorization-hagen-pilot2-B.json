@@ -1,0 +1,33 @@
+{
+ "run": "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/hagen-pilot2/hagen-pilot2-B/noise_robust_imf-s42-2339ad5e",
+ "training_tiles": 31122,
+ "test_tiles": 7882,
+ "test_baseline": {
+  "median": 0.902,
+  "iqr": [
+   0.8785,
+   0.9194
+  ],
+  "pct_above_0.95": 0.45
+ },
+ "snapshots": {
+  "20000@1": {
+   "median": 0.2144,
+   "iqr": [
+    0.2052,
+    0.2254
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 416.28
+  },
+  "20000@8": {
+   "median": 0.3636,
+   "iqr": [
+    0.3348,
+    0.3882
+   ],
+   "pct_above_0.95": 0.0,
+   "fid_vs_test": 518.35
+  }
+ }
+}
