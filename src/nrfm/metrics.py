@@ -18,7 +18,8 @@ Generated samples of a class-conditional run carry the reference's labels, in it
 dataset's `final_reference(cfg)`. Image metrics follow ADM's evaluator (openai/guided-diffusion,
 evaluations/evaluator.py): FID against each reference's stored statistics, the Inception score
 averaged over splits of `IS_SPLIT`, and precision/recall with k = `PR_K` against the
-reference's features.
+reference's features. `energy_distance` (Szekely's, unbiased) is computed on those features and, when the reference
+has a `view` (the reference set as the samples' view: images or points), on that view.
 """
 
 from functools import cache
@@ -94,6 +95,38 @@ def precision_recall(real: torch.Tensor, fake: torch.Tensor, k: int = 3, batch: 
         return torch.cat([(torch.cdist(b, support) <= r).any(1) for b in points.split(batch)]).float().mean().item()
     real, fake = real.float().to(DEVICE), fake.float().to(DEVICE)
     return covered(fake, real), covered(real, fake)
+
+
+def mean_distance(a: torch.Tensor, b: torch.Tensor | None = None, batch: int = 1024) -> float:
+    """Mean Euclidean distance between the rows of a and b, `batch` rows at a time; with b None, over the pairs of
+    distinct rows of a (the diagonal, exactly 0, excluded: a U-statistic)."""
+    same, b = b is None, a if b is None else b
+    total = 0.0
+    for i in range(0, len(a), batch):
+        x = a[i:i + batch].to(DEVICE).float()
+        for j in range(0, len(b), batch):
+            d = torch.cdist(x, b[j:j + batch].to(DEVICE).float())
+            if same and i == j:
+                d.fill_diagonal_(0)   # matmul-based cdist leaves rounding noise on the diagonal
+            total += d.double().sum().item()
+    return total / (len(a) * (len(a) - 1) if same else len(a) * len(b))
+
+
+def energy_distance(x: torch.Tensor, y: torch.Tensor) -> float:
+    """2 E|X - Y| - E|X - X'| - E|Y - Y'| between the rows of x and y (flattened), unbiased: the within-set means are
+    U-statistics; 0 in expectation when x and y come from one distribution."""
+    x, y = x.flatten(1), y.flatten(1)
+    return 2 * mean_distance(x, y) - mean_distance(x) - mean_distance(y)
+
+
+def energy_scores(view: torch.Tensor, feats: torch.Tensor, ref: dict) -> dict:
+    """Energy distance on the metric's features (`energy_features`, against ref["features"]) and on the samples' view,
+    images in [0, 1] or points (`energy_pixels`, against ref["view"] when the dataset gives one)."""
+    pixels = lambda v: v.float() / 255 if v.dtype == torch.uint8 else v
+    out = {"energy_features": energy_distance(feats, ref["features"])}
+    if "view" in ref:
+        out["energy_pixels"] = energy_distance(pixels(view), pixels(ref["view"]))
+    return out
 
 
 def class_score(probs: torch.Tensor) -> float:
@@ -193,4 +226,5 @@ FINAL = {
                                                                       precision_recall(ref["features"], feats, PR_K))),
     "accuracy": lambda view, feats, probs, y, ref: {"accuracy": (probs.argmax(1).cpu() == y.cpu()).float().mean().item()},
     "nn_similarity": lambda view, feats, probs, y, ref: nn_scores(view, ref["nn"]),
+    "energy_distance": lambda view, feats, probs, y, ref: energy_scores(view, feats, ref),
 }

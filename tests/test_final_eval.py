@@ -14,8 +14,8 @@ from scripts.eval.final_eval import final_eval, labels, nn_references
 from nrfm.config import kwargs, load
 from nrfm.data import Batch
 from nrfm.datasets import imagenet, mnist, sha256, spiral
-from nrfm.metrics import (FEATURES, class_score, fid_scores, frechet, frechet_stats, inception_score,
-                         mean_cov, nn_scores, precision_recall)
+from nrfm.metrics import (FEATURES, class_score, energy_distance, fid_scores, frechet, frechet_stats, inception_score,
+                         mean_cov, mean_distance, nn_scores, precision_recall)
 from nrfm.similarity import cached_features
 from nrfm.training import build_dataset
 from nrfm.models import MODELS
@@ -252,3 +252,25 @@ def test_cached_features_resume_after_a_crash_equals_an_uninterrupted_run(tmp_pa
 def test_cached_features_refuses_a_row_count_mismatch(tmp_path):
     with pytest.raises(AssertionError, match="feature rows"):
         cached_features(lambda start: iter([torch.zeros(3, 2)][start:]), "raw", tmp_path / "f.npy", 4)
+
+
+def test_energy_distance_is_about_zero_for_one_distribution():
+    gen = torch.Generator().manual_seed(0)
+    x, y = torch.randn(2000, 5, generator=gen), torch.randn(2000, 5, generator=gen)
+    assert abs(energy_distance(x, y)) < 0.02
+    assert -0.01 < energy_distance(x, x.clone()) < 0   # identical sets: exactly -2 E|X - X'| / n
+
+
+def test_energy_distance_of_a_known_shift():
+    """N(0, 1) against N(1, 1) in 1-D: 2 E|Z| - 2 E|X - X'| with Z ~ N(1, 2) and E|X - X'| = 2 / sqrt(pi)."""
+    from math import erf, exp, pi, sqrt
+    gen = torch.Generator().manual_seed(1)
+    x, y = torch.randn(4000, 1, generator=gen, dtype=torch.float64), 1 + torch.randn(4000, 1, generator=gen, dtype=torch.float64)
+    e_z = sqrt(2) * sqrt(2 / pi) * exp(-1 / 4) + (1 - 2 * 0.5 * (1 + erf(-1 / 2)))   # E|N(1, 2)|: Phi(-1/sqrt 2)
+    assert energy_distance(x, y) == pytest.approx(2 * e_z - 4 / sqrt(pi), abs=0.03)
+
+
+def test_mean_distance_does_not_depend_on_the_chunk():
+    x = torch.randn(300, 7, generator=torch.Generator().manual_seed(2))
+    assert mean_distance(x, batch=17) == pytest.approx(mean_distance(x, batch=1024), rel=1e-6)
+    assert mean_distance(x, x[:50], batch=17) == pytest.approx(mean_distance(x, x[:50]), rel=1e-6)
