@@ -233,7 +233,7 @@ def train(cfg: Config):
     opt, sched = build_optimizer(net, cfg.train)
     loss_fn = partial(OBJECTIVES[cfg.objective["name"]], **kwargs(cfg.objective))
     dtype = DTYPES[cfg.train["precision"]]
-    if cfg.train.get("compile"):  # as py-meanflow, which compiles its train step
+    if cfg.train.get("compile") is True:  # the loss only; "step" compiles the whole step (train_step), as py-meanflow
         loss_fn = torch.compile(loss_fn)
     if cfg.train["precision"] == "tf32":  # TF32 matmuls and convolutions; src/nrfm/data.py turns them off by default
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
@@ -259,14 +259,20 @@ def train(cfg: Config):
         print(f"run {run_dir}: {len(data)} training samples, {int((data.sigma > 0).sum())} noisy, "
               f"{world} rank(s) of {cfg.train['batch_size'] // world}", flush=True)
     stream, start = batches(data, cfg.train["batch_size"] // world), time.time() - elapsed
-    while step < cfg.train["steps"]:
-        batch = next(stream).to(device).resample()
+    def train_step(batch):
+        """Symmetry, loss and gradients of one minibatch (compiled whole with train.compile: step)."""
         if cfg.train.get("dihedral"):
             batch = dihedral(batch)
         with torch.autocast("cuda", dtype=dtype, enabled=dtype != torch.float32):
             loss, logs = loss_fn(net, batch)
-        opt.zero_grad(set_to_none=True)
         loss.backward()
+        return loss, logs
+    if cfg.train.get("compile") == "step":
+        train_step = torch.compile(train_step)
+    while step < cfg.train["steps"]:
+        batch = next(stream).to(device).resample()
+        opt.zero_grad(set_to_none=True)
+        loss, logs = train_step(batch)
         if world > 1:
             average_gradients(net, world)
         opt.step()
