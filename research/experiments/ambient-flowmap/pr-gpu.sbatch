@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Full test suite of a PR tree ($PR) on a GPU node, so the CUDA-only tests run too.
-# --mem: CPU suite peak 4.4 GB (62012400); GPU suite peak 1.7 GB, hit 30 min at ~85% (62014644): 1:30, verbose.
+# --mem: main since #24 peaks 7.13 GB in its CPU tests (62267361; the last GPU suite, 62072290, 2.05 GB before them): 11G. 1:30, verbose.
 #   PR=<pr tree> [TESTS="<paths>"] DESC=... interns/bin/submit <this>
 #SBATCH --partition=gpu,gpu_quad
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=7G
+#SBATCH --mem=11G
 #SBATCH --time=01:30:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
