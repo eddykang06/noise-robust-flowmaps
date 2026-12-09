@@ -87,7 +87,13 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Cause: train() turns on TF32 process-wide for Hagen and leaves it on, so after test_hagen's in-process training, test_similarity's GPU cosines were off by about 1e-4 (against a tolerance of 1e-6). Fixed in tests/conftest.py, which now restores the flags after every test.
   - Shards are now balanced by per-test seconds instead of per-file: test_training alone took 1,442 s of about 1,700, which capped the wall clock at 24 min.
   - Suites at 274b7bc (Modal): CPU 219 passed, 16 skipped; GPU 235 passed; wall clock 834 s. PR #27 open for the human's merge.
-- Step 3, smokes from 274b7bc (four runs × 1,000 steps and kill-and-resume, 1 × H100 each, about $6–7): running.
+- Step 3, smokes from 274b7bc (four runs × 1,000 steps and kill-and-resume, 1 × H100 each):
+  - Runs 1–3 pass: finite loss, weights and Adam moments; weights change from 500 to 1,000; same clean fields [7, 28, 29, 51, 60, 62, 74, 78].
+    - Loss, mean of the first and last 5 logged points: run 1 (naive) 17.0 → 11.4, run 2 (clean-only) 17.0 → 9.9, run 3 (known σ) 12.0 → 7.6.
+    - Tiles: 29,609 for runs 1 and 3 (26,195 noisy in run 3), 3,414 for run 2. That is 30,981 at main fab3050 before, since the thresholds are now fit on the clean fields only.
+  - Kill at 500 and resume matches the straight run at 1,000 bitwise (net, EMA and optimizer).
+  - Run 4 failed in my harness, not the PR: estimate_sigma got no slug. Fixed; rerunning run 4 alone.
+  - Modal spend for the sweep app so far: $10.34 (timing, compile, smokes), plus $3.56 for suites.
 
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
 - Before the cancel, only the sizing run ran: Modal ap-r2Fnzw3Cv8qyqHUSFzHw1g, 00:49–00:57, $0.59.

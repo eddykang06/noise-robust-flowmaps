@@ -106,7 +106,7 @@ def smoke(run: int, compile: str):
     extra = list(RUNS[run])
     if run == 4:   # a briefly trained sigma predictor on the clean fields
         subprocess.run([sys.executable, "-m", "scripts.estimate_sigma", str(out / "labels.pt"), "--config",
-                        "configs/hagen.yaml", "seed=42", "sigma_estimator.max_steps=2000", "sigma_estimator.min_steps=0",
+                        "configs/hagen.yaml", f"slug=smoke-{run}-sigma", "seed=42", "sigma_estimator.max_steps=2000", "sigma_estimator.min_steps=0",
                         "sigma_estimator.eval_every=500", "sigma_estimator.patience=2", f"runs_dir={out}/runs"], check=True)
         extra.append(f"data.sigma_hat={out / 'labels.pt'}")
     args = [f"slug=smoke-{run}", *SMOKE, f"train.compile={compile}", f"out_root={out}", f"runs_dir={out}/runs", *extra]
@@ -149,12 +149,12 @@ def resume(compile: str):
 
 
 @app.local_entrypoint()
-def main(mode: str = "timing"):
+def main(mode: str = "timing", run: int = 0):
     if mode == "timing":
         timing.remote(["train.batch_size=64"])
-    if mode == "smoke":   # step 3: the four runs' smokes and the kill-and-resume test, in parallel
+    if mode == "smoke":   # step 3: the four runs' smokes and the kill-and-resume test, in parallel (--run n: that smoke only)
         import json
-        calls = [smoke.spawn(r, COMPILE) for r in RUNS] + [resume.spawn(COMPILE)]
+        calls = [smoke.spawn(run, COMPILE)] if run else [smoke.spawn(r, COMPILE) for r in RUNS] + [resume.spawn(COMPILE)]
         for c in calls:
             try:
                 print(json.dumps(c.get()), flush=True)
