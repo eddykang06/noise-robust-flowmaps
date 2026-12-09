@@ -116,6 +116,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - PR #23 merged (GPU suite 211 passed at defbf9e). Main now has MeanFlow as `noise_robust_mf` (#24, 8ca4149). New MeanFlow runs use it; the pilot branch claude/hagen-meanflow's `meanflow` objective is superseded (kept as the pilot's record). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
 
 **Needs you.**
+- The sweep's σ predictor (a full estimate_sigma fit on the 8 clean fields, shared by run 4's training and every run's residual σ̂): fit it now on Modal, independently of run 4's training (smoke: 2,000 steps in minutes; full fit with early stopping estimated at under 1 h on one H100, under $5, inside the $275 cap)? Otherwise runs 2 and 3's final evaluation waits for run 4's go-ahead.
 - The MNIST positive-control timescale: 30k steps at fp32 is about $16 on Modal. Our pipeline has no verified from-scratch pixel success.
 - The fourth GMM arm, exact inverse variance on claude/gmm-exact-iv 7407ece (CPU suite 62152520: 187 passed): about $5.7, plus $0.5 for its GPU tests.
 
