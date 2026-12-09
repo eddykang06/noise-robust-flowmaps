@@ -3,7 +3,16 @@
 `--mode timing`: data_timing.py on configs/hagen.yaml as run 3 trains (8 clean + 72 noisy fields, batch 64): real,
 compute-only and data-wait seconds per step, and GPU utilization (sweep step 1). Bound: 30 min, about $2.3.
 `--mode compile`: step 2b, train.compile true vs step (equivalence over 50 steps, time over steps 100-400), ~25 min.
+`--mode smoke [--run n]`: step 3, the four runs' 1,000-step smokes and the kill-and-resume test (or smoke n alone).
+`--mode launch`: runs 2 and 3 (configs/hagen.yaml as is, 100k steps), one H100 each. Each copies every 10k checkpoint to
+/vol/out/sweep/run<n>/ckpt-step<k>.pt (all kept) and spawns its scoring on an L4 (pilot_scores.py: EMA and online
+weights, FID vs 2,000 clean test tiles at 1 and 2 steps, sample grids). The entrypoint reads Modal's billing for the
+sweep (apps nrfm-sweep and nrfm-suites, since 2026-12-09) every 10 min and cancels training at STOP_AT. Run with
+`modal run --detach`: if this client dies, training and scoring go on, bounded by the 24 h timeout (2 x 24 h x $4.6/h
+plus scoring, about $240 with the $15 spent before launch, under the $275 cap); a timed-out run resumes from its
+checkpoint when spawned again.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_sweep.py --mode timing"""
+import json
 import os
 import subprocess
 import sys
@@ -26,7 +35,8 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .pip_install_from_requirements(f"{TREE}/requirements.txt")
          .env(ENV)
          .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
-         .add_local_file(HERE / "data_timing.py", "/opt/sweep/data_timing.py"))
+         .add_local_file(HERE / "data_timing.py", "/opt/sweep/data_timing.py")
+         .add_local_file(HERE / "pilot_scores.py", "/opt/sweep/pilot_scores.py"))
 
 
 @app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=30 * 60, cpu=4, memory=32768)
@@ -148,20 +158,115 @@ def resume(compile: str):
             "bitwise": all(v == 0 for v in diff.values()) and opt_equal}
 
 
+OUT = Path("/vol/out/sweep")
+CAP, STOP_AT = 275.0, 265.0
+
+
+def run_args(run: int) -> list[str]:
+    return [f"slug=sweep-{run}", "seed=42", f"out_root={OUT / f'run{run}'}", f"runs_dir={OUT / f'run{run}'}/runs", *RUNS[run]]
+
+
+def snapshot(out: Path):
+    """Copies the run's checkpoint, once settled for 30 s, to <out>/ckpt-step<k>.pt; returns k if it is new."""
+    import shutil
+    import torch
+    for ckpt in out.glob("sweep-*/*/ckpt.pt"):
+        if time.time() - ckpt.stat().st_mtime < 30:
+            continue
+        shutil.copy(ckpt, out / "ckpt-copy.tmp")
+        step = int(torch.load(out / "ckpt-copy.tmp", map_location="cpu")["step"])
+        if not (out / f"ckpt-step{step}.pt").exists():
+            (out / "ckpt-copy.tmp").rename(out / f"ckpt-step{step}.pt")
+            return step
+    return None
+
+
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=24 * 3600, cpu=4, memory=32768)
+def train_run(run: int) -> list[str]:
+    """scripts.train for the run (in-loop evaluation cut to 64 samples at 1 step); each new 10k snapshot is scored
+    on its own L4. Returns the scoring calls' ids."""
+    os.chdir("/repo")
+    out = OUT / f"run{run}"
+    out.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.Popen([sys.executable, "-m", "scripts.train", "--config", "configs/hagen.yaml", *run_args(run),
+                             "metric.n_samples=64", "sampler.steps=[1]"])
+    scorers = []
+    while True:
+        finished = proc.poll() is not None
+        if finished:
+            time.sleep(30)   # let the last checkpoint settle
+        step = snapshot(out)
+        if step is not None:
+            vol.commit()
+            scorers.append(score.spawn(run, step).object_id)
+        if finished:
+            break
+        time.sleep(60)
+    if proc.returncode:
+        raise RuntimeError(f"scripts.train exited with {proc.returncode}")
+    return scorers
+
+
+@app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=30 * 60, cpu=4, memory=32768)
+def score(run: int, step: int):
+    import torch
+    os.chdir("/repo")
+    sys.path.insert(0, "/opt/sweep")
+    from pilot_scores import record, score as scored, setup
+    vol.reload()
+    out = OUT / f"run{run}"
+    cfg, ref, images = setup("configs/hagen.yaml", out, run_args(run)[:2] + run_args(run)[4:])
+    record(out, {"run": run, **scored(cfg, torch.load(out / f"ckpt-step{step}.pt", map_location="cpu"), ref, images, out, step)})
+    vol.commit()
+
+
+def spent() -> float:
+    """The sweep's Modal spend: posted (complete) UTC days since 2026-12-09 plus today's partial day."""
+    total = 0.0
+    for args in (["--start", "2026-12-09"], ["--for", "today"]):
+        rows = json.loads(subprocess.run([os.path.expanduser("~/.local/bin/modal"), "billing", "report", *args, "--json"],
+                                         capture_output=True, text=True).stdout or "[]")
+        total += sum(float(r["cost"]) for r in rows if r.get("description") in ("nrfm-sweep", "nrfm-suites"))
+    return total
+
+
 @app.local_entrypoint()
 def main(mode: str = "timing", run: int = 0):
     if mode == "timing":
         timing.remote(["train.batch_size=64"])
     if mode == "smoke":   # step 3: the four runs' smokes and the kill-and-resume test, in parallel (--run n: that smoke only)
-        import json
         calls = [smoke.spawn(run, COMPILE)] if run else [smoke.spawn(r, COMPILE) for r in RUNS] + [resume.spawn(COMPILE)]
         for c in calls:
             try:
                 print(json.dumps(c.get()), flush=True)
             except Exception as e:
                 print(f"failed: {e!r}", flush=True)
+    if mode == "launch":
+        runs = {r: train_run.spawn(r) for r in (2, 3)}
+        print(f"app {app.app_id}: runs 2 and 3 launched; spent ${spent():.2f} of ${CAP:.0f}", flush=True)
+        scorers = []
+        while runs:
+            time.sleep(600)
+            for r, call in list(runs.items()):
+                try:
+                    scorers += call.get(timeout=0)
+                    del runs[r]
+                    print(f"run {r} finished", flush=True)
+                except (TimeoutError, modal.exception.TimeoutError):
+                    pass
+                except Exception as e:
+                    print(f"run {r} stopped: {e!r}", flush=True)
+                    del runs[r]
+            cost = spent()
+            print(f"{time.strftime('%m-%d %H:%M')} spent ${cost:.2f} of ${CAP:.0f}", flush=True)
+            if cost >= STOP_AT:
+                print(f"cancelling runs {sorted(runs)} at ${cost:.2f} (stop at ${STOP_AT:.0f})", flush=True)
+                for call in runs.values():
+                    call.cancel()
+                runs = {}
+        for i in scorers:
+            modal.FunctionCall.from_id(i).get()
     if mode == "compile":
-        import json
         logs = compile_check.remote()
         loss = lambda name: [float(l.split(" loss ")[1].split()[0]) for l in logs[name]]
         secs = lambda name: {int(l.split()[1]): float(l.split()[2].rstrip("s")) for l in logs[name]}
