@@ -66,8 +66,8 @@ from that branch.
 $0.3, on the 20k EMA checkpoint. Sample 1, 2 and 4 steps from the same noise; report FID, precision and recall @4 in
 scores.jsonl. Push a grid with a 4-step row and full-resolution 256x256 tiles under figures/hagen-unet/tiles-20000/
 ({real,s1,s2,s4}-NN.png).
-Before the full Hagen run (human, 2026-12-08): (1) the GPU test suite on main at fab3050 (#26 merged without it), on O2
-through interns/bin/submit, about 15 min; (2) the memorization check (memorization.py) on the 20k EMA checkpoint, one
+Before the full Hagen run (human, 2026-12-08): (1) the GPU test suite on main at fab3050 (#26 merged without it), on Modal
+(human, 2026-12-08: O2's queue put it at 12-12), one GPU, about $0.7, cancelling O2 job 62304150; (2) the memorization check (memorization.py) on the 20k EMA checkpoint, one
 Modal L4, about $0.3 (approved). Report both: suite pass/fail with any failures; nearest-neighbour similarity of samples
 against the training tiles (all 8 symmetries) next to the test-tile baseline, and the closest pairs.
 
