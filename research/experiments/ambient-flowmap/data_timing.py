@@ -4,7 +4,7 @@ config says), timed after WARMUP steps over STEPS steps each:
 (i) real: batches from the training stream (`next(stream).to(device)`) as train() draws them;
 (ii) compute-only: one fixed batch already on the GPU, reused;
 (iii) data wait: host time per step inside `next(stream).to(device)` during (i);
-plus mean GPU utilization during (i) and (ii) (nvidia-smi every second). Loading is a bottleneck if (i) exceeds (ii)
+plus mean GPU utilization during (i) and (ii) (nvidia-smi every second) and peak GPU memory (allocated, reserved). Loading is a bottleneck if (i) exceeds (ii)
 by more than 5%. Prints one JSON line.
     python data_timing.py <config> [override ...]"""
 import json
@@ -92,7 +92,9 @@ def main(config: str, overrides: list[str]):
     print(json.dumps({"real_s_per_step": round(real, 4), "compute_only_s_per_step": round(compute, 4),
                       "real_over_compute": round(real / compute, 3), "data_wait_s_per_step": round(sum(real_wait) / STEPS, 4),
                       "gpu_util_real": round(real_util, 1), "gpu_util_compute": round(compute_util, 1),
-                      "batch": cfg.train["batch_size"], "tiles": len(data), "steps": STEPS}), flush=True)
+                      "batch": cfg.train["batch_size"], "tiles": len(data), "steps": STEPS,
+                      "peak_allocated_gb": round(torch.cuda.max_memory_allocated() / 2 ** 30, 2),
+                      "peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 2 ** 30, 2)}), flush=True)
 
 
 if __name__ == "__main__":
