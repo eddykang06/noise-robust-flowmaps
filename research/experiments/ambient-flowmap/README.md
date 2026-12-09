@@ -76,6 +76,12 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged. Main at fab3050 tested on Modal (human-approved): CPU 214 passed, 14 skipped; GPU (L4) 228 passed, 39.5 min, about $0.7.
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
+**Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
+- Before the cancel, only the sizing run ran: Modal ap-r2Fnzw3Cv8qyqHUSFzHw1g, 00:49–00:57, $0.59.
+  - `mf_unet_hagen512` (width 64, 2 blocks, seven levels, attention at 16), batch 16: 0.63 s/step over steps 100–300.
+  - Peak GPU memory 76.9 GB of 80.
+- No check was run and no PR was opened. The code stays on claude/hagen512 (914c66b) as the record.
+
 **Next.**
 - GMM done (spend: $22.03 posted for 2026-12-07 UTC, plus the 12-08 UTC hours, about $5, not yet posted; about $27 of the $35 cap); the fourth arm (exact inverse variance) waits for the human's budget.
 - PR #23 merged (GPU suite 211 passed at defbf9e). Main now has MeanFlow as `noise_robust_mf` (#24, 8ca4149). New MeanFlow runs use it; the pilot branch claude/hagen-meanflow's `meanflow` objective is superseded (kept as the pilot's record). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
