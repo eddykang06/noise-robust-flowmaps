@@ -28,27 +28,10 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
-## Now: MeanFlow U-Net on Hagen at native 512 x 512, learnability check (human, 2026-12-09)
+## Cancelled: native 512 x 512 learnability check (human, 2026-12-09)
 
-Is the 256 check's setup feasible on the original 512 x 512 views (no 2 x 2 averaging, noise sigma about 0.24)?
-Run it now on Modal. Setup exactly as the 256 check (all 80 train fields clean, f = 25%, stride 64, train.dihedral,
-noise_robust_mf with MeanFlow's recipe, adaptive weight 0.75, lr 6e-4, warmup 10k, dropout 0.2, EMA 0.999, tf32,
-seed 42), except two things:
-- data.average=1 (512 crops at native resolution);
-- network width and batch size, adjusted to fit.
-Code (keep it; one PR to main, the human merges; the check runs from the PR branch):
-- a named architecture `mf_unet_hagen512` beside hagen256 in ARCHS: the same SongUNet family, 1 channel,
-  img_resolution 512, seven levels (512 -> 8, e.g. channel_mult [1, 1, 2, 2, 4, 4, 4]), attention at 16;
-- tests as for hagen256.
-Sizing: first a short time/memory run on the H100 (about 300 steps). Keep model_channels 64 if a batch of at least 16
-fits; otherwise reduce the width. Report the width, batch, step time and peak memory you chose.
-Steps: 20k, scored every 5k on separate GPUs, sized from the 256 check's scoring time x 4 pixels (not an L4 if that
-would time out). Score FID, precision and recall vs 2,000 clean 512 test tiles at 1, 2 and 4 steps. Push grids and
-full-resolution tiles (real, s1, s2, s4) at each snapshot.
-Compute: Modal 1 x H100, cap $30 total including scoring (human-approved). Budget from the real container
-size's rate, check billing at each snapshot, and stop at the cap.
-Pass, fixed now: visible cell/actin structure, and 2-step FID falling from 5k to 20k. Report it next to the 256
-check's curve.
+Redirection (human): do not run the 512 check, and drop the mf_unet_hagen512 code. Hagen stays as it is: 2 x 2-averaged
+256 tiles, configs/hagen.yaml unchanged (noise sigma about 0.12).
 
 ## Next: energy distance in the final evaluation (human, 2026-12-08)
 
