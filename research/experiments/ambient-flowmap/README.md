@@ -102,7 +102,12 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Billing is checked every 10 min, and training is cancelled at $265 of the $275 cap. Spent before launch: $15.33.
   - The snapshot and scoring path is untested until the first 10k snapshot, about 2 h into the run; training itself is the smoke-tested path.
 - Final evaluation of runs 2 and 3: `modal_sweep.py --mode final --run n --predictor <labels.pt>`, one H100 each.
-  - Residual σ̂ for every run uses run 4's σ predictor, a full estimate_sigma fit on the 8 clean fields. That fit waits on the human with run 4, so runs 2 and 3's final evaluation waits for it too.
+  - Residual σ̂ for every run uses the sweep's σ predictor, a full estimate_sigma fit on the 8 clean fields. The human said "go" on fitting it now (brief, 2026-12-09); see below.
+- **Launched (2026-12-09, 11:25 ET)**: PR #27 merged as a2b411e, and `git diff origin/main 274b7bc` is empty. Runs 2 and 3 are on Modal app ap-FhAKlr6hxW8CRvoTzOH8Bx (detached), one H100 each, from main a2b411e.
+  - Run 2: noise_robust_mf-s42-c350d3f1, 3,414 tiles.
+  - Run 3: noise_robust_mf-s42-df106348, 29,609 tiles, 26,195 of them noisy.
+  - Spent at launch: $15.33 of $275.
+- σ predictor (human "go", 2026-12-09): `--mode sigma`, ap-W9op5OLA0zEpn0hl7ElOMs, one H100, 60-min bound (about $4.6). Running.
   - Modal spend for the sweep app so far: $10.34 (timing, compile, smokes), plus $3.56 for suites.
 
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
@@ -116,7 +121,6 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - PR #23 merged (GPU suite 211 passed at defbf9e). Main now has MeanFlow as `noise_robust_mf` (#24, 8ca4149). New MeanFlow runs use it; the pilot branch claude/hagen-meanflow's `meanflow` objective is superseded (kept as the pilot's record). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
 
 **Needs you.**
-- The sweep's σ predictor (a full estimate_sigma fit on the 8 clean fields, shared by run 4's training and every run's residual σ̂): fit it now on Modal, independently of run 4's training (smoke: 2,000 steps in minutes; full fit with early stopping estimated at under 1 h on one H100, under $5, inside the $275 cap)? Otherwise runs 2 and 3's final evaluation waits for run 4's go-ahead.
 - The MNIST positive-control timescale: 30k steps at fp32 is about $16 on Modal. Our pipeline has no verified from-scratch pixel success.
 - The fourth GMM arm, exact inverse variance on claude/gmm-exact-iv 7407ece (CPU suite 62152520: 187 passed): about $5.7, plus $0.5 for its GPU tests.
 
