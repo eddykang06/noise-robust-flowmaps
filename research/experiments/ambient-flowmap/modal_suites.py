@@ -1,12 +1,15 @@
 """A PR tree's test suites on Modal (human-approved for the inverse-variance PR, 2026-12-07, about $1-2; O2's queues
-are hours to days out): the non-GPU suite on CPU and the full suite on one L4, from a standalone clone with its .git
+are hours to days out): the non-GPU suite on CPU and the full suite as SHARDS round-robin shards, one L4 each in parallel, from a standalone clone with its .git
 (TREE, `git clone --depth 1 --branch <pr>`). Bound from the timeouts: 20 min CPU + 60 min L4 at ~$1.1/h, about $1.2.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_suites.py"""
 import subprocess
+import sys
+import time
 
 import modal
 
-TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/main-tree"   # main at fab3050 (human-approved, 2026-12-08)
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/sweep-tree"   # claude/hagen-sweep (the sweep PR)
+SHARDS = 4
 ENV = {"NRFM_OUT": "/tmp", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4"}
 
 app = modal.App("nrfm-suites")
@@ -30,8 +33,12 @@ def cpu():
 
 
 @app.function(image=image, gpu="L4", cpu=4, memory=16384, timeout=60 * 60)
-def gpu():
-    return pytest("-q -rfEs --tb=short")
+def gpu(shard: int):
+    """Every SHARDS-th collected test from `shard` (round-robin, so heavy tests spread), with per-test durations."""
+    ids = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q"], cwd="/repo", capture_output=True,
+                         text=True).stdout.splitlines()
+    ids = [i for i in ids if "::" in i][shard::SHARDS]
+    return pytest("-q -rfEs --tb=short --durations=0 " + " ".join(f"'{i}'" for i in ids))
 
 
 NUMBERS = """
@@ -56,9 +63,11 @@ def main(numbers_only: bool = False):
     if numbers_only:
         print(numbers.remote())
         return
-    calls = {"CPU": cpu.spawn(), "GPU (L4)": gpu.spawn()}
+    start = time.time()
+    calls = {"CPU": cpu.spawn(), **{f"GPU shard {k} (L4)": gpu.spawn(k) for k in range(SHARDS)}}
     for name, call in calls.items():
         try:
             print(f"===== {name}\n{call.get()}", flush=True)
         except Exception as e:
             print(f"===== {name} failed: {e!r}", flush=True)
+    print(f"wall clock {time.time() - start:.0f} s", flush=True)
