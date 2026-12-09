@@ -190,13 +190,15 @@ def snapshot(out: Path):
 
 @app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=24 * 3600, cpu=4, memory=32768)
 def train_run(run: int) -> list[str]:
-    """scripts.train for the run (in-loop evaluation cut to 64 samples at 1 step); each new 10k snapshot is scored
+    """scripts.train for the run (in-loop evaluation cut to 64 samples at 1 step), its output in <out>/train.log;
+    each new 10k snapshot is scored
     on its own L4. Returns the scoring calls' ids."""
     os.chdir("/repo")
     out = OUT / f"run{run}"
     out.mkdir(parents=True, exist_ok=True)
+    log = open(out / "train.log", "a")   # this run's output, committed with each snapshot
     proc = subprocess.Popen([sys.executable, "-m", "scripts.train", "--config", "configs/hagen.yaml", *run_args(run),
-                             "metric.n_samples=64", "sampler.steps=[1]"])
+                             "metric.n_samples=64", "sampler.steps=[1]"], stdout=log, stderr=subprocess.STDOUT)
     scorers = []
     while True:
         finished = proc.poll() is not None

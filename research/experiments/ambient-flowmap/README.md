@@ -103,10 +103,11 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - The snapshot and scoring path is untested until the first 10k snapshot, about 2 h into the run; training itself is the smoke-tested path.
 - Final evaluation of runs 2 and 3: `modal_sweep.py --mode final --run n --predictor <labels.pt>`, one H100 each.
   - Residual σ̂ for every run uses the sweep's σ predictor, a full estimate_sigma fit on the 8 clean fields. The human said "go" on fitting it now (brief, 2026-12-09); see below.
-- **Launched (2026-12-09, 11:25 ET)**: PR #27 merged as a2b411e, and `git diff origin/main 274b7bc` is empty. Runs 2 and 3 are on Modal app ap-FhAKlr6hxW8CRvoTzOH8Bx (detached), one H100 each, from main a2b411e.
+- **Launched (2026-12-09, 11:25 ET)**: PR #27 merged as a2b411e, and `git diff origin/main 274b7bc` is empty. Runs 2 and 3 are on Modal app ap-LLCP3Khanylu4dQ4VbqcU1 (detached, 11:36 ET), one H100 each, from main a2b411e, each logging to its own train.log. The first launch, ap-FhAKlr6hxW8CRvoTzOH8Bx, was stopped at minute 7 because the two runs' losses were mixed in one log; it cost about $1.
   - Run 2: noise_robust_mf-s42-c350d3f1, 3,414 tiles.
   - Run 3: noise_robust_mf-s42-df106348, 29,609 tiles, 26,195 of them noisy.
-  - Spent at launch: $15.33 of $275.
+  - Spent at relaunch: $16.88 of $275.
+  - Redirection (lead, relaying the human): message loss and FID at every 10k snapshot. The loss is the mean of the 10 logged single-batch values over the last 5k steps.
 - σ predictor (human "go", 2026-12-09): `--mode sigma`, ap-W9op5OLA0zEpn0hl7ElOMs, one H100, 60-min bound (about $4.6). Running.
   - Modal spend for the sweep app so far: $10.34 (timing, compile, smokes), plus $3.56 for suites.
 
