@@ -79,9 +79,8 @@ all four 1,000-step smokes finish with finite loss and gradients, a falling loss
 and the same 8 clean fields;
 the kill-and-resume test continues from the saved step with the same state. Message the lead with the check
 results and the two app IDs at launch.
-Sigma predictor (human, 2026-12-09: "go"): fit the sweep's predictor now on the 8 clean fields (full
-estimate_sigma to its stopping rule), one Modal H100, under $5, inside the cap. Report its held-out error and the
-mean and median sigma_hat on the real noisy tiles against the calibration's sigma.
+Sigma predictor cancelled (human, 2026-12-09): the fit timed out at 60 min (about $4.6, no labels); do not
+rerun it. Final evaluations of runs 2 and 3 run without sigma_predictor (no residual sigma_hat).
 4. Runs 1 and 4 on O2 still wait for the human's go-ahead. Runs 2 and 3: Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
    --time 4-00:00:00, resuming from checkpoints). If an O2 run has not started within 12 h, report it before
    moving it.
