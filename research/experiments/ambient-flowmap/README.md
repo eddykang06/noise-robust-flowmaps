@@ -92,7 +92,10 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - Loss, mean of the first and last 5 logged points: run 1 (naive) 17.0 → 11.4, run 2 (clean-only) 17.0 → 9.9, run 3 (known σ) 12.0 → 7.6.
     - Tiles: 29,609 for runs 1 and 3 (26,195 noisy in run 3), 3,414 for run 2. That is 30,981 at main fab3050 before, since the thresholds are now fit on the clean fields only.
   - Kill at 500 and resume matches the straight run at 1,000 bitwise (net, EMA and optimizer).
-  - Run 4 failed in my harness, not the PR: estimate_sigma got no slug. Fixed; rerunning run 4 alone.
+  - Run 4 passes on a rerun; the first try failed in my harness, not the PR (estimate_sigma got no slug).
+    - Loss 11.0 → 6.7.
+    - The σ predictor was fit on 3,073 clean tiles (341 held out), 2,000 steps (the cap). It labelled the 26,195 noisy tiles with an RMS log error of 0.47.
+  - **Step 3 passes.** Runs 2 and 3 launch on Modal after the human merges PR #27, if main equals 274b7bc; runs 1 and 4 wait for the human.
   - Modal spend for the sweep app so far: $10.34 (timing, compile, smokes), plus $3.56 for suites.
 
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
