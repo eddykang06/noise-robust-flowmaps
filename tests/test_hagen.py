@@ -317,6 +317,7 @@ def test_an_interrupted_hagen_run_resumes_bitwise(data_root, tmp_path, monkeypat
     """Hagen's batches come from the CPU RNG (its tiles live off the device): a run interrupted at its first checkpoint
     and resumed ends bitwise where an uninterrupted one does."""
     from nrfm.training import train
+    monkeypatch.setitem(FEATURES, "inception", lambda images: (images.flatten(1).float()[:, :6], images.new_ones(len(images), 2).float() / 2))
     extra = ["train.steps=4", "train.eval_every=2", "train.log_every=1", "train.compile=false", "train.deterministic=true",
              "train.batch_size=4", "metric.n_samples=4", "sampler.steps=[1]", "sampler.batch=4"]
     run = lambda name: train(config(f"slug={name}", f"out_root={tmp_path}/{name}", f"runs_dir={tmp_path}", *extra))
@@ -328,7 +329,7 @@ def test_an_interrupted_hagen_run_resumes_bitwise(data_root, tmp_path, monkeypat
     monkeypatch.setattr(torch, "save", save_then_interrupt)
     with pytest.raises(KeyboardInterrupt):
         run("resumed")
-    monkeypatch.undo()
+    monkeypatch.setattr(torch, "save", real_save)
     run("resumed")
     ckpts = {n: torch.load(next((tmp_path / n).rglob("ckpt.pt")), map_location="cpu") for n in ("whole", "resumed")}
     assert ckpts["whole"]["step"] == ckpts["resumed"]["step"] == 4
