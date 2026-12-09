@@ -274,3 +274,25 @@ def test_mean_distance_does_not_depend_on_the_chunk():
     x = torch.randn(300, 7, generator=torch.Generator().manual_seed(2))
     assert mean_distance(x, batch=17) == pytest.approx(mean_distance(x, batch=1024), rel=1e-6)
     assert mean_distance(x, x[:50], batch=17) == pytest.approx(mean_distance(x, x[:50]), rel=1e-6)
+
+
+def test_sampling_seeds_give_one_record_each_and_different_samples(run_dir, tmp_path):
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]", "final_eval.seeds=[1, 2]"])
+    out = records(tmp_path, "a")
+    assert [r["setting"]["seed"] for r in out] == [1, 2]
+    assert out[0]["metrics"]["wasserstein2"] != out[1]["metrics"]["wasserstein2"]
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]", "final_eval.seeds=[1, 2]"])
+    assert len(records(tmp_path, "a")) == 2   # rerun: each seed's setting is already recorded
+
+
+def test_a_saved_predictor_round_trips_and_reads_the_samples(tmp_path):
+    from nrfm.sigma_estimator import ESTIMATORS, load_predictor, residual_sigma, split
+    torch.manual_seed(0)
+    g = ESTIMATORS["cnn"]((1, 16, 16), False)
+    torch.save({"sigma_hat": torch.zeros(3), "predictor": {"state": g.state_dict(), "name": "cnn", "shape": (1, 16, 16),
+                                                           "uncertainty": False}}, tmp_path / "labels.pt")
+    loaded = load_predictor(tmp_path / "labels.pt", "cpu")
+    x = torch.randn(10, 1, 16, 16, generator=torch.Generator().manual_seed(1))
+    with torch.no_grad():
+        expected = split(g(x))[0].exp()
+    assert torch.allclose(residual_sigma(loaded, x, batch=3), expected)

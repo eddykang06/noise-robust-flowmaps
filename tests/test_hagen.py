@@ -271,13 +271,19 @@ def test_final_eval_scores_hagen_end_to_end(data_root, tmp_path, monkeypatch):
     run.mkdir()
     (run / "config.yaml").write_text(yaml.safe_dump(asdict(cfg)))
     torch.save({"ema": net.state_dict(), "step": 3}, run / "ckpt.pt")
-    final_eval_script.final_eval(run, ["final_eval.n_samples=16", "final_eval.steps=[1]", "final_eval.nn_features=raw"])
+    from nrfm.sigma_estimator import ESTIMATORS
+    g = ESTIMATORS["cnn"]((1, TILE, TILE), False)
+    torch.save({"predictor": {"state": g.state_dict(), "name": "cnn", "shape": (1, TILE, TILE), "uncertainty": False}},
+               tmp_path / "labels.pt")
+    final_eval_script.final_eval(run, ["final_eval.n_samples=16", "final_eval.steps=[1]", "final_eval.seeds=[42]",
+                                       "final_eval.nn_features=raw", f"final_eval.sigma_predictor={tmp_path / 'labels.pt'}"])
     record = json.loads((tmp_path / "test.jsonl").read_text().splitlines()[-1])
     test = hagen.tiles_of(hagen.load()[2]["test"], "clean", cfg, 0.0)
     assert record["reference"]["split"] == "test" and record["reference"]["tiles"] == len(test)
     assert np.isfinite(record["metrics"]["fid"]) and 0 <= record["metrics"]["nn_clean_above"] <= 1
     m = record["metrics"]
     assert all(np.isfinite(m[k]) for k in ("energy_features", "energy_pixels", "precision", "recall"))
+    assert m["residual_sigma_median"] > 0 and len(np.load(record["arrays"])["residual_sigma"]) == 16
     index = np.load(record["arrays"])["nn_clean_index"]
     assert len(index) == 16 and index.max() < 8 * len(clean_slices())
 
@@ -288,3 +294,19 @@ def test_the_naive_switch_trains_every_tile_as_clean(data_root):
     assert torch.equal(naive.pos, robust.pos) and len(naive) == len(robust)
     with pytest.raises(ValueError, match="naive"):
         build_dataset(config("data.naive=true", "data.sigma_hat=labels.pt"))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_estimate_sigma_on_hagen_saves_labels_and_a_predictor(data_root, tmp_path):
+    """Algorithm 2 on Hagen: the estimator fit on the clean fields labels the noisy tiles, and its predictor is saved."""
+    import subprocess
+    import sys
+    from nrfm.sigma_estimator import load_predictor, residual_sigma
+    labels = tmp_path / "labels.pt"
+    subprocess.run([sys.executable, "-m", "scripts.estimate_sigma", str(labels), "--config", "configs/hagen.yaml",
+                    *SMALL, f"runs_dir={tmp_path}"], check=True)
+    saved = torch.load(labels)
+    data = build_dataset(config(f"data.sigma_hat={labels}"))
+    assert ((data.sigma > 0) == (build_dataset(config()).sigma > 0)).all() and (data.sigma[data.sigma > 0] > 0).all()
+    g = load_predictor(labels, "cuda")
+    assert residual_sigma(g, torch.zeros(4, 1, TILE, TILE)).shape == (4,) and saved["predictor"]["name"] == "cnn"
