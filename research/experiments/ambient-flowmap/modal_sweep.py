@@ -7,12 +7,14 @@ compute-only and data-wait seconds per step, and GPU utilization (sweep step 1).
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import modal
 
 TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/sweep-tree"   # claude/hagen-sweep (the timing ran on main fab3050)
 HERE = Path(__file__).parent
+COMPILE = "true"   # train.compile for the smokes: set from step 2b's measurement
 ENV = {"NRFM_DATA": "/vol/data", "NRFM_OUT": "/vol/out", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4",
        "PYTHONUNBUFFERED": "1"}
 
@@ -53,10 +55,111 @@ def compile_check():
     return logs
 
 
+RUNS = {1: ["data.naive=true"], 2: ["data.keep_noisy=false"], 3: [], 4: []}   # run 4 adds data.sigma_hat (smoke)
+SMOKE = ["seed=42", "train.steps=1000", "train.eval_every=500", "train.log_every=50", "metric.n_samples=64",
+         "sampler.steps=[1]"]
+
+
+def train_logged(args, out: Path, kill_at=None, snapshot_at=None):
+    """scripts.train with `args`; with kill_at, SIGKILLed as soon as its checkpoint reaches that step; with snapshot_at,
+    that step's checkpoint is copied to <out>/ckpt-<step>.pt once training is past it. Returns the logged (step, loss)
+    pairs and the 'run ...' line."""
+    import shutil
+    import torch
+    proc = subprocess.Popen([sys.executable, "-m", "scripts.train", "--config", "configs/hagen.yaml", *args],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    losses, header = [], ""
+    for line in proc.stdout:
+        print(line, end="", flush=True)
+        if line.startswith("run "):
+            header = line.strip()
+        if line.startswith("step ") and " loss " in line:
+            losses.append((int(line.split()[1]), float(line.split(" loss ")[1].split()[0])))
+            if snapshot_at and losses[-1][0] > snapshot_at and not (out / f"ckpt-{snapshot_at}.pt").exists():
+                ckpt = next(out.rglob("ckpt.pt"))
+                shutil.copy(ckpt, out / "ckpt-copy.tmp")
+                assert torch.load(out / "ckpt-copy.tmp", map_location="cpu")["step"] == snapshot_at
+                (out / "ckpt-copy.tmp").rename(out / f"ckpt-{snapshot_at}.pt")
+            if kill_at and losses[-1][0] >= kill_at:
+                ckpt = next(out.rglob("ckpt.pt"), None)
+                while ckpt is None or torch.load(ckpt, map_location="cpu")["step"] < kill_at:
+                    time.sleep(5)
+                    ckpt = next(out.rglob("ckpt.pt"), None)
+                proc.kill()
+                proc.wait()
+                return losses, header
+    if proc.wait():
+        raise RuntimeError(f"scripts.train exited with {proc.returncode}")
+    return losses, header
+
+
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=60 * 60, cpu=4, memory=32768)
+def smoke(run: int, compile: str):
+    """One run's 1,000-step smoke: finite and falling loss, finite weights and Adam moments that changed from step
+    500 to 1,000, the tile counts and the clean fields."""
+    import math
+    import torch
+    from nrfm.config import load
+    from nrfm.datasets import hagen
+    os.chdir("/repo")
+    out = Path(f"/tmp/smoke{run}")
+    extra = list(RUNS[run])
+    if run == 4:   # a briefly trained sigma predictor on the clean fields
+        subprocess.run([sys.executable, "-m", "scripts.estimate_sigma", str(out / "labels.pt"), "--config",
+                        "configs/hagen.yaml", "seed=42", "sigma_estimator.max_steps=2000", "sigma_estimator.min_steps=0",
+                        "sigma_estimator.eval_every=500", "sigma_estimator.patience=2", f"runs_dir={out}/runs"], check=True)
+        extra.append(f"data.sigma_hat={out / 'labels.pt'}")
+    args = [f"slug=smoke-{run}", *SMOKE, f"train.compile={compile}", f"out_root={out}", f"runs_dir={out}/runs", *extra]
+    losses, header = train_logged(args, out, snapshot_at=500)
+    first = torch.load(out / "ckpt-500.pt", map_location="cpu")
+    last = torch.load(next(out.rglob("ckpt.pt")), map_location="cpu")
+    finite = all(torch.isfinite(v).all() for k in ("net", "ema") for v in last[k].values())
+    moments = all(torch.isfinite(t).all() for st in last["opt"]["state"].values() for t in st.values() if torch.is_tensor(t))
+    changed = any(not torch.equal(first["net"][k], last["net"][k]) for k in last["net"])
+    cfg = load("configs/hagen.yaml", args)
+    values = [l for _, l in losses]
+    return {"run": run, "header": header, "steps": losses[-1][0], "loss_finite": all(map(math.isfinite, values)),
+            "loss_mean_first_quarter": round(sum(values[:5]) / 5, 4), "loss_mean_last_quarter": round(sum(values[-5:]) / 5, 4),
+            "weights_finite": finite, "adam_moments_finite": moments, "weights_changed_500_to_1000": changed,
+            "clean_fields": hagen.clean_fields(hagen.load()[2], cfg)}
+
+
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=75 * 60, cpu=4, memory=32768)
+def resume(compile: str):
+    """Kill-and-resume: run 3 straight to 1,000 steps vs killed right after its step-500 checkpoint and resumed;
+    deterministic algorithms, so the two must agree bitwise (net, EMA, optimizer)."""
+    import torch
+    os.chdir("/repo")
+    common = ["seed=42", "train.steps=1000", "train.eval_every=500", "train.log_every=50", "metric.n_samples=64",
+              "sampler.steps=[1]", f"train.compile={compile}", "train.deterministic=true"]
+    states = {}
+    for name, kill in (("straight", None), ("killed", 500)):
+        out = Path(f"/tmp/resume-{name}")
+        args = [f"slug=resume-{name}", *common, f"out_root={out}", f"runs_dir={out}/runs"]
+        train_logged(args, out, kill_at=kill)
+        if kill:
+            train_logged(args, out)   # resumes from the step-500 checkpoint
+        states[name] = torch.load(next(out.rglob("ckpt.pt")), map_location="cpu")
+    a, b = states["straight"], states["killed"]
+    diff = {part: max(float((a[part][k].float() - b[part][k].float()).abs().max()) for k in a[part]) for part in ("net", "ema")}
+    opt_equal = all(torch.equal(x, y) for sa, sb in zip(a["opt"]["state"].values(), b["opt"]["state"].values())
+                    for x, y in zip(sa.values(), sb.values()) if torch.is_tensor(x))
+    return {"steps": (a["step"], b["step"]), "max_abs_diff": diff, "optimizer_equal": opt_equal,
+            "bitwise": all(v == 0 for v in diff.values()) and opt_equal}
+
+
 @app.local_entrypoint()
 def main(mode: str = "timing"):
     if mode == "timing":
         timing.remote(["train.batch_size=64"])
+    if mode == "smoke":   # step 3: the four runs' smokes and the kill-and-resume test, in parallel
+        import json
+        calls = [smoke.spawn(r, COMPILE) for r in RUNS] + [resume.spawn(COMPILE)]
+        for c in calls:
+            try:
+                print(json.dumps(c.get()), flush=True)
+            except Exception as e:
+                print(f"failed: {e!r}", flush=True)
     if mode == "compile":
         import json
         logs = compile_check.remote()
