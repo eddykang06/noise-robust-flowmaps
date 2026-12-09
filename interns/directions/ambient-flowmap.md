@@ -60,8 +60,16 @@ Order:
 2. One PR to main for all code: the data path, a naive switch (noisy tiles with sigma 0), the clean-field
    calibration, sigma estimation on Hagen, the final-evaluation additions above, and the sweep settings in
    configs/hagen.yaml. Tests for each; CPU and GPU suites pass (GPU suite on Modal, about $0.7). The human merges.
-3. Before launch, from main: a 2k-step smoke of each run (crash, NaN, tile counts, the 8 clean fields identical across
-   runs), and a kill-and-resume test, since a run near 21 h is close to Modal's 24 h function limit.
+2b. Compile the whole training step (human), as py-meanflow does, instead of only the loss: a train.compile
+   option value or the default, whichever keeps the code simplest. Measure 300 steps on the H100 against the
+   current 0.76 s/step, same container. Check equivalence: from the same seed and batches, the two paths' losses
+   over 50 steps agree to float tolerance (state the tolerance and why). Adopt it if it is faster by more than 5%;
+   report both step times either way. In the same PR.
+3. Before launch, from main, on O2 (human), not Modal: a 2k-step smoke of each run (crash, NaN, tile counts, the 8 clean fields identical across
+   runs), and a kill-and-resume test, since a run near 21 h is close to Modal's 24 h function limit. Get them
+   queued and running fast (human): one GPU each, short --time (about 1.5 h), --mem from the last comparable
+   job's MaxRSS, partitions gpu_quad,gpu_requeue,gpu so backfill can place them; check the start estimate
+   (sbatch --test-only) and report if it is more than 2 h out. Scoring stays every 10k (human); no A100.
 Steps 1-3 now (human: "launch all the checks and data loading fix runs first"); then report and stop.
 4. Only after the human's go-ahead: launch runs 2 and 3 on Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
    --time 4-00:00:00, resuming from checkpoints). If an O2 run has not started within 12 h, report it before
