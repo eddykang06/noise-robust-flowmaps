@@ -6,7 +6,7 @@ ckpt-step<n>.pt (a resumed run snapshots its existing checkpoint first); each sn
 (pilot_scores.py: FID vs 2000 test tiles at 1 and 2 steps, sample grids under test tiles, a training-tile grid).
 Tree: a clone of the PR branch with .git.
 `--mode time`: 300 steps on the H100 (scored there), for the step time over steps 100-300.
-`--mode check`: STEPS steps. `--mode memo`: memorization.py on the final snapshot, on one L4 (45-min timeout). Cost bound: the training timeout (3.5 h x $4.6/h, the run resumes from its 5k
+`--mode check`: STEPS steps. `--mode steps4`: the final EMA snapshot at 1, 2 and 4 steps, on one L4. `--mode memo`: memorization.py on the final snapshot, on one L4 (45-min timeout). Cost bound: the training timeout (3.5 h x $4.6/h, the run resumes from its 5k
 checkpoint) plus 30 min per scoring L4 at $1.1/h.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_hagen_unet.py --mode check"""
 import os
@@ -113,8 +113,47 @@ def memo(name, step):
     vol.commit()
 
 
+@app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=30 * 60, cpu=4, memory=32768)
+def steps4(name, step):
+    """The EMA snapshot at 1, 2 and 4 steps from the same noise (human-approved, 2026-12-08): scores appended to
+    scores.jsonl, the grid samples-ema-<step>.png with a 4-step row, and the 12 real tiles and samples as full-resolution
+    PNGs in tiles-<step>/{real,s1,s2,s4}-NN.png."""
+    import json
+    from dataclasses import replace
+    import torch
+    from PIL import Image
+    os.chdir("/repo")
+    sys.path.insert(0, "/opt/pilot")
+    from pilot_scores import record, setup
+    from nrfm.metrics import METRICS
+    from nrfm.models import build
+    from nrfm.plots import image_grid
+    from nrfm.training import samples
+    vol.reload()
+    out = OUT / name
+    cfg, ref, images = setup("configs/hagen.yaml", out, overrides(name, STEPS, 5000)[:-2])
+    cfg = replace(cfg, sampler={**cfg.sampler, "steps": [1, 2, 4]})
+    net = build(cfg.model)
+    net.load_state_dict(torch.load(out / f"ckpt-step{step}.pt", map_location="cpu")["ema"])
+    with torch.no_grad():
+        generated = samples(net.cuda().eval(), cfg, ref)   # one seeded noise for every step count
+    record(out, {"step": step, "ema": {k: round(v, 3) for k, v in METRICS[cfg.metric["name"]](cfg, generated, ref).items()},
+                 "evaluation": "1, 2 and 4 steps, same noise"})
+    image_grid(images(ref.x[:12]), {s: images(g[:12]) for s, g in generated.items()}, out / f"samples-ema-{step}.png",
+               top="test tiles")
+    tiles = out / f"tiles-{step}"
+    tiles.mkdir(exist_ok=True)
+    for tag, x in {"real": ref.x[:12], **{f"s{s}": g[:12] for s, g in generated.items()}}.items():
+        for i, im in enumerate(images(x.cpu())):
+            Image.fromarray(im[0].numpy()).save(tiles / f"{tag}-{i:02d}.png")
+    vol.commit()
+
+
 @app.local_entrypoint()
 def main(mode: str = "time"):
+    if mode == "steps4":   # the 20k EMA snapshot at 1, 2 and 4 steps (one L4)
+        steps4.remote("check", STEPS)
+        return
     if mode == "memo":   # the final snapshot's memorization check (memorization.py), on one L4
         memo.remote("check", STEPS)
         return
