@@ -65,20 +65,18 @@ Order:
    current 0.76 s/step, same container. Check equivalence: from the same seed and batches, the two paths' losses
    over 50 steps agree to float tolerance (state the tolerance and why). Adopt it if it is faster by more than 5%;
    report both step times either way. In the same PR.
-3. Before launch, from main, on O2 (human), not Modal: a 100-step smoke of each run (human: minimize time) (crash, NaN, tile counts, the 8 clean fields identical across
-   runs), and a kill-and-resume test, since a run near 21 h is close to Modal's 24 h function limit. Get them
-   queued and running fast (human): one GPU each, --time 00:15:00, 2-4 CPUs, --mem from the last comparable
-   job's MaxRSS, an 80 GB A100 (batch 64 needs about 75 GB; the human's "no A100" was about Modal cost, not O2's GPUs),
-   partitions gpu_requeue,gpu_quad so backfill can place them; right after submitting, move them ahead of the
-   human's own pending vla jobs with `scontrol top <jobids>` (human: "move these jobs to the top of the vla
-   jobs"); if Slurm refuses, report it and change nothing else; resume test: kill at step 50, resume, and match a straight 100-step run's state at step 100; check the start estimate
-   (sbatch --test-only) and report if it is more than 2 h out. Scoring stays every 10k (human); no A100.
+3. Smokes on Modal (human, 2026-12-09, replaces O2): as soon as the PR's code and suites are green, run them from
+   the PR's head commit, without waiting for the merge. A 1,000-step smoke of each of the four runs, in parallel,
+   1 x H100 each, about $6-7 total; run 4's smoke may use a briefly trained sigma predictor. Plus a kill-and-resume
+   test: kill at step 500, resume, and match a straight run's state at step 1,000.
+   Runs 2 and 3 then launch from main only if the merged tree is identical to the tested commit (`git diff` empty);
+   otherwise rerun the smokes on main first.
 Steps 1-3 now (human: "launch all the checks and data loading fix runs first").
 Runs 2 and 3 are pre-approved to launch on Modal as soon as every check passes (human, 2026-12-09: "queue run 2
 and 3 right behind"), from main after the human merges the PR. All must hold, else report and launch nothing:
 CPU and GPU suites pass on the merged commit; the compile equivalence check passes (or compile is not adopted);
-all four 100-step smokes finish with finite loss and gradients, changed weights, the expected tile counts and
-the same 8 clean fields (a falling loss is not checkable in 100 steps of a 10k warmup; the 20k check showed it);
+all four 1,000-step smokes finish with finite loss and gradients, a falling loss, the expected tile counts
+and the same 8 clean fields;
 the kill-and-resume test continues from the saved step with the same state. Message the lead with the check
 results and the two app IDs at launch.
 4. Runs 1 and 4 on O2 still wait for the human's go-ahead. Runs 2 and 3: Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
