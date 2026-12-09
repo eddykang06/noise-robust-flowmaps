@@ -28,6 +28,46 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: Hagen four-run sweep (human, 2026-12-09)
+
+Runs (seed 42, configs/hagen.yaml, 2 x 2-averaged 256 tiles, real noise sigma about 0.12; the same 8 clean fields,
+10% of the 80, in every run):
+1. naive: MeanFlow on all tiles, noisy treated as clean (O2);
+2. clean-only: MeanFlow on the 8 clean fields (Modal);
+3. noise-robust MeanFlow, known sigma (Modal);
+4. noise-robust MeanFlow, sigma from the predictor trained on the 8 clean fields (Algorithm 2) (O2).
+Training, identical for all: 100k steps, batch 64, lr 4e-4 (human), 10k warmup then constant, EMA 0.9999, adaptive
+weight 0.75, dropout 0.2, train.dihedral, t_margin 0.05. Score every 10k (1 and 2 steps, off the training GPU).
+Report the 100k result; never select a checkpoint by test metrics. Keep every 10k checkpoint so all runs can be
+extended equally if the curves are still falling.
+Calibration (human): fit the GAT's (a, b) and the global affine scaling on the 8 clean fields only, the same
+fit for all four runs; no clean image of a noisy field is read for training or calibration.
+Final evaluation (human: 1,024 samples): at 1, 2, 4 and 8 steps vs all clean test tiles: FID, energy distance
+(pixels and Inception), precision/recall, DINOv2 nearest-neighbour similarity to each run's own training tiles,
+residual noise (run 4's predictor applied to the generated tiles: sigma_hat per run), and 3 sampling seeds as the
+one-seed noise floor. FID at 1,024 is compared only across these runs.
+Kill criterion, fixed now: at 1 and 2 steps, run 3 beats runs 1 and 2 in FID or energy distance by more than 3x the
+sampling-seed spread; otherwise the Hagen result is reported as negative.
+
+Order:
+1. Data loading (human: "be rigorous"). Measure on the H100: (i) real step time; (ii) compute-only step time with a
+   fixed batch already on the GPU; (iii) time spent waiting on data per step (torch.profiler or CUDA-event timing),
+   and GPU utilization. Loading is a bottleneck if (i) exceeds (ii) by more than 5%. If it is: keep the transformed
+   fields on the GPU and crop, average and apply the dihedral symmetry there. A test shows the new path gives the
+   same batches as the old one for the same seed (bitwise, or to float tolerance with the reason stated). Re-measure
+   until (i) is within 5% of (ii). Report all three numbers before and after, and the container size you then use
+   (4 CPUs / 32 GB if loading no longer needs more).
+2. One PR to main for all code: the data path, a naive switch (noisy tiles with sigma 0), the clean-field
+   calibration, sigma estimation on Hagen, the final-evaluation additions above, and the sweep settings in
+   configs/hagen.yaml. Tests for each; CPU and GPU suites pass (GPU suite on Modal, about $0.7). The human merges.
+3. Before launch, from main: a 2k-step smoke of each run (crash, NaN, tile counts, the 8 clean fields identical across
+   runs), and a kill-and-resume test, since a run near 21 h is close to Modal's 24 h function limit.
+4. Launch runs 2 and 3 on Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
+   --time 4-00:00:00, resuming from checkpoints). If an O2 run has not started within 12 h, report it before
+   moving it.
+Compute: Modal cap $275 total for this sweep, including the GPU suite, scoring and final evaluation (human-approved
+split). Budget from the real container's rate, check billing at each 10k snapshot, stop at the cap.
+
 ## Cancelled: native 512 x 512 learnability check (human, 2026-12-09)
 
 Redirection (human): do not run the 512 check, and drop the mf_unet_hagen512 code. Hagen stays as it is: 2 x 2-averaged
