@@ -11,9 +11,9 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.config import load
-from src.metrics import wasserstein2
-from src.training import evaluate, load_run, reference, train
+from nrfm.config import load
+from nrfm.metrics import wasserstein2
+from nrfm.training import evaluate, load_run, reference, train
 
 pytestmark = pytest.mark.gpu
 FAST = ["train.steps=4000", "train.eval_every=2000", "train.lr=1.0e-3", "train.ema=0.99"]
@@ -119,7 +119,7 @@ def test_arms_run(tmp, name, extra, config):
 
 
 def test_rank_batch_splits_the_global_batch():
-    from src.training import rank_batch
+    from nrfm.training import rank_batch
 
     for n, world in [(1024, 8), (1024, 6), (1024, 1), (7, 3), (3, 3)]:
         sizes = [rank_batch(n, world, r) for r in range(world)]
@@ -149,3 +149,27 @@ def test_time_first_run_masks_nothing_and_resumes_bitwise(tmp, monkeypatch, caps
     monkeypatch.undo()
     run(tmp, "time-first-resume", extra, "configs/noise_robust_imf.yaml")
     assert metrics(tmp, "time-first-resume")[-1] == metrics(tmp, "time-first")[-1]
+
+
+def test_write_manifest_writes_once_atomically_and_refuses_changed_files(tmp_path, monkeypatch):
+    from nrfm.data import Batch
+    from nrfm.datasets import sha256
+    from nrfm.training import write_manifest
+    monkeypatch.setenv("NRFM_DATA", str(tmp_path))
+    (tmp_path / "split.json").write_text("[0, 1]")
+    cfg = load("configs/noise_robust_imf.yaml", ["slug=test", "corruption={clean_frac: 0.5, split: split.json, "
+                                                 "ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"])
+    data = Batch(x=torch.zeros(4, 2), sigma=torch.tensor([0.0, 0.0, 1.0, 1.0]))
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    write_manifest(cfg, cache, data)
+    first = (cache / "manifest.json").read_text()
+    record = json.loads(first)
+    assert record["n"] == 4 and record["n_sigma_positive"] == 2 and list(record["files"]) == ["split.json"]
+    assert [p.name for p in cache.iterdir()] == ["manifest.json"]  # no temp file left behind
+    write_manifest(cfg, cache, data)
+    assert (cache / "manifest.json").read_text() == first  # written once
+    (tmp_path / "split.json").write_text("[0, 2]")
+    sha256.cache_clear()  # checksums are cached per process; a later build is a new process
+    with pytest.raises(ValueError, match="other versions"):
+        write_manifest(cfg, cache, data)

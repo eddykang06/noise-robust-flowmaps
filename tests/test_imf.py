@@ -8,10 +8,10 @@ u(z, r, t) = z (1 - s_r / s_t) / (t - r) and v(z, t) = z (t - (1 - t) a^2) / s_t
 import pytest
 import torch
 
-from src.data import Batch
-from src.models import MLP
-from src.objectives import imf
-from src.sampling import imf as sample
+from nrfm.data import Batch
+from nrfm.models import MLP
+from nrfm.objectives import imf
+from nrfm.sampling import imf as sample
 
 A = 0.5
 

@@ -1,14 +1,15 @@
-"""The ambient target against closed-form answers for x ~ N(0, A^2) in one dimension:
+"""The noise-robust target (src/nrfm/objectives/noise_robust.py) against closed-form answers for x ~ N(0, A^2) in one dimension:
 the clean path has z_t ~ N(0, s_t^2) with s_t^2 = (1 - t)^2 A^2 + t^2 and velocity
 E[e - x | z_t] = z_t (t - (1 - t) A^2) / s_t^2."""
 
 import pytest
 import torch
 
-from src.data import Batch
-from src.models import MLP
-from src.objectives import imf, noise_robust_imf
-from src.path import interpolate
+from nrfm.data import Batch
+from nrfm.models import MLP
+from nrfm.objectives.noise_robust import renoise
+from nrfm.objectives import imf, noise_robust_imf
+from nrfm.path import interpolate
 
 A, N = 0.5, 2_000_000
 IMF = dict(P_mean=-0.4, P_std=1.0, data_proportion=0.5, norm_p=1.0, norm_eps=0.01)
@@ -20,7 +21,7 @@ def noisy_gaussian(sigma, t, seed=0):
     x = A * torch.randn(N, 1, generator=g, dtype=torch.float64)
     y = x + sigma * torch.randn(N, 1, generator=g, dtype=torch.float64)
     e = torch.randn(N, 1, generator=g, dtype=torch.float64)
-    return noise_robust_imf.ambient_noising(y, torch.full((N,), sigma, dtype=torch.float64),
+    return renoise(y, torch.full((N,), sigma, dtype=torch.float64),
                                        torch.full((N,), t, dtype=torch.float64), e)
 
 
@@ -42,7 +43,7 @@ def test_target_is_unbiased_for_the_velocity(sigma, t):
 def test_clean_samples_reduce_to_imf():
     torch.manual_seed(0)
     x, e, t = torch.randn(64, 2), torch.randn(64, 2), torch.rand(64)
-    z, v_hat = noise_robust_imf.ambient_noising(x, torch.zeros(64), t, e)
+    z, v_hat = renoise(x, torch.zeros(64), t, e)
     assert torch.equal(z, interpolate(x, e, t)) and torch.equal(v_hat, e - x)
 
 

@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from src.config import load
+from nrfm.config import load
 
 ARGS = ["slug=test", "objective.data_proportion=0.75", "sampler.steps=[1,4]"]
 

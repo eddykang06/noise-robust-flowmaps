@@ -1,7 +1,7 @@
 # CIFAR-10: when the Gaussian assumption fails
 
 The flow map is MeanFlow (Geng et al. 2025) with its CIFAR-10 U-Net and recipe, trained with this
-repo's ambient target (`src/objectives/ambient_mf.py`): a noisy sample y = x + σ·η is used only at path
+repo's ambient target (`src/nrfm/objectives/noise_robust_mf.py`): a noisy sample y = x + σ·η is used only at path
 times t > σ/(1+σ) + 0.05, with a target whose conditional mean is the clean one only when η is Gaussian with the σ it is told. The loss
 keeps MeanFlow's adaptive weighting (`norm_p` 0.75), so its optimum is a loss-weighted mean rather than that conditional mean
 (see "Where the settings come from"). These runs test what happens when the
@@ -44,7 +44,7 @@ How the controls are matched:
   at different scales. Runs 6 and 7 apply the Laplace and uniform quantiles to the same uniforms as
   run 4, so they differ from run 4 only in the noise distribution. Run 10 adds exactly run 9's noise.
 - **Blur.** σ_px = 0.8, a normalised 7×7 kernel (2⌈3·0.8⌉+1, covering ±3.75σ, so 0.02% of the
-  Gaussian's mass falls outside it), reflect padding, applied separably (`src/corrupt.py: blur`).
+  Gaussian's mass falls outside it), reflect padding, applied separably (`src/nrfm/corrupt.py: blur`).
 - **Run 1** is run 4's config with `data.keep_noisy: false`. It trains on exactly the 5,000 clean
   images of the shared split.
 - **Run 8** trains the blurred images at σ = 0 (as clean). **Run 9** trains blurred + noise at the
@@ -57,7 +57,7 @@ Run 2 again with Improved MeanFlow (iMF; Geng et al. 2025, arXiv 2512.02012) in 
 network, objective and optimizer, from its official code (github.com/Lyy-iiis/imeanflow, commit bf60cd7,
 `configs/default.py` and the iMF-B/2 `configs/train_config.yml`), with plain squared error (`norm_p` 0) instead
 of iMF's adaptive weight (1.0; user decision). Every image is clean and the objective is plain iMF
-(`src/objectives/imf.py`), so no sample is masked or reweighted: each sample's loss enters the batch mean
+(`src/nrfm/objectives/imf.py`), so no sample is masked or reweighted: each sample's loss enters the batch mean
 with weight 1 (`tests/test_cifar10.py` checks this and every value below). Data, sampler, budget and
 evaluation are run 2's, except FID-10k every 5k steps instead of 10k.
 
@@ -87,11 +87,11 @@ Slug `cifar10_clean10_gauss-std0.50_known_normp0.5`; launched alone with
 `bash configs/cifar10/run_all.sh clean10_gauss-std0.50_known_normp0.5`, logging to `logs/cifar10/` like the campaign's runs.
 It runs on the 6 free GPUs of an 8 × RTX A6000 (48 GB) machine (`CUDA_VISIBLE_DEVICES=0,1,2,5,6,7 NGPU=6`, via
 `logs/launch_normp05_6gpu.sh`): the global batch of 1024 is unchanged, split 171/171/171/171/170/170 over the ranks, each
-rank's gradient weighted by its share (`src/training.py`), so the update is the same global-batch mean as on 8 ranks.
+rank's gradient weighted by its share (`src/nrfm/training.py`), so the update is the same global-batch mean as on 8 ranks.
 
 ## Run 4 naive: the level passed 0 (`clean10_gauss-std0.50_naive.yaml`)
 
-Run 4 again with the noisy images trained as clean (`data.as_clean: true`, `src/training.py`; user decision, December
+Run 4 again with the noisy images trained as clean (`data.as_clean: true`, `src/nrfm/training.py`; user decision, December
 9): the stored training set is run 4's (same fingerprint, same images, same noise), but before training every level
 is set to 0, so the objective applies no ambient correction and masks nothing, and the noisy images are flagged
 non-Gaussian so they keep the corrupted images' flips-only augmentation (as run 8's blurred images, which also train at
@@ -104,7 +104,7 @@ set's checks and `final_eval`'s references, which describe the data as built.
 
 ## Run 4 with time-first sampling (`clean10_gauss-std0.50_known_timefirst.yaml`)
 
-Run 4 again with the minibatches drawn time-first (`train.sampling: time_first`, `src/data.py`; user decision, December
+Run 4 again with the minibatches drawn time-first (`train.sampling: time_first`, `src/nrfm/data.py`; user decision, December
 8), nothing else changed (`tests/test_cifar10.py` checks that the two configs differ only in that key and the slug). Slug
 `cifar10_clean10_gauss-std0.50_known_timefirst`; launched alone with
 `bash configs/cifar10/run_all.sh clean10_gauss-std0.50_known_timefirst`. Not launched yet.
@@ -178,14 +178,14 @@ for c in clean100 clean10_only clean10_gauss-std0.25_known clean10_gauss-std0.50
 done
 
 # 1. Classifier and annotation (before runs 9 and 10)
-python -m scripts.omni_classifier train    --config configs/cifar10/classifier_blur0.8.yaml
-python -m scripts.omni_classifier annotate --config configs/cifar10/classifier_blur0.8.yaml
+python -m scripts.tools.omni_classifier train    --config configs/cifar10/classifier_blur0.8.yaml
+python -m scripts.tools.omni_classifier annotate --config configs/cifar10/classifier_blur0.8.yaml
 python -m scripts.build_dataset --config configs/cifar10/clean10_blur0.8_omni.yaml
 python -m scripts.build_dataset --config configs/cifar10/clean10_noblur-gauss-omnilevels_twin.yaml
 
 # 2. Training, then FID-50K at 1, 2, 4 steps (per run; runs 1-8 need no classifier)
 torchrun --standalone --nproc_per_node=8 -m scripts.train --config configs/cifar10/<config>.yaml
-python -m scripts.final_eval configs/cifar10/<config>.yaml   # one GPU
+python -m scripts.eval.final_eval configs/cifar10/<config>.yaml   # one GPU
 ```
 
 Records go to `runs/<slug>.jsonl`. Checkpoints go to `$NRFM_OUT/<slug>/<run_id>/`. Rerunning a command
@@ -197,13 +197,13 @@ fresh `NRFM_OUT` or delete its directory.
 
 | setting | value | source |
 |---|---|---|
-| model | MeanFlow's CIFAR-10 U-Net (EDM SongUNet, NCSN++ form, t and h embeddings), 55.9M parameters, dropout 0.2, unconditional | MF: py-meanflow `models/model_configs.py`, `models/unet.py` (vendored unchanged, `src/models/meanflow/`) |
+| model | MeanFlow's CIFAR-10 U-Net (EDM SongUNet, NCSN++ form, t and h embeddings), 55.9M parameters, dropout 0.2, unconditional | MF: py-meanflow `models/model_configs.py`, `models/unet.py` (vendored unchanged, `src/nrfm/models/meanflow/`) |
 | (t, r) sampler | v0: t, r ~ logit-normal(−2, 2), t ≥ r, r ≠ t for 75% | MF paper; `scripts/cifar10_v0.sh` |
 | loss | MeanFlow's u-target by JVP along (v̂, 1, 0), squared error summed over pixels, adaptively weighted per image | MF `models/meanflow.py`, with the ambient v̂ |
 | norm_p, norm_eps | 0.75, 1e-3: weight 1/sg(err + 1e-3)^0.75 | MF (`cifar10_v0.sh`); user decision after p = 0 diverged (below). With p > 0 the noisy samples' optimum is a loss-weighted mean, so the ambient target is no longer exactly unbiased, and noisy samples (larger errors) weigh less than clean ones. This robust weighting may also soften the heavy-tailed noise of run 6 |
 | t_margin | 0.05 | this repo |
 | optimizer | Adam (0.9, 0.999), lr 6e-4, no weight decay, 10k-step linear warm-up then constant | MF |
-| batch | 1024 global, 128 per GPU on 8 GPUs (data-parallel, `src/training.py`) | MF (8 × 128) |
+| batch | 1024 global, 128 per GPU on 8 GPUs (data-parallel, `src/nrfm/training.py`) | MF (8 × 128) |
 | budget | 80,000 steps × 1024 = 81.9M images (1,638 epochs) | user decision: 1/10 of MF's 800k iterations |
 | EMA | 0.9999 | MF code's primary EMA; the paper's 0.99995 would average over a quarter of this shorter run |
 | precision, compilation | fp32 with TF32 matmuls/convolutions, `torch.compile`, cuDNN autotuning (not bitwise reproducible) | MF (`set_float32_matmul_precision('high')`, compiled train step) |

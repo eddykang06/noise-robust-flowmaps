@@ -6,12 +6,13 @@ from dataclasses import replace
 import pytest
 import torch
 
-from src.config import load
-from src.data import Batch
-from src.objectives.imf import sample_tr
-from src.path import noise_level
-from src.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, label, loss, predict, validate
-from src.training import build_dataset
+from nrfm.config import load
+from nrfm.data import Batch
+from nrfm.objectives.imf import sample_tr
+from nrfm.objectives.noise_robust_mf import sample_tr_v0
+from nrfm.path import noise_level
+from nrfm.sigma_estimator import ESTIMATORS, PRIORS, S_MIN, fingerprint, fit, flow_schedule, label, loss, predict, validate
+from nrfm.training import build_dataset
 from tests.test_datasets import data_root  # noqa: F401  (synthetic MNIST and ImageNet files)
 
 def short(steps, every=None):
@@ -27,7 +28,9 @@ SMALL = ["slug=test", "data.n=2000", "data.dim=16", "model.dim=16",
 MAIN_RUN_IDS = {  # slug=test; changed deliberately by the corruption pipeline and the noise-robust rename
     "configs/noise_robust_imf.yaml": "noise_robust_imf-s42-df00404d", "configs/imagenet.yaml": "imf-s42-f3a3d75c",
     "configs/imf.yaml": "imf-s42-84122166", "configs/mnist.yaml": "imf-s42-f1f00261",
-    "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9"}
+    "configs/fmd.yaml": "noise_robust_imf-s42-fa67dde9", "configs/cifar10_imf.yaml": "noise_robust_imf-s42-c350a6f9",
+    "configs/hagen.yaml": "noise_robust_mf-s42-78fb5177", "configs/cifar10.yaml": "noise_robust_mf-s42-c1ad01be"}
+
 BEFORE_RENAME = {"configs/noise_robust_imf.yaml": "ambient_imf-s42-1ad94d6b", "configs/fmd.yaml": "ambient_imf-s42-751226d4"}
 
 
@@ -184,3 +187,14 @@ def test_keeps_the_best_weights():
     val = fit_small("sigma_estimator.lr=0.05", "sigma_estimator.ema=0.0", "sigma_estimator.max_steps=20",
                     "sigma_estimator.eval_every=2", "sigma_estimator.patience=1000")
     assert val["rms_log_err"] == min(val["evals"]) and len(set(val["evals"])) > 1
+
+
+def test_the_flow_schedule_prior_follows_meanflows_sampler():
+    """For a MeanFlow objective the prior draws t as its v0 sampler does (same RNG draws), sigma = t / (1 - t)."""
+    cfg = load("configs/cifar10.yaml", ["slug=test"])
+    o = cfg.objective
+    torch.manual_seed(0)
+    got = flow_schedule(1000, cfg, None, "cpu")
+    torch.manual_seed(0)
+    t = sample_tr_v0(1000, o["P_mean_t"], o["P_std_t"], o["P_mean_r"], o["P_std_r"], o["ratio"], "cpu")[0]
+    assert torch.equal(got, noise_level(t))

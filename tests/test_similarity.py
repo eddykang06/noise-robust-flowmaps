@@ -1,4 +1,4 @@
-"""Nearest-neighbour similarity (src/similarity.py, scripts/nn_similarity.py) on CPU, with values
+"""Nearest-neighbour similarity (src/nrfm/similarity.py, scripts/eval/nn_similarity.py) on CPU, with values
 known in closed form. DINOv2 needs its weights and a GPU, so it is checked by a separate job."""
 
 import json
@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 import torch
 
-from scripts.nn_similarity import main
-from src.datasets import mnist
-from src.similarity import load_array, nn_similarity
+from scripts.eval.nn_similarity import main
+from nrfm.datasets import mnist
+from nrfm.similarity import load_array, nn_similarity
 
 REF = torch.tensor([[1.0, 0, 0], [0, 1, 0], [1, 1, 0]])
 SAMPLES = torch.tensor([[2.0, 0, 0], [1, 2, 0], [1, 1, 1], [-1, 0, 0.1]])

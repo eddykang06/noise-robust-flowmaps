@@ -1,4 +1,4 @@
-"""FMD (src/datasets/fmd.py) on a small synthetic tree under a temporary $NRFM_DATA: two setups,
+"""FMD (src/nrfm/datasets/fmd.py) on a small synthetic tree under a temporary $NRFM_DATA: two setups,
 16 x 16 images, Poisson-Gaussian frames with known (a, b). Field 19 is absent on disk, so any read
 of the test field fails."""
 
@@ -9,9 +9,9 @@ import pytest
 import torch
 from PIL import Image
 
-from src.config import load
-from src.datasets import fmd
-from src.training import build_dataset
+from nrfm.config import load
+from nrfm.datasets import fmd
+from nrfm.training import build_dataset
 
 A, B = 0.02, 0.0005
 SETUPS = ["Confocal_MICE", "TwoPhoton_MICE"]

@@ -5,8 +5,8 @@
 
 import argparse
 
-from src.config import load
-from src.training import train
+from nrfm.config import load
+from nrfm.training import train
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--config", required=True)

@@ -16,6 +16,7 @@
 # from their checkpoints and skips finished evaluations (a finished run only re-checks its data).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"   # the nrfm package, as `pip install -e .` would
 PY=${PY:-.venv/bin/python}
 NGPU=${NGPU:-$(nvidia-smi -L | wc -l)}
 export NRFM_OUT=${NRFM_OUT:-runs/out}
@@ -36,8 +37,8 @@ CLS=configs/cifar10/classifier_blur0.8.yaml
 
 classifier() {  # alone on GPU 0; resumes its checkpoint
   say "start classifier"
-  CUDA_VISIBLE_DEVICES=0 $PY -m scripts.omni_classifier train --config $CLS >> "$LOG/classifier.log" 2>&1 &&
-  CUDA_VISIBLE_DEVICES=0 $PY -m scripts.omni_classifier annotate --config $CLS >> "$LOG/classifier.log" 2>&1 || return 1
+  CUDA_VISIBLE_DEVICES=0 $PY -m scripts.tools.omni_classifier train --config $CLS >> "$LOG/classifier.log" 2>&1 &&
+  CUDA_VISIBLE_DEVICES=0 $PY -m scripts.tools.omni_classifier annotate --config $CLS >> "$LOG/classifier.log" 2>&1 || return 1
   for c in "${LAST[@]}"; do
     CUDA_VISIBLE_DEVICES=0 $PY -m scripts.build_dataset --config configs/cifar10/$c.yaml >> "$LOG/classifier.log" 2>&1 || return 1
   done
@@ -52,7 +53,7 @@ run() {  # build and check the data, train on all GPUs, then FID-50K at 1, 2, 4 
   $PY -m torch.distributed.run --standalone --nproc_per_node=$NGPU -m scripts.train --config $c \
       >> "$LOG/$1.train.log" 2>&1 || { say "FAILED train $1"; return; }
   say "trained $1"
-  CUDA_VISIBLE_DEVICES=0 $PY -m scripts.final_eval $c >> "$LOG/$1.eval.log" 2>&1 || { say "FAILED eval $1"; return; }
+  CUDA_VISIBLE_DEVICES=0 $PY -m scripts.eval.final_eval $c >> "$LOG/$1.eval.log" 2>&1 || { say "FAILED eval $1"; return; }
   say "done $1: $(grep -E '^steps [0-9]+ omega' "$LOG/$1.eval.log" | tail -3 | cut -c1-60 | tr '\n' ';')"
 }
 

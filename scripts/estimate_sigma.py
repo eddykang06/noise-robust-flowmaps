@@ -1,11 +1,11 @@
-"""Estimate each noisy training point's sigma (src/sigma_estimator.py) and save the labels.
+"""Estimate each noisy training point's sigma (src/nrfm/sigma_estimator.py) and save the labels.
 
     python -m scripts.estimate_sigma <labels.pt> --config configs/noise_robust_imf.yaml [key=value ...]
 
 Fits the estimator on the clean points of the training set the config builds, labels the noisy
-points, saves {sigma_hat[, s], fingerprint} for the whole training set to <labels.pt> (training
-checks the fingerprint against its config's data, corruption and seed) and appends one record
-to the runs file. Train on the labels with the same config plus `data.sigma_hat=<labels.pt>`.
+points, saves {sigma_hat[, s], fingerprint, predictor} for the whole training set to <labels.pt> (training
+checks the fingerprint against its config's data, corruption and seed; `predictor` is the fitted estimator, which
+final_eval's `sigma_predictor` applies to generated samples) and appends one record to the runs file. Train on the labels with the same config plus `data.sigma_hat=<labels.pt>`.
 The true sigma of the noisy points is used only to score the labels.
 """
 
@@ -16,10 +16,10 @@ from pathlib import Path
 
 import torch
 
-from src.config import REPO, load
-from src.datasets import DATASETS
-from src.sigma_estimator import checks, fingerprint, fit, label, predict
-from src.training import build_dataset, git_state
+from nrfm.config import REPO, load
+from nrfm.datasets import DATASETS
+from nrfm.sigma_estimator import checks, fingerprint, fit, label, predict
+from nrfm.training import build_dataset, git_state
 
 parser = argparse.ArgumentParser()
 parser.add_argument("labels")
@@ -40,7 +40,8 @@ mu, s = predict(g, data, torch.arange(len(data), device=data.x.device), est, "cu
 noisy, sigma = noisy.to(mu.device), data.sigma.to(mu.device)
 out = Path(args.labels)
 out.parent.mkdir(parents=True, exist_ok=True)
-torch.save({**label(mu, s, noisy), "fingerprint": fingerprint(cfg)}, out)
+predictor = {"state": g.state_dict(), "name": est["name"], "shape": tuple(data.x.shape[1:]), "uncertainty": est["uncertainty"]}
+torch.save({**label(mu, s, noisy), "fingerprint": fingerprint(cfg), "predictor": predictor}, out)
 
 content = {"seed": cfg.seed, "data": cfg.data, "corruption": cfg.corruption, "sigma_estimator": est}
 digest = hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()[:8]

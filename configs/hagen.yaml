@@ -1,0 +1,94 @@
+# Noise-robust MeanFlow on Hagen et al. 2021 20x widefield actin (src/nrfm/datasets/hagen.py): real Poisson-Gaussian
+# noise, so corruption is none and each sample carries its sigma. 512 x 512 crops of 2048 x 2048 fields, 2 x 2-averaged
+# to 256 and cropped on demand; 80 train / 20 test fields after grouping overlapping fields. `slug` is set per run on the command line.
+# Needs `python -m scripts.prepare_data hagen` and `inception`. Budget values are placeholders until the human sets them.
+seed: 42
+out_root: $NRFM_OUT       # run directories; scripts/train.sbatch sets NRFM_OUT
+runs_dir: runs            # <slug>.jsonl evaluation records, relative to the repo root
+
+data:
+  name: hagen
+  clean_frac: 0.1         # share of the 80 train fields that give clean (high-SNR) samples, seeded; the rest noisy
+  tile: 512
+  stride: 64
+  fg_frac: 0.25           # keep a tile if at least this share of its pixels is foreground (above m0 + 3 s)
+  keep_noisy: true        # false drops noisy samples (clean-only training)
+  average: 2              # each 512 crop 2 x 2-averaged to 256 (650 nm/pixel; sigma halved)
+
+corruption:
+  clean_frac: 1.0
+  ops: []                 # the noise is in the data
+
+model:                    # MeanFlow's U-Net family for 1-channel 256 x 256 tiles (src/nrfm/models/meanflow/: ARCHS)
+  name: mf_unet_hagen256  # SongUNet, six levels 256 -> 8, attention at 16, 64 channels, 2 blocks per level
+  dropout: 0.2            # [MF]
+  augment_dim: 0          # no EDM augmentation: its pipe interpolates, which would change the noise; train.dihedral instead
+
+objective:                # MeanFlow's loss with the noise-robust target (src/nrfm/objectives/noise_robust_mf.py)
+  name: noise_robust_mf   # noisy samples train only above their level; reduces to MeanFlow at sigma = 0
+  P_mean_t: -2.0          # (t, r) sampler v0, lognorm(-2, 2) [MF]
+  P_std_t: 2.0
+  P_mean_r: -2.0
+  P_std_r: 2.0
+  ratio: 0.75             # share of samples with r != t [MF]
+  norm_p: 0.75            # MeanFlow's adaptive weight 1/sg(err + eps)^p [MF; human-approved]
+  norm_eps: 0.001         # [MF]
+  t_margin: 0.05          # noisy samples train only at t > sigma / (1 + sigma) + t_margin [repo]
+  guidance: false         # unconditional [MF]
+
+sampler:
+  name: imf
+  steps: [1, 2]           # every 10k snapshot is scored at 1 and 2 steps; final_eval.steps for the final evaluation
+  omega: 1.0
+  t_min: 0.0
+  t_max: 1.0
+  batch: 64
+
+metric:
+  name: fid               # FID etc. against the clean test tiles, Inception features
+  features: inception
+  n_samples: 2000          # snapshot scoring off the training GPU; the sweep's training runs override it to 64 in-loop
+
+final_eval:               # scripts/eval/final_eval.py; not part of run_id
+  n_samples: 1024         # the sweep's final evaluation [human]; FID at 1,024 is compared only across its runs
+  class_balanced: false   # unconditional
+  steps: [1, 2, 4, 8]
+  seeds: [42, 43, 44]     # sampling seeds: the one-seed noise floor
+  omega: [1.0]
+  interval: [0.0, 1.0]
+  reference: test         # every kept clean test tile (hagen.final_reference)
+  metrics: [fid, precision_recall, energy_distance, nn_similarity]   # energy on Inception features and pixels
+  nn_features: dinov2     # nearest-neighbour similarity to the clean training tiles, cropped chunk by chunk
+  nn_threshold: 0.95
+  nn_symmetries: true     # the training tiles in all 8 symmetries of the square (train.dihedral trains on them)
+  sigma_predictor: null   # a labels file from scripts/estimate_sigma.py (run 4's): residual sigma_hat of the samples
+
+train:                    # MeanFlow's recipe [MF] with the sweep's settings [human, 2026-12-09]
+  steps: 100000
+  batch_size: 64
+  lr: 4.0e-4              # [human]; MF: 6e-4
+  adam_b2: 0.999          # Adam (0.9, 0.999) [MF]
+  warmup_steps: 10000     # [MF]
+  ema: 0.9999             # [MF]
+  precision: tf32         # [MF]
+  deterministic: false    # [MF]
+  compile: true           # [MF]
+  dihedral: true          # a random symmetry of the square per training sample
+  log_every: 500
+  eval_every: 10000       # checkpoints (kept every 10k) and a small in-loop check; scored off the training GPU
+
+sigma_estimator:          # scripts/estimate_sigma.py only (src/nrfm/sigma_estimator.py); not in run_id
+  name: cnn
+  prior: flow_schedule
+  max_steps: 200000
+  min_steps: 5000
+  eval_every: 1000
+  patience: 20
+  min_delta: 0.01
+  batch: 64
+  lr: 1.0e-3
+  ema: 0.999
+  sigma_min: 0.01
+  sigma_max: 2.0
+  uncertainty: false
+  eval_batch: 64

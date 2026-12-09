@@ -10,7 +10,7 @@ from pathlib import Path
 
 import torch
 
-from src.training import draw, load_run, reference
+from nrfm.training import draw, load_run, reference
 
 parser = argparse.ArgumentParser()
 parser.add_argument("run_dir", type=Path)

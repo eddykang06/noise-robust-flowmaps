@@ -1,4 +1,4 @@
-"""scripts/final_eval.py and its metrics, on CPU: an untrained toy network written as a run
+"""scripts/eval/final_eval.py and its metrics, on CPU: an untrained toy network written as a run
 directory, small synthetic reference files under a temporary $NRFM_DATA, fake feature networks."""
 
 import json
@@ -10,15 +10,15 @@ import pytest
 import torch
 import yaml
 
-from scripts.final_eval import final_eval, labels, nn_references
-from src.config import kwargs, load
-from src.data import Batch
-from src.datasets import imagenet, mnist, sha256, spiral
-from src.metrics import (FEATURES, class_score, fid_scores, frechet, frechet_stats, inception_score,
-                         mean_cov, nn_scores, precision_recall)
-from src.similarity import cached_features
-from src.training import build_dataset
-from src.models import MODELS
+from scripts.eval.final_eval import final_eval, labels, nn_references
+from nrfm.config import kwargs, load
+from nrfm.data import Batch
+from nrfm.datasets import imagenet, mnist, sha256, spiral
+from nrfm.metrics import (FEATURES, class_score, energy_distance, fid_scores, frechet, frechet_stats, inception_score,
+                         mean_cov, mean_distance, nn_scores, precision_recall)
+from nrfm.similarity import cached_features
+from nrfm.training import build_dataset
+from nrfm.models import MODELS
 
 SMALL = ["final_eval.n_samples=96", "final_eval.steps=[1, 2]"]
 
@@ -69,7 +69,7 @@ def test_samples_are_saved_and_reused(run_dir, tmp_path, monkeypatch):
     final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]"])
     saved = list((run_dir / "final_eval").glob("*.pt"))
     assert len(saved) == 1
-    import scripts.final_eval as script
+    import scripts.eval.final_eval as script
     monkeypatch.setattr(script, "draw", lambda *a, **k: pytest.fail("sampled again"))
     final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/b", "final_eval.steps=[1]"])
     assert records(tmp_path, "a")[0]["metrics"] == records(tmp_path, "b")[0]["metrics"]
@@ -96,7 +96,7 @@ def test_clear_errors_without_a_final_eval_section_or_reference(run_dir, tmp_pat
 
 def test_class_balance_is_exact():
     cfg = load("configs/imagenet.yaml", ["slug=test"])
-    assert torch.equal(labels(cfg, 50_000).bincount(), torch.full((1000,), 50))
+    assert torch.equal(labels(cfg, 50_000).cpu().bincount(), torch.full((1000,), 50))
     with pytest.raises(AssertionError, match="multiple"):
         labels(cfg, 50_001)
     assert labels(load("configs/imf.yaml", ["slug=test"]), 96) is None
@@ -252,3 +252,47 @@ def test_cached_features_resume_after_a_crash_equals_an_uninterrupted_run(tmp_pa
 def test_cached_features_refuses_a_row_count_mismatch(tmp_path):
     with pytest.raises(AssertionError, match="feature rows"):
         cached_features(lambda start: iter([torch.zeros(3, 2)][start:]), "raw", tmp_path / "f.npy", 4)
+
+
+def test_energy_distance_is_about_zero_for_one_distribution():
+    gen = torch.Generator().manual_seed(0)
+    x, y = torch.randn(2000, 5, generator=gen), torch.randn(2000, 5, generator=gen)
+    assert abs(energy_distance(x, y)) < 0.02
+    assert -0.01 < energy_distance(x, x.clone()) < 0   # identical sets: exactly -2 E|X - X'| / n
+
+
+def test_energy_distance_of_a_known_shift():
+    """N(0, 1) against N(1, 1) in 1-D: 2 E|Z| - 2 E|X - X'| with Z ~ N(1, 2) and E|X - X'| = 2 / sqrt(pi)."""
+    from math import erf, exp, pi, sqrt
+    gen = torch.Generator().manual_seed(1)
+    x, y = torch.randn(4000, 1, generator=gen, dtype=torch.float64), 1 + torch.randn(4000, 1, generator=gen, dtype=torch.float64)
+    e_z = sqrt(2) * sqrt(2 / pi) * exp(-1 / 4) + (1 - 2 * 0.5 * (1 + erf(-1 / 2)))   # E|N(1, 2)|: Phi(-1/sqrt 2)
+    assert energy_distance(x, y) == pytest.approx(2 * e_z - 4 / sqrt(pi), abs=0.03)
+
+
+def test_mean_distance_does_not_depend_on_the_chunk():
+    x = torch.randn(300, 7, generator=torch.Generator().manual_seed(2))
+    assert mean_distance(x, batch=17) == pytest.approx(mean_distance(x, batch=1024), rel=1e-6)
+    assert mean_distance(x, x[:50], batch=17) == pytest.approx(mean_distance(x, x[:50]), rel=1e-6)
+
+
+def test_sampling_seeds_give_one_record_each_and_different_samples(run_dir, tmp_path):
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]", "final_eval.seeds=[1, 2]"])
+    out = records(tmp_path, "a")
+    assert [r["setting"]["seed"] for r in out] == [1, 2]
+    assert out[0]["metrics"]["wasserstein2"] != out[1]["metrics"]["wasserstein2"]
+    final_eval(run_dir, [*SMALL, f"runs_dir={tmp_path}/a", "final_eval.steps=[1]", "final_eval.seeds=[1, 2]"])
+    assert len(records(tmp_path, "a")) == 2   # rerun: each seed's setting is already recorded
+
+
+def test_a_saved_predictor_round_trips_and_reads_the_samples(tmp_path):
+    from nrfm.sigma_estimator import ESTIMATORS, load_predictor, residual_sigma, split
+    torch.manual_seed(0)
+    g = ESTIMATORS["cnn"]((1, 16, 16), False)
+    torch.save({"sigma_hat": torch.zeros(3), "predictor": {"state": g.state_dict(), "name": "cnn", "shape": (1, 16, 16),
+                                                           "uncertainty": False}}, tmp_path / "labels.pt")
+    loaded = load_predictor(tmp_path / "labels.pt", "cpu")
+    x = torch.randn(10, 1, 16, 16, generator=torch.Generator().manual_seed(1))
+    with torch.no_grad():
+        expected = split(g(x))[0].exp()
+    assert torch.allclose(residual_sigma(loaded, x, batch=3), expected)

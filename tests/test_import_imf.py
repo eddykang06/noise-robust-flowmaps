@@ -1,13 +1,13 @@
-"""scripts/import_imf.py on CPU with a small imfDiT: an official-style checkpoint (`net.` prefix, no
+"""scripts/tools/import_imf.py on CPU with a small imfDiT: an official-style checkpoint (`net.` prefix, no
 auxiliary v-head) becomes a run directory whose EMA network carries exactly those weights."""
 
 import pytest
 import torch
 
-from scripts.import_imf import import_imf
-from src.config import kwargs, load
-from src.models import MODELS
-from src.training import load_run
+from scripts.tools.import_imf import import_imf
+from nrfm.config import kwargs, load
+from nrfm.models import MODELS
+from nrfm.training import load_run
 
 SMALL = ["model.depth=2", "model.aux_head_depth=1", "model.hidden_size=64", "model.num_heads=4"]
 

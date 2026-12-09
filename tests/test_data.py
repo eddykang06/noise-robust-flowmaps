@@ -5,17 +5,17 @@ import pytest
 import torch
 from torchvision.transforms.functional import gaussian_blur
 
-from src.config import kwargs, load
-from src.corrupt import blur, corrupt
-from src.data import Batch
-from src.datasets import DATASETS
-from src.objectives import OBJECTIVES
-from src.path import bcast, interpolate
-from src.embed import basis, frame
-from src.metrics import wasserstein2
-from src.datasets.spiral import sample_clean, spiral
-from src.sigma_estimator import fingerprint
-from src.training import build_dataset, reference
+from nrfm.config import kwargs, load
+from nrfm.corrupt import blur, corrupt
+from nrfm.data import Batch
+from nrfm.datasets import DATASETS
+from nrfm.objectives import OBJECTIVES
+from nrfm.path import bcast, interpolate
+from nrfm.embed import basis, frame
+from nrfm.metrics import wasserstein2
+from nrfm.datasets.spiral import sample_clean, spiral
+from nrfm.sigma_estimator import fingerprint
+from nrfm.training import build_dataset, reference
 
 CORRUPT = ["slug=test", "corruption={clean_frac: 0.1, ops: [{name: additive, noise: gaussian, sigma: 0.3}]}"]
 
@@ -161,7 +161,7 @@ def test_data_with_its_own_noise_takes_no_ops(gen):
 
 
 def test_tf32_is_off():
-    import src.data  # noqa: F401  sets the flags on import
+    import nrfm.data  # noqa: F401  sets the flags on import
     assert not torch.backends.cuda.matmul.allow_tf32 and not torch.backends.cudnn.allow_tf32
 
 
@@ -251,14 +251,14 @@ def levels():
 def mf_sampler(sigma, batch_size=128, seed=0):
     from functools import partial
 
-    from src.data import TimeFirstSampler
-    from src.objectives.ambient_mf import times
-    from src.path import time_threshold
+    from nrfm.data import TimeFirstSampler
+    from nrfm.objectives.noise_robust_mf import times
+    from nrfm.path import time_threshold
     return TimeFirstSampler(time_threshold(sigma, T_MARGIN), batch_size, partial(times, **MF_TIMES), seed)
 
 
 def test_time_threshold_and_admissible_agree():
-    from src.path import admissible, time_threshold
+    from nrfm.path import admissible, time_threshold
     sigma, t = levels(), torch.rand(1000)
     assert torch.equal(t > time_threshold(sigma, T_MARGIN), admissible(sigma, t, T_MARGIN))
     assert (time_threshold(sigma, T_MARGIN)[sigma == 0] == -torch.inf).all()
@@ -268,8 +268,8 @@ def test_time_threshold_and_admissible_agree():
 def test_time_first_sampler_fills_every_slot_with_an_admissible_image():
     """Every (image, t) pair the sampler yields is admissible: a clean image, or a noisy one above its level;
     the times are the objective's own draws, t >= r."""
-    from src.objectives.ambient_mf import sample_tr_v0
-    from src.path import admissible
+    from nrfm.objectives.noise_robust_mf import sample_tr_v0
+    from nrfm.path import admissible
     sigma = levels()
     sampler = mf_sampler(sigma)
     g = torch.Generator().manual_seed(0)
@@ -305,7 +305,7 @@ def test_time_first_sampler_draws_uniformly_among_the_admissible_images():
 def test_time_first_sampler_walks_a_shuffled_pass_and_skips_what_is_not_admissible():
     """Within a pass every image comes up once, in a random order; a slot whose t forbids the image at the
     walk's position takes the next admissible one, and the forbidden image waits for the next pass."""
-    from src.data import TimeFirstSampler
+    from nrfm.data import TimeFirstSampler
     sigma = torch.tensor([0.0, 0.5, 0.0, 0.5, 0.5, 0.0])
     low_t = lambda n, g: (torch.full((n,), 0.2), torch.full((n,), 0.1))  # below sigma 0.5's threshold
     sampler = TimeFirstSampler(torch.where(sigma == 0, -torch.inf, 0.4), 3, low_t, seed=0)
@@ -333,7 +333,7 @@ def test_time_first_sampler_resumes_bitwise_from_its_state(tmp_path):
 
 
 def test_time_first_sampler_refuses_a_time_no_image_admits():
-    from src.data import TimeFirstSampler
+    from nrfm.data import TimeFirstSampler
     tiny = lambda n, g: (torch.full((n,), 0.01), torch.full((n,), 0.01))
     with pytest.raises(ValueError, match="no image is admissible"):
         next(TimeFirstSampler(torch.full((50,), 0.4), 4, tiny, seed=0))
@@ -344,8 +344,8 @@ def test_time_first_sampler_refuses_a_time_no_image_admits():
 def test_time_first_stream_carries_the_times_and_the_training_loop_selects_it():
     """`train.sampling: time_first` builds the stream from the objective's time sampler; the batches carry
     (t, r) and only admissible samples; `uniform` (the default) is the old stream; other objectives are refused."""
-    from src.path import admissible
-    from src.training import stream
+    from nrfm.path import admissible
+    from nrfm.training import stream
     noisy = "corruption={clean_frac: 0.25, ops: [{name: additive, noise: gaussian, sigma: 0.5}]}"
     cfg = load("configs/noise_robust_imf.yaml", ["slug=test", "data.n=2000", noisy, "train.sampling=time_first"])
     data = build_dataset(cfg)
