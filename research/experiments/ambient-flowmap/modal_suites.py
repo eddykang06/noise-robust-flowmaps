@@ -6,7 +6,7 @@ import subprocess
 
 import modal
 
-TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/iv-tree"   # claude/inverse-variance
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/main-tree"   # main at fab3050 (human-approved, 2026-12-08)
 ENV = {"NRFM_OUT": "/tmp", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4"}
 
 app = modal.App("nrfm-suites")
