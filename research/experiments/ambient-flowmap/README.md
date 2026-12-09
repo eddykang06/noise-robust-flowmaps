@@ -1,6 +1,6 @@
 ---
 status: running
-result: "MeanFlow U-Net on Hagen gives coherent cells at 5k steps (FID 76 at 2 steps). Earlier: Hagen DiT pilots failed (patch-grid samples); diagnosis: closed attention gates + EMA lag in short runs, and main's MNIST is still patch noise at 5k steps. GMM final: prediction (a) fails (adaptive 12x lower 1-step map error, noisy and clean), (b) holds on u_mse and map_mse@2."
+result: "MeanFlow U-Net on Hagen passes the learnability check: coherent cells, EMA FID 93 (1 step) / 35 (2 steps) at 20k, falling. Earlier: Hagen DiT pilots failed (patch-grid samples); diagnosis: closed attention gates + EMA lag in short runs, and main's MNIST is still patch noise at 5k steps. GMM final: prediction (a) fails (adaptive 12x lower 1-step map error, noisy and clean), (b) holds on u_mse and map_mse@2."
 ---
 
 # ambient-flowmap
@@ -50,7 +50,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - attn_scale reaches 0.017 in both.
   - Spend is about $12 of $20 (estimated from step time; billing not yet posted).
 
-**MeanFlow U-Net Hagen check (brief 2026-12-08), running.**
+**MeanFlow U-Net Hagen check (brief 2026-12-08), done at 20k.**
 - Setup: `mf_unet_hagen256` with 64 channels, 2 blocks per level, six levels and attention at 16; MF's objective and recipe; all 80 fields clean; batch 64; EMA 0.999 plus online weights; 20k steps (the $25 cap).
 - Runs: ap-ao8eowES7xNsDnRc5SHR4R stopped at 5k (my in-process scorer OOM'd); ap-ja0YkIqjpD5yWyNyXlODaw resumed it, scoring each snapshot on an L4.
 - **At 5k: coherent cells with actin fibres** (`figures/hagen-unet/samples-ema-5000.png`).
@@ -59,6 +59,14 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Against the best DiT pilot (459).
 - At 10k (`samples-ema-10000.png`): sharper cells. EMA FID 99 at 1 step and 57 at 2 steps, still falling; online FID 208 and 104, flat.
 - At 15k: EMA FID 104 at 1 step (flat since 10k) and 44 at 2 steps (still falling); online FID 146 and 81.
+- **At 20k: passes the learnability criterion** (cells with actin structure; FID falling, far below 459).
+  - EMA FID at 1 step for 5k / 10k / 15k / 20k: 147 / 99 / 104 / 93.
+  - EMA FID at 2 steps: 76 / 57 / 44 / 35.
+  - Precision / recall at 2 steps: 0.08 / 0.07 → 0.21 / 0.31.
+  - Online FID at 20k: 157 at 1 step, 59 at 2 steps.
+- **Spend over the $25 cap: about $26.80** (billing $23.94 + $2.85). I bounded the cost at $4.6/h but requested 8 CPUs and 64 GB (about $5.2/h).
+  - The memorization run was stopped unfinished.
+  - The memorization check and the 4-step evaluation need the human's OK to run.
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5).
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
