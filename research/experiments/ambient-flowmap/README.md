@@ -106,6 +106,11 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Run 2: noise_robust_mf-s42-c350d3f1, 3,414 tiles.
   - Run 3: noise_robust_mf-s42-df106348, 29,609 tiles, 26,195 of them noisy.
   - Spent at relaunch: $16.88 of $275.
+  - 10k (EMA, at 1 / 2 steps): run 2 FID 474.8 / 458.2, run 3 FID 455.5 / 431.9, precision and recall 0.
+    - EMA 0.9999 still carries about 37% of the initial weights at 10k.
+    - Online weights at 1 / 2 steps: run 2 219 / 72.5, run 3 150 / 85.7.
+    - Loss (mean of logged values over the last 5k steps): run 2 9.21, run 3 7.25.
+    - Spend $45.23.
   - Redirection (lead, relaying the human): message loss and FID at every 10k snapshot. The loss is the mean of the 10 logged single-batch values over the last 5k steps.
 - σ predictor (human "go", 2026-12-09): `--mode sigma`, ap-W9op5OLA0zEpn0hl7ElOMs, one H100. It hit the 60-min bound unconverged and saved nothing (about $4.6; estimate_sigma saves only at the end). In the smoke, the validation error was still falling fast at 2k steps. Redirection (human, brief 2026-12-09): predictor cancelled, not to be rerun or capped; runs 2 and 3's final evaluations run without residual σ̂.
   - Modal spend for the sweep app so far: $10.34 (timing, compile, smokes), plus $3.56 for suites.
