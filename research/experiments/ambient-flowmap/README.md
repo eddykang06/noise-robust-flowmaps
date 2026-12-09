@@ -86,7 +86,8 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Suites at 91772e7: CPU 219 passed; GPU 173 passed, 4 failed (all of test_similarity), wall clock 1,479 s.
   - Cause: train() turns on TF32 process-wide for Hagen and leaves it on, so after test_hagen's in-process training, test_similarity's GPU cosines were off by about 1e-4 (against a tolerance of 1e-6). Fixed in tests/conftest.py, which now restores the flags after every test.
   - Shards are now balanced by per-test seconds instead of per-file: test_training alone took 1,442 s of about 1,700, which capped the wall clock at 24 min.
-  - Suites rerunning at 274b7bc.
+  - Suites at 274b7bc (Modal): CPU 219 passed, 16 skipped; GPU 235 passed; wall clock 834 s. PR #27 open for the human's merge.
+- Step 3, smokes from 274b7bc (four runs × 1,000 steps and kill-and-resume, 1 × H100 each, about $6–7): running.
 
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
 - Before the cancel, only the sizing run ran: Modal ap-r2Fnzw3Cv8qyqHUSFzHw1g, 00:49–00:57, $0.59.
