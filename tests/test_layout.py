@@ -42,5 +42,5 @@ def test_nothing_refers_to_the_old_src_package():
 
 def test_old_locations_are_gone():
     assert all(p.name.startswith("nrfm") for p in (TOP / "src").iterdir())   # the package (and an egg-info)
-    for old in ("scripts/final_eval.py", "scripts/eval.py", "scripts/import_imf.py", "configs/cifar10"):
+    for old in ("scripts/final_eval.py", "scripts/eval.py", "scripts/import_imf.py"):   # configs/cifar10/ is the campaign
         assert not (TOP / old).exists(), old

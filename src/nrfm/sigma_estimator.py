@@ -47,9 +47,9 @@ ESTIMATORS = {"mlp": mlp, "cnn": cnn}
 
 
 def fingerprint(cfg) -> str:
-    """What a labels file must match: the training set's data (but for `sigma_hat` and
-    `keep_noisy`, which act after labelling), corruption and seed."""
-    data = {k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "keep_noisy")}
+    """What a labels file must match: the training set's data (but for `sigma_hat`,
+    `keep_noisy` and `as_clean`, which act after labelling), corruption and seed."""
+    data = {k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "keep_noisy", "as_clean")}
     content = {"data": data, "corruption": cfg.corruption, "seed": cfg.seed}
     return hashlib.sha1(json.dumps(content, sort_keys=True).encode()).hexdigest()
 

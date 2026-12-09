@@ -14,6 +14,18 @@ def noise_level(t: Tensor) -> Tensor:
     return t / (1 - t)
 
 
+def time_threshold(sigma: Tensor, t_margin: float) -> Tensor:
+    """The path time an observation at noise level sigma supervises strictly above: -inf for a clean
+    one (sigma = 0, every time), sigma / (1 + sigma) + t_margin for a noisy one (its own level plus the margin)."""
+    return torch.where(sigma == 0, -torch.inf, sigma / (1 + sigma) + t_margin)
+
+
+def admissible(sigma: Tensor, t: Tensor, t_margin: float) -> Tensor:
+    """Whether an observation at noise level sigma supervises path time t: t > `time_threshold`. The one
+    predicate the ambient objectives (their `valid`) and the time-first sampler (src/data.py) share."""
+    return (sigma == 0) | (t > sigma / (1 + sigma) + t_margin)
+
+
 def interpolate(x: Tensor, e: Tensor, t: Tensor) -> Tensor:
     t = bcast(t, x)
     return (1 - t) * x + t * e

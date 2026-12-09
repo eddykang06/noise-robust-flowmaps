@@ -20,16 +20,22 @@ from nrfm.data import Batch
 from nrfm.path import bcast, interpolate, mean_sq_err, sq_err
 
 
-def logit_normal_dist(n, P_mean, P_std, device):
-    return torch.sigmoid(torch.randn(n, device=device) * P_std + P_mean)
+def logit_normal_dist(n, P_mean, P_std, device, generator=None):
+    return torch.sigmoid(torch.randn(n, device=device, generator=generator) * P_std + P_mean)
 
 
-def sample_tr(n, P_mean, P_std, data_proportion, device):
-    """t >= r; the first `data_proportion` of the batch has r = t (flow matching)."""
-    t = logit_normal_dist(n, P_mean, P_std, device)
-    r = logit_normal_dist(n, P_mean, P_std, device)
+def fm_prefix(n, data_proportion, device):
+    """The flow-matching slots of a batch: its first `data_proportion`, which get r = t."""
+    return torch.arange(n, device=device) < int(n * data_proportion)
+
+
+def sample_tr(n, P_mean, P_std, data_proportion, device, generator=None):
+    """t >= r; the first `data_proportion` of the batch has r = t (flow matching). Draws from
+    `generator` if given, else from the global RNG."""
+    t = logit_normal_dist(n, P_mean, P_std, device, generator)
+    r = logit_normal_dist(n, P_mean, P_std, device, generator)
     t, r = torch.maximum(t, r), torch.minimum(t, r)
-    fm_mask = torch.arange(n, device=device) < int(n * data_proportion)
+    fm_mask = fm_prefix(n, data_proportion, device)
     return t, torch.where(fm_mask, t, r), fm_mask
 
 

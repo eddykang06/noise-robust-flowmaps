@@ -41,6 +41,7 @@ python -m scripts.prepare_data mnist                            # MNIST and its 
 | `configs/mnist.yaml` | MNIST, class-conditional | iMF, DiT-B/4 |
 | `configs/cifar10.yaml` | CIFAR-10 pixels, 10% clean, unconditional; clean-only with `data.keep_noisy=false` | noise-robust MF (default), MeanFlow's CIFAR-10 U-Net |
 | `configs/cifar10_imf.yaml` | the same data and corruption; Gaussian and non-Gaussian corruptions as overrides (its header) | noise-robust iMF, DiT-B/2 |
+| `configs/cifar10/` | the CIFAR-10 campaign: ten runs, the Omni classifier and variants, one per file, with `run_all.sh` (`configs/cifar10/README.md`) | noise-robust MF |
 
 The flow map is two config sections: `model` and `objective`. MeanFlow (the default) is `mf_unet` with `noise_robust_mf`
 (MeanFlow's CIFAR-10 recipe: py-meanflow's U-Net, vendored unchanged, its loss, (t, r) sampler and EDM augmentation;

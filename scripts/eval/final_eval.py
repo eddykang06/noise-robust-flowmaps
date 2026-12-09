@@ -57,13 +57,13 @@ def symmetry(x: torch.Tensor, k: int) -> torch.Tensor:
 
 def nn_references(cfg: Config, features: str) -> dict:
     """Reference features for nearest-neighbour similarity, from the training set as build_dataset
-    makes it (every row: `sigma_hat` and `keep_noisy` ignored): `clean`, the clean samples, and with a
+    makes it (every row: `sigma_hat`, `keep_noisy` and `as_clean` ignored): `clean`, the clean samples, and with a
     synthetic corruption (`corruption.ops`), `noisy_signals`, the noisy samples' signals before it.
     Features come from the dataset's `nn_features(cfg, observed, features)` if it has one (ImageNet:
     cached features of the raw images), else from its images (`to_images`) or points, CHUNK rows at a time; a lazy
     training set (rows with `crop()`, e.g. Hagen tiles) is cropped per chunk. With `final_eval.nn_symmetries`, every
     image in each of the 8 symmetries of the square (rows symmetry-major: k * len + i)."""
-    full = replace(cfg, data={**{k: v for k, v in cfg.data.items() if k != "sigma_hat"}, "keep_noisy": True})
+    full = replace(cfg, data={**{k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "as_clean")}, "keep_noisy": True})
     clean = build_dataset(full).sigma == 0
     dataset = DATASETS[cfg.data["name"]]
     observed = dataset.build(full, torch.Generator().manual_seed(cfg.seed))
