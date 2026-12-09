@@ -73,7 +73,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - Cause: about 250k DINOv2 ViT-L encodings (31k training tiles × 8 symmetries) are too slow for an L4.
     - Skipped (human): no rerun.
     - For sweep budgets: the final evaluation's nearest-neighbour step (8 symmetries of about 31k training tiles) costs about $1.5 per run on an H100.
-- PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged.
+- PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged. Main at fab3050 tested on Modal (human-approved): CPU 214 passed, 14 skipped; GPU (L4) 228 passed, 39.5 min, about $0.7.
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
 **Next.**
