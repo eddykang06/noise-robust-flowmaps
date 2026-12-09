@@ -15,8 +15,8 @@ checkpoint when spawned again.
 is (seed 42, fit on the 8 clean fields to its stopping rule) to /vol/out/sweep/sigma/labels.pt, one H100, 60 min timeout
 (about $4.6, the $5 cap); prints its metrics (held-out error, error on the noisy tiles) and sigma_hat on the real
 noisy tiles against the calibration's sigma.
-`--mode final --run n --predictor <labels.pt on the volume>`: scripts.eval.final_eval on run n's final checkpoint (the
-config's final_eval: 1,024 samples at 1, 2, 4 and 8 steps, seeds 42-44, residual sigma_hat from run 4's predictor), one
+`--mode final --run n [--predictor <labels.pt on the volume>]`: scripts.eval.final_eval on run n's final checkpoint (the
+config's final_eval: 1,024 samples at 1, 2, 4 and 8 steps, seeds 42-44; residual sigma_hat only with a predictor, none for runs 2 and 3: the human cancelled it), one
 H100; records go to /vol/out/sweep/run<n>/runs/sweep-<n>.jsonl. Resumable: recorded settings are skipped.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_sweep.py --mode timing"""
 import json
@@ -235,7 +235,7 @@ def final(run: int, predictor: str):
     vol.reload()
     run_dir = next((OUT / f"run{run}" / f"sweep-{run}").iterdir())
     subprocess.run([sys.executable, "-m", "scripts.eval.final_eval", str(run_dir),
-                    f"final_eval.sigma_predictor={predictor}"], check=True)
+                    *([f"final_eval.sigma_predictor={predictor}"] if predictor else [])], check=True)
     vol.commit()
 
 
