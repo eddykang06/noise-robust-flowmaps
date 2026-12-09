@@ -35,6 +35,7 @@ MODELS = {
     "imfDiT_XL_2": imfDiT.imfDiT_XL_2,
     "mf_unet": MFUNet,   # MeanFlow's CIFAR-10 U-Net (src/nrfm/models/meanflow/), (u, None) behind the same signature
     "mf_unet_hagen256": partial(MFUNet, arch="hagen256"),   # the same family for 1-channel 256 x 256 Hagen tiles
+    "mf_unet_hagen512": partial(MFUNet, arch="hagen512"),   # and for native 512 x 512 Hagen tiles
 }
 
 
