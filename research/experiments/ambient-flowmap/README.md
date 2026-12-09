@@ -64,7 +64,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - EMA FID at 2 steps: 76 / 57 / 44 / 35.
   - Precision / recall at 2 steps: 0.08 / 0.07 → 0.21 / 0.31.
   - Online FID at 20k: 157 at 1 step, 59 at 2 steps.
-- **Spend over the $25 cap: about $26.80** (billing $23.94 + $2.85). I bounded the cost at $4.6/h but requested 8 CPUs and 64 GB (about $5.2/h).
+- **Spend over the $25 cap: about $26.80** (billing $23.94 + $2.85). Cause: I bounded it with $4.6/h per H100, a rate measured on the earlier 4-CPU, 32 GB containers, but this launcher requested 8 CPUs and 64 GB (about $5.2/h), and I didn't check billing during the run.
   - The memorization run was stopped unfinished.
   - The memorization check and the 4-step evaluation need the human's OK to run.
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5).
