@@ -108,7 +108,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Run 3: noise_robust_mf-s42-df106348, 29,609 tiles, 26,195 of them noisy.
   - Spent at relaunch: $16.88 of $275.
   - Redirection (lead, relaying the human): message loss and FID at every 10k snapshot. The loss is the mean of the 10 logged single-batch values over the last 5k steps.
-- σ predictor (human "go", 2026-12-09): `--mode sigma`, ap-W9op5OLA0zEpn0hl7ElOMs, one H100, 60-min bound (about $4.6). Running.
+- σ predictor (human "go", 2026-12-09): `--mode sigma`, ap-W9op5OLA0zEpn0hl7ElOMs, one H100. It hit the 60-min bound unconverged and saved nothing (about $4.6; estimate_sigma saves only at the end). In the smoke, the validation error was still falling fast at 2k steps.
   - Modal spend for the sweep app so far: $10.34 (timing, compile, smokes), plus $3.56 for suites.
 
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
@@ -122,6 +122,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - PR #23 merged (GPU suite 211 passed at defbf9e). Main now has MeanFlow as `noise_robust_mf` (#24, 8ca4149). New MeanFlow runs use it; the pilot branch claude/hagen-meanflow's `meanflow` objective is superseded (kept as the pilot's record). PR #22 was closed without merging (2026-12-08, no comment); the exact form stays on claude/inverse-variance.
 
 **Needs you.**
+- The σ predictor: rerun to its stopping rule with a 3 h bound (about $14; projected sweep total about $254 of $275), or cap sigma_estimator.max_steps? Final residual σ̂ for every run, and run 4, need it.
 - The MNIST positive-control timescale: 30k steps at fp32 is about $16 on Modal. Our pipeline has no verified from-scratch pixel success.
 - The fourth GMM arm, exact inverse variance on claude/gmm-exact-iv 7407ece (CPU suite 62152520: 187 passed): about $5.7, plus $0.5 for its GPU tests.
 
