@@ -49,6 +49,8 @@ def build_dataset(cfg: Config) -> Batch:
     estimated sigma in place of the true one; clean points keep 0. With `data.naive`, every point gets sigma 0 (noisy
     ones trained as if clean; all are kept). A stored corruption gets a
     `manifest.json` recording how it was built (`write_manifest`)."""
+    if cfg.data.get("naive") and cfg.data.get("sigma_hat"):
+        raise ValueError("data.naive sets every sigma to 0: it does not take data.sigma_hat")
     gen = torch.Generator().manual_seed(cfg.seed)
     dataset = DATASETS[cfg.data["name"]]
     cache = None if dataset.ON_DEVICE else root() / cfg.data["name"] / "observed" / fingerprint(cfg)[:12]
@@ -64,8 +66,6 @@ def build_dataset(cfg: Config) -> Batch:
                              "sigma with this config's data, corruption and seed")
         data = replace(data, sigma=sigma_hat.to(data.sigma))
     if cfg.data.get("naive"):   # noisy samples trained as if clean (sigma 0): the naive baseline
-        if cfg.data.get("sigma_hat"):
-            raise ValueError("data.naive sets every sigma to 0: it does not take data.sigma_hat")
         return replace(data, sigma=torch.zeros_like(data.sigma))
     return data if cfg.data["keep_noisy"] else data[data.sigma == 0]
 
