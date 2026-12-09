@@ -251,7 +251,7 @@ def train(cfg: Config):
         step, elapsed = state["step"], state["elapsed"]
         torch.cuda.set_rng_state((state["rngs"][rank] if "rngs" in state else state["rng"]).cpu())
         if "cpu_rngs" in state or "cpu_rng" in state:   # the CPU RNG draws an off-device dataset's batches
-            torch.set_rng_state(state["cpu_rngs"][rank] if "cpu_rngs" in state else state["cpu_rng"])
+            torch.set_rng_state((state["cpu_rngs"][rank] if "cpu_rngs" in state else state["cpu_rng"]).cpu())
         if rank == 0:
             print(f"resumed {run_dir} at step {step}")
 
