@@ -71,7 +71,8 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - The memorization run was stopped unfinished.
   - The memorization check (approved 2026-12-08, one L4, about $0.3) timed out at 45 min with no result, about $0.8.
     - Cause: about 250k DINOv2 ViT-L encodings (31k training tiles × 8 symmetries) are too slow for an L4.
-    - An H100 rerun (about $1.5) awaits approval.
+    - Skipped (human): no rerun.
+    - For sweep budgets: the final evaluation's nearest-neighbour step (8 symmetries of about 31k training tiles) costs about $1.5 per run on an H100.
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged.
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
