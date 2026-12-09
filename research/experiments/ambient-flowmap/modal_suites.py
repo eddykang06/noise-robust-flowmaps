@@ -58,8 +58,19 @@ def numbers():
     return subprocess.run(["python", "-c", NUMBERS], cwd="/repo", capture_output=True, text=True).stdout
 
 
+@app.function(image=image, gpu="L4", cpu=4, memory=16384, timeout=30 * 60)
+def only(tests: str):
+    """Selected tests on one L4 with full tracebacks (diagnosing failures)."""
+    out = subprocess.run(f"git log -1 --oneline && python -m pytest -q -rfE --tb=long {tests}", shell=True, cwd="/repo",
+                         capture_output=True, text=True)
+    return out.stdout[-30000:] + out.stderr[-3000:]
+
+
 @app.local_entrypoint()
-def main(numbers_only: bool = False):
+def main(numbers_only: bool = False, tests: str = ""):
+    if tests:
+        print(only.remote(tests))
+        return
     if numbers_only:
         print(numbers.remote())
         return
