@@ -23,3 +23,15 @@ def pytest_collection_modifyitems(items):
 @pytest.fixture
 def gen():
     return lambda seed: torch.Generator().manual_seed(seed)
+
+
+@pytest.fixture(autouse=True)
+def torch_flags():
+    """train() sets process-wide flags (TF32, determinism, cuDNN benchmark) for its run; restore them so a test that
+    trains in-process does not change the precision of later tests (e.g. test_similarity's GPU matmuls)."""
+    flags = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32, torch.backends.cudnn.benchmark,
+             torch.are_deterministic_algorithms_enabled())
+    yield
+    (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32, torch.backends.cudnn.benchmark,
+     deterministic) = flags
+    torch.use_deterministic_algorithms(deterministic)
