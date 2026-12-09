@@ -6,21 +6,23 @@ are grouped, and groups go whole to one split: a seeded TEST_FIELDS test fields,
 never read by `build`. `data.clean_frac` of the train fields (seeded by the run's seed) give clean samples, the others
 noisy ones; `data.keep_noisy: false` drops the noisy.
 
-Transform: the low exposure is z ~ a Poisson(.) + N(., .) in counts, (a, b) fit pooled over train fields from
-var(low - prediction) against the prediction, where per field low ~ alpha high + beta (least squares on 8 x 8-binned
+Calibration (`calibration`, per run): fit on the run's clean fields only (a seeded `data.clean_frac` of the train
+fields), from their paired exposures; no exposure of another train field and no test field is read for it, so every run
+with the same seed and clean_frac shares it. Transform: the low exposure is z ~ a Poisson(.) + N(., .) in counts, (a, b)
+fit pooled over the clean fields from var(low - prediction) against the prediction, where per field low ~ alpha high + beta (least squares on 8 x 8-binned
 means of the brighter half). A clean sample is GAT(alpha high + beta), a noisy one GAT(low), with the generalized
-Anscombe transform GAT(z) = (2 / a) sqrt(max(a z + 3a^2/8 + b, 0)) (noise ~ N(0, 1)); one global affine map, fit once
-on the clean train fields (their 0.5th and 99.5th GAT percentiles to -1 and 1), puts every sample at unit scale. So a
+Anscombe transform GAT(z) = (2 / a) sqrt(max(a z + 3a^2/8 + b, 0)) (noise ~ N(0, 1)); one global affine map, fit on the
+clean fields (their 0.5th and 99.5th GAT percentiles to -1 and 1), puts every sample at unit scale. So a
 noisy sample has sigma = 2 / (hi - lo), a clean one 0. Below the camera offset (a z + b < 0) the GAT is clipped at 0.
 
 Tiles: `data.tile` squares at `data.stride`; a tile is kept if at least `data.fg_frac` of its pixels are foreground,
 judged on the tile's own image. Clean: above m0 + 3 s, m0 the mode and s 1.4826 x the median deviation below it of
-the clean train pixels. Noisy: after a NOISY_SMOOTH x NOISY_SMOOTH mean, above the threshold that gives the same
-foreground-pixel share on the paired train fields (calibration only; training never sees a noisy tile's pair), so
+the clean fields' pixels. Noisy: after a NOISY_SMOOTH x NOISY_SMOOTH mean, above the threshold that gives the same
+foreground-pixel share on the clean fields' low exposures, so
 noisy and clean tiles of a field agree on keep/drop for 96-98% of tiles at f = 10-50% (job 62074471). The kept tiles are not materialized: `build` returns a
 `Tiles` set that crops them from the transformed fields when moved to a device; the 8 dihedral symmetries come from
 `train.dihedral`. With `corruption.ops: []`, as the noise is in the data, no corruption cache or manifest is written.
-`final_eval`'s nearest-neighbour references, which read a training set's `x`, are not supported here yet.
+Test fields (references) are calibrated with the run's fit, each with its own rescale.
 """
 
 import json
@@ -110,37 +112,13 @@ def mode_mad(v: np.ndarray) -> tuple[float, float]:
 
 
 def assemble():
-    """The TIFFs -> <root>/hagen/{clean,noisy}.npy uint16 [field, H, W] and meta.json (split, rescale, noise fit,
-    affine map, foreground cuts; written last)."""
+    """The TIFFs -> <root>/hagen/{clean,noisy}.npy uint16 [field, H, W] and meta.json (the split; written last).
+    Calibration is per run, from its clean fields only (`calibration`)."""
     d = root() / "hagen"
     high, low = pages(d / "raw" / FILES["clean"]), pages(d / "raw" / FILES["noisy"])
     groups = overlap_groups(high)
     train, test = split(groups)
-    rescale = []
-    for h, l in zip(high.astype(np.float64), low.astype(np.float64)):
-        bh, bl = bin8(h), bin8(l)
-        bright = bh > np.median(bh)
-        rescale.append([float(v) for v in np.polyfit(bh[bright], bl[bright], 1)])
-    means, variances = [], []
-    for k in train:
-        pred = rescale[k][0] * high[k].astype(np.float64) + rescale[k][1]
-        res = low[k] - pred
-        edges = np.quantile(pred, np.linspace(0, 1, 65))
-        idx = np.clip(np.searchsorted(edges, pred, side="right") - 1, 0, 63).ravel()
-        cnt = np.bincount(idx, minlength=64)
-        ok = cnt > 0
-        means.append(np.bincount(idx, pred.ravel(), 64)[ok] / cnt[ok])
-        variances.append(np.bincount(idx, (res ** 2).ravel(), 64)[ok] / cnt[ok])
-    a, b = (float(v) for v in np.polyfit(np.concatenate(means), np.concatenate(variances), 1))
-    meta = {"groups": groups, "train": train, "test": test, "rescale": rescale, "a": a, "b": b}
-    f = np.concatenate([gat(rescale[k][0] * high[k].astype(np.float64) + rescale[k][1], a, b)[::4, ::4].ravel()
-                        for k in train])
-    meta["lo"], meta["hi"] = (float(q) for q in np.quantile(f, [0.005, 0.995]))
-    clean = [transform(high[k], k, "clean", meta) for k in train]
-    m0, s = mode_mad(np.concatenate([x[::4, ::4].ravel() for x in clean]))
-    share = float(np.mean([(x > m0 + 3 * s).mean() for x in clean]))
-    smoothed = np.concatenate([observed(transform(low[k], k, "noisy", meta), "noisy")[::4, ::4].ravel() for k in train])
-    meta["cut"] = {"clean": m0 + 3 * s, "noisy": float(np.quantile(smoothed, 1 - share))}
+    meta = {"groups": groups, "train": train, "test": test}
     np.save(d / "clean.npy", high)
     np.save(d / "noisy.npy", low)
     (d / "meta.json").write_text(json.dumps(meta, indent=1))
@@ -152,13 +130,63 @@ def load():
     return np.load(d / "clean.npy", mmap_mode="r"), np.load(d / "noisy.npy", mmap_mode="r"), meta
 
 
-def transform(counts: np.ndarray, field: int, kind: str, meta: dict) -> np.ndarray:
+def clean_fields(meta: dict, cfg: Config) -> list[int]:
+    """The train fields that give clean samples: a seeded `data.clean_frac` of them (the run's seed), as `build` draws."""
+    train = meta["train"]
+    order = [train[i] for i in torch.randperm(len(train), generator=torch.Generator().manual_seed(cfg.seed))]
+    return sorted(order[:round(cfg.data["clean_frac"] * len(train))])
+
+
+def fit_rescale(high: np.ndarray, low: np.ndarray) -> list[float]:
+    """low ~ alpha high + beta for one field's pair: least squares on 8 x 8-binned means of the brighter half."""
+    bh, bl = bin8(high.astype(np.float64)), bin8(low.astype(np.float64))
+    bright = bh > np.median(bh)
+    return [float(v) for v in np.polyfit(bh[bright], bl[bright], 1)]
+
+
+_CALIBRATIONS = {}
+
+
+def calibration(cfg: Config) -> dict:
+    """The transform's parameters, fit on the run's clean fields only (their paired exposures; no other field is
+    read): per-field rescale, the noise fit (a, b), the affine map (lo, hi) and the foreground cuts. The same for
+    every run with the same seed and clean_frac (cached). Test fields' rescale is added when their tiles are built."""
+    key = (str(root()), cfg.seed, cfg.data["clean_frac"])
+    if key in _CALIBRATIONS:
+        return _CALIBRATIONS[key]
+    high, low, meta = load()
+    clean = clean_fields(meta, cfg)
+    cal = {"rescale": {k: fit_rescale(np.asarray(high[k]), np.asarray(low[k])) for k in clean}}
+    means, variances = [], []
+    for k in clean:
+        pred = cal["rescale"][k][0] * high[k].astype(np.float64) + cal["rescale"][k][1]
+        res = low[k] - pred
+        edges = np.quantile(pred, np.linspace(0, 1, 65))
+        idx = np.clip(np.searchsorted(edges, pred, side="right") - 1, 0, 63).ravel()
+        cnt = np.bincount(idx, minlength=64)
+        ok = cnt > 0
+        means.append(np.bincount(idx, pred.ravel(), 64)[ok] / cnt[ok])
+        variances.append(np.bincount(idx, (res ** 2).ravel(), 64)[ok] / cnt[ok])
+    cal["a"], cal["b"] = (float(v) for v in np.polyfit(np.concatenate(means), np.concatenate(variances), 1))
+    f = np.concatenate([gat(cal["rescale"][k][0] * high[k].astype(np.float64) + cal["rescale"][k][1], cal["a"],
+                            cal["b"])[::4, ::4].ravel() for k in clean])
+    cal["lo"], cal["hi"] = (float(q) for q in np.quantile(f, [0.005, 0.995]))
+    images = [transform(high[k], k, "clean", cal) for k in clean]
+    m0, s = mode_mad(np.concatenate([x[::4, ::4].ravel() for x in images]))
+    share = float(np.mean([(x > m0 + 3 * s).mean() for x in images]))
+    smoothed = np.concatenate([observed(transform(low[k], k, "noisy", cal), "noisy")[::4, ::4].ravel() for k in clean])
+    cal["cut"] = {"clean": m0 + 3 * s, "noisy": float(np.quantile(smoothed, 1 - share))}
+    _CALIBRATIONS[key] = cal
+    return cal
+
+
+def transform(counts: np.ndarray, field: int, kind: str, cal: dict) -> np.ndarray:
     """One field's counts -> the model's float32 values: GAT (clean: of its expected low exposure), then the map."""
     z = counts.astype(np.float64)
     if kind == "clean":
-        z = meta["rescale"][field][0] * z + meta["rescale"][field][1]
-    f = gat(z, meta["a"], meta["b"])
-    return (2 * (f - meta["lo"]) / (meta["hi"] - meta["lo"]) - 1).astype(np.float32)
+        z = cal["rescale"][field][0] * z + cal["rescale"][field][1]
+    f = gat(z, cal["a"], cal["b"])
+    return (2 * (f - cal["lo"]) / (cal["hi"] - cal["lo"]) - 1).astype(np.float32)
 
 
 def observed(x: np.ndarray, kind: str) -> np.ndarray:
@@ -166,9 +194,9 @@ def observed(x: np.ndarray, kind: str) -> np.ndarray:
     return ndimage.uniform_filter(x, NOISY_SMOOTH) if kind == "noisy" else x
 
 
-def positions(x: np.ndarray, kind: str, meta: dict, tile: int, stride: int, fg_frac: float) -> np.ndarray:
+def positions(x: np.ndarray, kind: str, cal: dict, tile: int, stride: int, fg_frac: float) -> np.ndarray:
     """(row, col) of the tiles of one transformed image kept by the foreground test."""
-    fg = observed(x, kind) > meta["cut"][kind]
+    fg = observed(x, kind) > cal["cut"][kind]
     c = np.pad(fg.astype(np.int64).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     rows = np.arange(0, x.shape[0] - tile + 1, stride)
     cols = np.arange(0, x.shape[1] - tile + 1, stride)
@@ -213,27 +241,34 @@ class Tiles:
         return self.crop().to(device)
 
 
-def tiles_of(fields: list[int], kind: str, counts: np.ndarray, meta: dict, cfg: Config, sigma: float) -> Tiles:
-    """Kept tiles of transformed fields; `sigma` is the per-pixel noise level of the field (data.average divides it:
-    an f x f mean of white Gaussian noise has sigma / f). The filter and stride act on the `tile` crop."""
+def tiles_of(fields: list[int], kind: str, cfg: Config, sigma: float) -> Tiles:
+    """Kept tiles of transformed fields (the run's calibration); `sigma` is the per-pixel noise level of the field
+    (data.average divides it: an f x f mean of white Gaussian noise has sigma / f). The filter and stride act on the
+    `tile` crop. Clean fields not yet calibrated (test fields) get their rescale from their own pair here."""
     tile, stride, fg, f = cfg.data["tile"], cfg.data["stride"], cfg.data["fg_frac"], cfg.data.get("average", 1)
-    images = [transform(np.asarray(counts[k]), k, kind, meta) for k in fields]
+    high, low, _ = load()
+    cal = calibration(cfg)
+    if kind == "clean":
+        for k in fields:
+            if k not in cal["rescale"]:
+                cal["rescale"][k] = fit_rescale(np.asarray(high[k]), np.asarray(low[k]))
+    images = [transform(np.asarray((high if kind == "clean" else low)[k]), k, kind, cal) for k in fields]
     pos = [np.c_[np.full(len(p), n), p] for n, p in
-           enumerate(positions(x, kind, meta, tile, stride, fg) for x in images)]
+           enumerate(positions(x, kind, cal, tile, stride, fg) for x in images)]
     pos = np.concatenate(pos) if pos else np.zeros((0, 3), np.int64)
     return Tiles(fields=torch.from_numpy(np.stack(images)[:, None]), pos=torch.from_numpy(pos).long(),
                  sigma=torch.full((len(pos),), sigma / f), size=tile, average=f)
 
 
 def build(cfg: Config, gen: torch.Generator) -> Tiles:
-    high, low, meta = load()
-    train = meta["train"]
-    order = [train[i] for i in torch.randperm(len(train), generator=gen)]
-    k = round(cfg.data["clean_frac"] * len(train))
-    clean, noisy = sorted(order[:k]), sorted(order[k:])
-    parts = [tiles_of(clean, "clean", high, meta, cfg, 0.0)]
+    """The run's clean fields (clean tiles) and its other train fields (noisy tiles, sigma 2 / (hi - lo))."""
+    _, _, meta = load()
+    clean = clean_fields(meta, cfg)
+    noisy = sorted(set(meta["train"]) - set(clean))
+    cal = calibration(cfg)
+    parts = [tiles_of(clean, "clean", cfg, 0.0)]
     if noisy:
-        parts.append(tiles_of(noisy, "noisy", low, meta, cfg, 2 / (meta["hi"] - meta["lo"])))
+        parts.append(tiles_of(noisy, "noisy", cfg, 2 / (cal["hi"] - cal["lo"])))
     offset = torch.tensor([0, *[len(p.fields) for p in parts[:-1]]]).cumsum(0)
     pos = torch.cat([p.pos + torch.tensor([o, 0, 0]) for p, o in zip(parts, offset)])
     return Tiles(fields=torch.cat([p.fields for p in parts]), pos=pos, sigma=torch.cat([p.sigma for p in parts]),
@@ -242,8 +277,7 @@ def build(cfg: Config, gen: torch.Generator) -> Tiles:
 
 def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
     """`n` seeded kept tiles of the clean test fields."""
-    high, _, meta = load()
-    test = tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
+    test = tiles_of(load()[2]["test"], "clean", cfg, 0.0)
     assert n <= len(test), f"metric.n_samples above the {len(test)} test tiles"
     return test[torch.randperm(len(test), generator=gen)[:n]].crop()
 
@@ -252,8 +286,7 @@ def final_reference(cfg: Config) -> dict:
     """Every kept clean test tile (the test fields' crops, `data.average` applied), as images (`view`, for pixel
     metrics) and on the metric classifier's features, cropped CHUNK tiles at a time."""
     from nrfm.metrics import FEATURES, mean_cov
-    high, _, meta = load()
-    test = tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
+    test = tiles_of(load()[2]["test"], "clean", cfg, 0.0)
     view = torch.cat([to_images(test[rows].crop().x) for rows in torch.arange(len(test)).split(CHUNK)])
     feats = torch.cat([FEATURES[cfg.metric["features"]](v)[0].cpu() for v in view.split(CHUNK)])
     mu, sigma = mean_cov(feats)
