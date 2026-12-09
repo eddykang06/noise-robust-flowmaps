@@ -87,9 +87,11 @@ def test_split_keeps_overlapping_fields_together(meta):
     assert (0 in meta["train"]) == (1 in meta["train"])
 
 
-def test_the_map_puts_clean_train_percentiles_at_plus_minus_one(data_root, meta):
-    high = hagen.load()[0]
-    x = np.concatenate([hagen.transform(np.asarray(high[k]), k, "clean", meta)[::4, ::4].ravel() for k in meta["train"]])
+def test_the_map_puts_the_clean_fields_percentiles_at_plus_minus_one(data_root, meta):
+    cfg = config()
+    high, cal = hagen.load()[0], hagen.calibration(cfg)
+    x = np.concatenate([hagen.transform(np.asarray(high[k]), k, "clean", cal)[::4, ::4].ravel()
+                        for k in hagen.clean_fields(meta, cfg)])
     assert np.allclose(np.quantile(x, [0.005, 0.995]), [-1, 1], atol=0.02)
 
 
@@ -97,29 +99,64 @@ def test_tile_counts_and_the_filter_rule(data_root, meta):
     every = build_dataset(config("data.fg_frac=0", "data.clean_frac=1.0"))
     per = ((SIZE - TILE) // STRIDE + 1) ** 2
     assert len(every) == 80 * per
-    high = hagen.load()[0]
+    high, cal = hagen.load()[0], hagen.calibration(config("data.clean_frac=1.0"))
     k = meta["train"][0]
-    x = hagen.transform(np.asarray(high[k]), k, "clean", meta)
-    kept = hagen.positions(x, "clean", meta, TILE, STRIDE, 0.25)
+    x = hagen.transform(np.asarray(high[k]), k, "clean", cal)
+    kept = hagen.positions(x, "clean", cal, TILE, STRIDE, 0.25)
     brute = [(i, j) for i in range(0, SIZE - TILE + 1, STRIDE) for j in range(0, SIZE - TILE + 1, STRIDE)
-             if (x[i:i + TILE, j:j + TILE] > meta["cut"]["clean"]).mean() >= 0.25]
+             if (x[i:i + TILE, j:j + TILE] > cal["cut"]["clean"]).mean() >= 0.25]
     assert [tuple(p) for p in kept.tolist()] == brute
 
 
 def test_crops_equal_explicit_slices(data_root, meta):
     data = build_dataset(config("data.clean_frac=1.0"))
-    high = hagen.load()[0]
+    high, cal = hagen.load()[0], hagen.calibration(config("data.clean_frac=1.0"))
     batch = data[torch.arange(0, len(data), max(len(data) // 7, 1))].crop()
     order = sorted(meta["train"])   # clean_frac 1: every train field is clean, in sorted order
     for x, (f, i, j) in zip(batch.x, data[torch.arange(0, len(data), max(len(data) // 7, 1))].pos.tolist()):
         k = order[f]
-        assert torch.equal(x[0], torch.from_numpy(hagen.transform(np.asarray(high[k]), k, "clean", meta))[i:i + TILE, j:j + TILE])
+        assert torch.equal(x[0], torch.from_numpy(hagen.transform(np.asarray(high[k]), k, "clean", cal))[i:i + TILE, j:j + TILE])
+
+
+class Reads:
+    """An array that records which fields (first index) are read."""
+    def __init__(self, a, seen):
+        self.a, self.seen = a, seen
+
+    def __getitem__(self, k):
+        self.seen.add(int(k))
+        return self.a[k]
+
+    def __len__(self):
+        return len(self.a)
+
+
+def test_a_run_reads_only_its_clean_fields_high_exposures_and_no_test_field(data_root, meta, monkeypatch):
+    """Calibration and the training set read the high exposure only of the run's clean fields, the low exposure only
+    of train fields (clean: calibration; others: training), and nothing of the test fields."""
+    high, low, _ = hagen.load()
+    seen = {"high": set(), "low": set()}
+    monkeypatch.setattr(hagen, "load", lambda: (Reads(high, seen["high"]), Reads(low, seen["low"]), meta))
+    monkeypatch.setattr(hagen, "_CALIBRATIONS", {})
+    cfg = config()
+    build_dataset(cfg)
+    assert seen["high"] == set(hagen.clean_fields(meta, cfg)) and len(seen["high"]) == 8
+    assert seen["low"] <= set(meta["train"]) and not (seen["high"] | seen["low"]) & set(meta["test"])
+
+
+def test_runs_with_the_same_clean_fields_share_one_calibration(data_root, monkeypatch):
+    monkeypatch.setattr(hagen, "_CALIBRATIONS", {})
+    a, b = hagen.calibration(config()), hagen.calibration(config("data.keep_noisy=false"))
+    assert a is b
+    other = hagen.calibration(config("data.clean_frac=0.2"))
+    assert other["a"] != a["a"] and other["lo"] != a["lo"]
 
 
 def test_sigma_labels_split_and_keep_noisy(data_root, meta):
     data = build_dataset(config())
     noisy = data.sigma > 0
-    assert torch.allclose(data.sigma[noisy], torch.tensor(2 / (meta["hi"] - meta["lo"])))
+    cal = hagen.calibration(config())
+    assert torch.allclose(data.sigma[noisy], torch.tensor(2 / (cal["hi"] - cal["lo"])))
     assert len(torch.unique(data.pos[~noisy, 0])) <= 8 and len(torch.unique(data.pos[noisy, 0])) <= 72
     clean_only = build_dataset(config("data.keep_noisy=false"))
     assert len(clean_only) == int((~noisy).sum()) and (clean_only.sigma == 0).all()
@@ -234,13 +271,67 @@ def test_final_eval_scores_hagen_end_to_end(data_root, tmp_path, monkeypatch):
     run.mkdir()
     (run / "config.yaml").write_text(yaml.safe_dump(asdict(cfg)))
     torch.save({"ema": net.state_dict(), "step": 3}, run / "ckpt.pt")
-    final_eval_script.final_eval(run, ["final_eval.n_samples=16", "final_eval.steps=[1]", "final_eval.nn_features=raw"])
+    from nrfm.sigma_estimator import ESTIMATORS
+    g = ESTIMATORS["cnn"]((1, TILE, TILE), False)
+    torch.save({"predictor": {"state": g.state_dict(), "name": "cnn", "shape": (1, TILE, TILE), "uncertainty": False}},
+               tmp_path / "labels.pt")
+    final_eval_script.final_eval(run, ["final_eval.n_samples=16", "final_eval.steps=[1]", "final_eval.seeds=[42]",
+                                       "final_eval.nn_features=raw", f"final_eval.sigma_predictor={tmp_path / 'labels.pt'}"])
     record = json.loads((tmp_path / "test.jsonl").read_text().splitlines()[-1])
-    high, _, meta = hagen.load()
-    test = hagen.tiles_of(meta["test"], "clean", high, meta, cfg, 0.0)
+    test = hagen.tiles_of(hagen.load()[2]["test"], "clean", cfg, 0.0)
     assert record["reference"]["split"] == "test" and record["reference"]["tiles"] == len(test)
     assert np.isfinite(record["metrics"]["fid"]) and 0 <= record["metrics"]["nn_clean_above"] <= 1
     m = record["metrics"]
     assert all(np.isfinite(m[k]) for k in ("energy_features", "energy_pixels", "precision", "recall"))
+    assert m["residual_sigma_median"] > 0 and len(np.load(record["arrays"])["residual_sigma"]) == 16
     index = np.load(record["arrays"])["nn_clean_index"]
     assert len(index) == 16 and index.max() < 8 * len(clean_slices())
+
+
+def test_the_naive_switch_trains_every_tile_as_clean(data_root):
+    robust, naive = build_dataset(config()), build_dataset(config("data.naive=true"))
+    assert (robust.sigma > 0).any() and (naive.sigma == 0).all()
+    assert torch.equal(naive.pos, robust.pos) and len(naive) == len(robust)
+    with pytest.raises(ValueError, match="naive"):
+        build_dataset(config("data.naive=true", "data.sigma_hat=labels.pt"))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_estimate_sigma_on_hagen_saves_labels_and_a_predictor(data_root, tmp_path):
+    """Algorithm 2 on Hagen: the estimator fit on the clean fields labels the noisy tiles, and its predictor is saved."""
+    import subprocess
+    import sys
+    from nrfm.sigma_estimator import load_predictor, residual_sigma
+    labels = tmp_path / "labels.pt"
+    subprocess.run([sys.executable, "-m", "scripts.estimate_sigma", str(labels), "--config", "configs/hagen.yaml",
+                    *SMALL, f"runs_dir={tmp_path}"], check=True)
+    saved = torch.load(labels)
+    data = build_dataset(config(f"data.sigma_hat={labels}"))
+    assert ((data.sigma > 0) == (build_dataset(config()).sigma > 0)).all() and (data.sigma[data.sigma > 0] > 0).all()
+    g = load_predictor(labels, "cuda")
+    assert residual_sigma(g, torch.zeros(4, 1, TILE, TILE)).shape == (4,) and saved["predictor"]["name"] == "cnn"
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_an_interrupted_hagen_run_resumes_bitwise(data_root, tmp_path, monkeypatch):
+    """Hagen's batches come from the CPU RNG (its tiles live off the device): a run interrupted at its first checkpoint
+    and resumed ends bitwise where an uninterrupted one does."""
+    from nrfm.training import train
+    monkeypatch.setitem(FEATURES, "inception", lambda images: (images.flatten(1).float()[:, :6], images.new_ones(len(images), 2).float() / 2))
+    extra = ["train.steps=4", "train.eval_every=2", "train.log_every=1", "train.compile=false", "train.deterministic=true",
+             "train.batch_size=4", "metric.n_samples=4", "sampler.steps=[1]", "sampler.batch=4"]
+    run = lambda name: train(config(f"slug={name}", f"out_root={tmp_path}/{name}", f"runs_dir={tmp_path}", *extra))
+    run("whole")
+    real_save = torch.save
+    def save_then_interrupt(obj, path):
+        real_save(obj, path)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(torch, "save", save_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run("resumed")
+    monkeypatch.setattr(torch, "save", real_save)
+    run("resumed")
+    ckpts = {n: torch.load(next((tmp_path / n).rglob("ckpt.pt")), map_location="cpu") for n in ("whole", "resumed")}
+    assert ckpts["whole"]["step"] == ckpts["resumed"]["step"] == 4
+    for part in ("net", "ema"):
+        assert all(torch.equal(ckpts["whole"][part][k], ckpts["resumed"][part][k]) for k in ckpts["whole"][part])

@@ -11,7 +11,9 @@ samples are saved under <run_dir>/final_eval/ before scoring and reused, so a fa
 does not repeat the sampling; per-sample arrays a metric returns (tensors) are saved beside them
 and named in the record (`arrays`).
 
-`nn_similarity` compares the samples on `nn_features` with the training set (`nn_references`).
+`nn_similarity` compares the samples on `nn_features` with the training set (`nn_references`). `seeds` (default: the
+run's seed) repeats every setting with each sampling seed's noise; `sigma_predictor` (a labels file from
+scripts/estimate_sigma.py) adds the noise level its estimator reads in the samples (`residual_sigma_*`).
 
     python -m scripts.eval.final_eval <run_dir> [key=value ...]   # overrides of the run's config
     python -m scripts.eval.final_eval <config.yaml> [key=value ...]   # the run that config (and overrides) trains
@@ -31,6 +33,7 @@ from nrfm.config import REPO, Config, load, override
 from nrfm.data import DEVICE
 from nrfm.datasets import DATASETS
 from nrfm.metrics import FINAL, IS_SPLIT, PR_K, final_features
+from nrfm.sigma_estimator import load_predictor, residual_sigma
 from nrfm.similarity import NN_FEATURES
 from nrfm.training import build_dataset, draw, git_state, load_run
 
@@ -97,47 +100,52 @@ def final_eval(run_dir: Path, overrides: list[str] = ()):
     if "nn_similarity" in fe["metrics"]:
         ref["nn"] = {"features": fe["nn_features"], "threshold": fe["nn_threshold"],
                      "references": nn_references(cfg, fe["nn_features"])}
-    eps = torch.randn((n, *ref["shape"]), generator=torch.Generator().manual_seed(cfg.seed)).to(DEVICE)
+    predictor = load_predictor(fe["sigma_predictor"], DEVICE) if fe.get("sigma_predictor") else None
     y = labels(cfg, n)
     sampler = {k: v for k, v in cfg.sampler.items() if k not in ("steps", "omega", "batch")}
     evaluator = {"metrics": fe["metrics"], "features": cfg.metric.get("features"), "is_split": IS_SPLIT, "pr_k": PR_K,
-                 "nn_features": fe.get("nn_features"), "nn_threshold": fe.get("nn_threshold")}
+                 "nn_features": fe.get("nn_features"), "nn_threshold": fe.get("nn_threshold"),
+                 "sigma_predictor": fe.get("sigma_predictor")}
     runs_file = REPO / cfg.runs_dir / f"{cfg.slug}.jsonl"
     runs_file.parent.mkdir(parents=True, exist_ok=True)
     done = [json.loads(line) for line in runs_file.read_text().splitlines()] if runs_file.exists() else []
-    for steps in fe["steps"]:
-        for omega in fe["omega"]:
-            key = {"kind": "final_eval", "run_id": trained.run_id, "checkpoint_step": step,
-                   "setting": {"steps": steps, "omega": omega, "sampler": sampler, "n_samples": n,
-                               "class_balanced": fe["class_balanced"], "seed": cfg.seed},
-                   "reference": ref["source"], "evaluator": evaluator}
-            if any(all(r.get(k) == v for k, v in key.items()) for r in done):
-                print(f"steps {steps} omega {omega}: already recorded, skipped", flush=True)
-                continue
-            start = time.time()
-            saved = run_dir / "final_eval" / (hashlib.sha1(json.dumps(key["setting"], sort_keys=True).encode()).hexdigest()[:12] + ".pt")
-            if saved.exists():
-                x = torch.load(saved)
-            else:
-                x = draw(net, cfg, eps, steps, y, omega).cpu()
-                saved.parent.mkdir(exist_ok=True)
-                torch.save(x, saved)
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-            view, feats, probs = final_features(cfg, x)
-            metrics = {}
-            for name in fe["metrics"]:
-                metrics |= FINAL[name](view, feats, probs, y, ref)
-            arrays = {k: metrics.pop(k).numpy() for k in [k for k, v in metrics.items() if torch.is_tensor(v)]}
-            record = {**key, "slug": cfg.slug, **git_state(), "wall_clock_s": round(time.time() - start, 1),
-                      "metrics": metrics, "config": asdict(cfg)}
-            if arrays:
-                np.savez(saved.with_name(saved.stem + "-arrays.npz"), **arrays)
-                record["arrays"] = str(saved.with_name(saved.stem + "-arrays.npz"))
-            with open(runs_file, "a") as f:
-                f.write(json.dumps(record) + "\n")
-            done.append(record)
-            print(f"steps {steps} omega {omega} " + " ".join(f"{k} {v:.5f}" for k, v in metrics.items()), flush=True)
+    for seed, steps, omega in [(s, k, w) for s in fe.get("seeds", [cfg.seed]) for k in fe["steps"] for w in fe["omega"]]:
+        eps = torch.randn((n, *ref["shape"]), generator=torch.Generator().manual_seed(seed)).to(DEVICE)
+        key = {"kind": "final_eval", "run_id": trained.run_id, "checkpoint_step": step,
+               "setting": {"steps": steps, "omega": omega, "sampler": sampler, "n_samples": n,
+                           "class_balanced": fe["class_balanced"], "seed": seed},
+               "reference": ref["source"], "evaluator": evaluator}
+        if any(all(r.get(k) == v for k, v in key.items()) for r in done):
+            print(f"seed {seed} steps {steps} omega {omega}: already recorded, skipped", flush=True)
+            continue
+        start = time.time()
+        saved = run_dir / "final_eval" / (hashlib.sha1(json.dumps(key["setting"], sort_keys=True).encode()).hexdigest()[:12] + ".pt")
+        if saved.exists():
+            x = torch.load(saved)
+        else:
+            x = draw(net, cfg, eps, steps, y, omega).cpu()
+            saved.parent.mkdir(exist_ok=True)
+            torch.save(x, saved)
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        view, feats, probs = final_features(cfg, x)
+        metrics = {}
+        for name in fe["metrics"]:
+            metrics |= FINAL[name](view, feats, probs, y, ref)
+        if predictor is not None:   # the noise level the sigma estimator reads in the samples
+            sigma_hat = residual_sigma(predictor, x)
+            metrics |= {"residual_sigma_median": float(sigma_hat.median()), "residual_sigma_mean": float(sigma_hat.mean()),
+                        "residual_sigma": sigma_hat}
+        arrays = {k: metrics.pop(k).numpy() for k in [k for k, v in metrics.items() if torch.is_tensor(v)]}
+        record = {**key, "slug": cfg.slug, **git_state(), "wall_clock_s": round(time.time() - start, 1),
+                  "metrics": metrics, "config": asdict(cfg)}
+        if arrays:
+            np.savez(saved.with_name(saved.stem + "-arrays.npz"), **arrays)
+            record["arrays"] = str(saved.with_name(saved.stem + "-arrays.npz"))
+        with open(runs_file, "a") as f:
+            f.write(json.dumps(record) + "\n")
+        done.append(record)
+        print(f"seed {seed} steps {steps} omega {omega} " + " ".join(f"{k} {v:.5f}" for k, v in metrics.items()), flush=True)
 
 
 if __name__ == "__main__":

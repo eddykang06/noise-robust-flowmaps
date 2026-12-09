@@ -110,6 +110,22 @@ def predict(g: nn.Module, data: Batch, idx: torch.Tensor, est: dict, device, noi
     return torch.cat(mus), None if ss[0] is None else torch.cat(ss)
 
 
+def load_predictor(path, device) -> nn.Module:
+    """The estimator a labels file from scripts/estimate_sigma.py saved (`predictor`), ready to apply."""
+    p = torch.load(path, map_location="cpu")["predictor"]
+    g = ESTIMATORS[p["name"]](tuple(p["shape"]), p["uncertainty"])
+    g.load_state_dict(p["state"])
+    return g.to(device).eval()
+
+
+@torch.no_grad()
+def residual_sigma(g: nn.Module, x: torch.Tensor, batch: int = 256) -> torch.Tensor:
+    """sigma_hat = exp(mu) of samples x (model space, the estimator's input), `batch` at a time: the noise level the
+    estimator reads in them (0 for clean data, up to its training floor)."""
+    device = next(g.parameters()).device
+    return torch.cat([split(g(c.to(device).float()))[0].exp().cpu() for c in x.split(batch)])
+
+
 def checks(mu: torch.Tensor, s, sigma: torch.Tensor) -> dict:
     """RMS error of log sigma_hat and, with uncertainty, the fraction with sigma < sigma_hat e^{2s}."""
     out = {"rms_log_err": (mu - sigma.log()).square().mean().sqrt().item()}
