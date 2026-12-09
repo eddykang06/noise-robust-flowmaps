@@ -76,6 +76,12 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged. Main at fab3050 tested on Modal (human-approved): CPU 214 passed, 14 skipped; GPU (L4) 228 passed, 39.5 min, about $0.7.
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
+**Hagen four-run sweep (brief 2026-12-09): steps 1–3, then stop for the human's go.**
+- Step 1, data loading on an H100 (4 CPUs, 32 GB; data_timing.py, run 3's 30,981 tiles, batch 64): not a bottleneck.
+  - Real 0.7616 s/step against compute-only 0.7599 (+0.2%, under the 5% threshold).
+  - Host batch preparation 0.094 s/step, overlapped with GPU work; GPU utilisation 99.5% in both.
+  - So the CPU crop path and the 4 CPU / 32 GB container stay. 100k steps take about 21 h, about $97 per run.
+
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
 - Before the cancel, only the sizing run ran: Modal ap-r2Fnzw3Cv8qyqHUSFzHw1g, 00:49–00:57, $0.59.
   - `mf_unet_hagen512` (width 64, 2 blocks, seven levels, attention at 16), batch 16: 0.63 s/step over steps 100–300.
