@@ -64,9 +64,12 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - EMA FID at 2 steps: 76 / 57 / 44 / 35.
   - Precision / recall at 2 steps: 0.08 / 0.07 → 0.21 / 0.31.
   - Online FID at 20k: 157 at 1 step, 59 at 2 steps.
-- **Spend over the $25 cap: about $26.80** (billing $23.94 + $2.85). Cause: I bounded it with $4.6/h per H100, a rate measured on the earlier 4-CPU, 32 GB containers, but this launcher requested 8 CPUs and 64 GB (about $5.2/h), and I didn't check billing during the run.
+  - **4 steps at 20k** (EMA, same noise; human-approved): FID 30.3, precision 0.22, recall 0.44, against 35.4 / 0.21 / 0.31 at 2 steps and 93.4 / 0.02 / 0.08 at 1 step. The 1- and 2-step values reproduce the earlier scores exactly.
+    - Grid: `samples-ema-20000.png`, with a 4-step row.
+    - Full-resolution tiles: `tiles-20000/{real,s1,s2,s4}-NN.png`.
+- **Spend over the $25 cap: $27.03** (billing $23.94 + $3.09, including the 4-step evaluation, about $0.2, and the stopped memorization run). Cause: I bounded it with $4.6/h per H100, a rate measured on the earlier 4-CPU, 32 GB containers, but this launcher requested 8 CPUs and 64 GB (about $5.2/h), and I didn't check billing during the run.
   - The memorization run was stopped unfinished.
-  - The memorization check and the 4-step evaluation need the human's OK to run.
+  - The memorization check is held for the human's OK.
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5).
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
