@@ -62,7 +62,8 @@ Order:
    configs/hagen.yaml. Tests for each; CPU and GPU suites pass (GPU suite on Modal, about $0.7). The human merges.
 3. Before launch, from main: a 2k-step smoke of each run (crash, NaN, tile counts, the 8 clean fields identical across
    runs), and a kill-and-resume test, since a run near 21 h is close to Modal's 24 h function limit.
-4. Launch runs 2 and 3 on Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
+Steps 1-3 now (human: "launch all the checks and data loading fix runs first"); then report and stop.
+4. Only after the human's go-ahead: launch runs 2 and 3 on Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
    --time 4-00:00:00, resuming from checkpoints). If an O2 run has not started within 12 h, report it before
    moving it.
 Compute: Modal cap $275 total for this sweep, including the GPU suite, scoring and final evaluation (human-approved
