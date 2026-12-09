@@ -14,6 +14,7 @@ from src.path import bcast, interpolate
 from src.embed import basis, frame
 from src.metrics import wasserstein2
 from src.datasets.spiral import sample_clean, spiral
+from src.sigma_estimator import fingerprint
 from src.training import build_dataset, reference
 
 CORRUPT = ["slug=test", "corruption={clean_frac: 0.1, ops: [{name: additive, noise: gaussian, sigma: 0.3}]}"]
@@ -44,6 +45,19 @@ def test_clean_only_keeps_exactly_the_clean_samples():
     d = build_dataset(cfg)
     clean = build_dataset(replace(cfg, data={**cfg.data, "keep_noisy": False}))
     assert torch.equal(clean.x, d.x[d.sigma == 0]) and (clean.sigma == 0).all()
+
+
+def test_as_clean_drops_the_noisy_samples_level_and_keeps_their_data():
+    """`data.as_clean`: the same stored set (same fingerprint, same x), every sigma 0, the noisy samples flagged
+    non-Gaussian (so they keep the corrupted samples' augmentation); absent, nothing changes."""
+    cfg = load("configs/imf.yaml", CORRUPT)
+    d = build_dataset(cfg)
+    naive = build_dataset(replace(cfg, data={**cfg.data, "as_clean": True}))
+    assert fingerprint(replace(cfg, data={**cfg.data, "as_clean": True})) == fingerprint(cfg)
+    assert torch.equal(naive.x, d.x) and (naive.sigma == 0).all() and (d.sigma > 0).any()
+    assert torch.equal(naive.nongaussian, d.sigma > 0)
+    assert d.nongaussian is None or not d.nongaussian.any()
+    assert build_dataset(replace(cfg, data={**cfg.data, "as_clean": False})).sigma.equal(d.sigma)
 
 
 def additive(clean_frac, **op):
@@ -218,3 +232,131 @@ def test_corruption_keeps_the_posterior_and_labels(gen):
     batch = Batch(x=torch.zeros(1000, 4), sigma=torch.zeros(1000), cond=torch.arange(1000), x_std=torch.rand(1000, 4))
     out = corrupt(batch, additive(0.5, noise="gaussian", sigma=0.5), gen(0))
     assert out.x_std is batch.x_std and out.cond is batch.cond and not torch.equal(out.x, batch.x)
+
+
+# --- time-first sampling -------------------------------------------------------------------------
+
+T_MARGIN = 0.05
+MF_TIMES = dict(P_mean_t=-2.0, P_std_t=2.0, P_mean_r=-2.0, P_std_r=2.0, ratio=0.75)  # MeanFlow's CIFAR-10 sampler
+
+
+def levels():
+    """1,000 images: 10% clean, 80% at sigma 0.5 and 10% at their own level (blur annotations), as a mix."""
+    sigma = torch.full((1000,), 0.5)
+    sigma[::10] = 0.0
+    sigma[5::10] = torch.linspace(0.1, 3.0, 100)
+    return sigma
+
+
+def mf_sampler(sigma, batch_size=128, seed=0):
+    from functools import partial
+
+    from src.data import TimeFirstSampler
+    from src.objectives.ambient_mf import times
+    from src.path import time_threshold
+    return TimeFirstSampler(time_threshold(sigma, T_MARGIN), batch_size, partial(times, **MF_TIMES), seed)
+
+
+def test_time_threshold_and_admissible_agree():
+    from src.path import admissible, time_threshold
+    sigma, t = levels(), torch.rand(1000)
+    assert torch.equal(t > time_threshold(sigma, T_MARGIN), admissible(sigma, t, T_MARGIN))
+    assert (time_threshold(sigma, T_MARGIN)[sigma == 0] == -torch.inf).all()
+    assert torch.allclose(time_threshold(torch.tensor([0.5]), T_MARGIN), torch.tensor([0.5 / 1.5 + T_MARGIN]))
+
+
+def test_time_first_sampler_fills_every_slot_with_an_admissible_image():
+    """Every (image, t) pair the sampler yields is admissible: a clean image, or a noisy one above its level;
+    the times are the objective's own draws, t >= r."""
+    from src.objectives.ambient_mf import sample_tr_v0
+    from src.path import admissible
+    sigma = levels()
+    sampler = mf_sampler(sigma)
+    g = torch.Generator().manual_seed(0)
+    torch.randint(2 ** 62, (1,), generator=g)  # the first pass's seed
+    t_ref, r_ref = sample_tr_v0(128, *MF_TIMES.values(), "cpu", g)
+    index, t, r = next(sampler)
+    assert torch.equal(t, t_ref) and torch.equal(r, r_ref)  # the time sampler is unchanged
+    for _ in range(300):
+        assert admissible(sigma[index], t, T_MARGIN).all() and (t >= r).all()
+        assert index.dtype == torch.long and index.shape == t.shape == (128,)
+        index, t, r = next(sampler)
+
+
+def test_time_first_sampler_draws_uniformly_among_the_admissible_images():
+    """Over time: at a t every image is admissible at, images are uniform over the dataset (the clean
+    10% get 10% of the draws); below the sigma-0.5 images' threshold none of them appears; clean images
+    are drawn equally often."""
+    sigma = levels()
+    sampler = mf_sampler(sigma, batch_size=256, seed=1)
+    draws = [next(sampler)[:2] for _ in range(1500)]
+    index, t = torch.cat([d[0] for d in draws]), torch.cat([d[1] for d in draws])
+    high = t > 0.85  # above every threshold but sigma > 3.9: all 1,000 images admissible
+    assert abs((sigma[index[high]] == 0).float().mean() - 0.1) < 0.02 and high.sum() > 20_000
+    low = t < 0.5 / 1.5 + T_MARGIN
+    assert not (sigma[index[low]] == 0.5).any() and low.sum() > 100_000
+    counts = torch.bincount(index, minlength=1000).float()
+    clean = counts[sigma == 0]
+    assert clean.min() > 0.8 * clean.mean() and clean.max() < 1.2 * clean.mean()  # ~2,000 each
+    half = counts[sigma == 0.5]
+    assert half.min() > 0.5 * half.mean() and half.max() < 1.5 * half.mean()
+
+
+def test_time_first_sampler_walks_a_shuffled_pass_and_skips_what_is_not_admissible():
+    """Within a pass every image comes up once, in a random order; a slot whose t forbids the image at the
+    walk's position takes the next admissible one, and the forbidden image waits for the next pass."""
+    from src.data import TimeFirstSampler
+    sigma = torch.tensor([0.0, 0.5, 0.0, 0.5, 0.5, 0.0])
+    low_t = lambda n, g: (torch.full((n,), 0.2), torch.full((n,), 0.1))  # below sigma 0.5's threshold
+    sampler = TimeFirstSampler(torch.where(sigma == 0, -torch.inf, 0.4), 3, low_t, seed=0)
+    first = torch.randperm(6, generator=torch.Generator().manual_seed(sampler.pass_seed))
+    index, _, _ = next(sampler)
+    assert index.tolist() == [i for i in first.tolist() if sigma[i] == 0]  # the pass's clean images, in its order
+    assert sampler.pos == first.tolist().index(index[-1].item()) + 1  # the walk stops at the last one taken
+    seed = sampler.pass_seed
+    index, _, _ = next(sampler)  # the pass's remaining noisy images are skipped; a fresh pass gives the same three
+    assert sorted(index.tolist()) == [0, 2, 5] and sampler.pass_seed != seed
+
+
+def test_time_first_sampler_resumes_bitwise_from_its_state(tmp_path):
+    sigma = levels()
+    a = mf_sampler(sigma, seed=3)
+    for _ in range(40):
+        next(a)
+    torch.save(a.state_dict(), tmp_path / "state.pt")
+    expected = [next(a) for _ in range(30)]
+    b = mf_sampler(sigma, seed=99)
+    b.load_state_dict(torch.load(tmp_path / "state.pt"))
+    for e, got in zip(expected, (next(b) for _ in range(30))):
+        assert all(torch.equal(x, y) for x, y in zip(e, got))
+    assert set(a.state_dict()) == {"gen", "pass_seed", "pos"}
+
+
+def test_time_first_sampler_refuses_a_time_no_image_admits():
+    from src.data import TimeFirstSampler
+    tiny = lambda n, g: (torch.full((n,), 0.01), torch.full((n,), 0.01))
+    with pytest.raises(ValueError, match="no image is admissible"):
+        next(TimeFirstSampler(torch.full((50,), 0.4), 4, tiny, seed=0))
+    with pytest.raises(ValueError, match="no images"):
+        TimeFirstSampler(torch.zeros(0), 4, tiny, seed=0)
+
+
+def test_time_first_stream_carries_the_times_and_the_training_loop_selects_it():
+    """`train.sampling: time_first` builds the stream from the objective's time sampler; the batches carry
+    (t, r) and only admissible samples; `uniform` (the default) is the old stream; other objectives are refused."""
+    from src.path import admissible
+    from src.training import stream
+    noisy = "corruption={clean_frac: 0.25, ops: [{name: additive, noise: gaussian, sigma: 0.5}]}"
+    cfg = load("configs/noise_robust_imf.yaml", ["slug=test", "data.n=2000", noisy, "train.sampling=time_first"])
+    data = build_dataset(cfg)
+    minibatches, sampler = stream(cfg, data, 64, rank=0)
+    batch = next(minibatches)
+    assert sampler is not None and batch.t.shape == batch.r.shape == (64,) and len(batch) == 64
+    assert admissible(batch.sigma, batch.t, cfg.objective["t_margin"]).all()
+    assert (batch.sigma > 0).any()  # noisy samples do take part, at admissible times
+    minibatches, sampler = stream(load("configs/noise_robust_imf.yaml", ["slug=test", "data.n=2000", noisy]), data, 64, 0)
+    assert sampler is None and next(minibatches).t is None
+    with pytest.raises(ValueError, match="time sampler"):
+        stream(load("configs/imf.yaml", ["slug=test", "data.n=2000", "train.sampling=time_first"]), data, 64, 0)
+    with pytest.raises(ValueError, match="uniform or time_first"):
+        stream(load("configs/imf.yaml", ["slug=test", "data.n=2000", "train.sampling=omni"]), data, 64, 0)

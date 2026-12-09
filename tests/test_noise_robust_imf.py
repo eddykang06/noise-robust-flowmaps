@@ -68,3 +68,20 @@ def test_masked_samples_keep_loss_and_gradients_finite():
     loss.backward()
     assert 0 < logs["valid"] < 0.5 and torch.isfinite(loss)
     assert all(torch.isfinite(p.grad).all() for p in net.parameters() if p.grad is not None)
+
+
+def test_loss_takes_the_batchs_times_when_set():
+    """Under time-first sampling the batch carries (t, r); the loss uses them instead of drawing its own,
+    and with admissible times nothing is masked."""
+    from dataclasses import replace
+    net = mlp()
+    batch = Batch(x=torch.randn(256, 2), sigma=torch.where(torch.arange(256) % 4 == 0, 0.0, 0.3))
+    torch.manual_seed(3)
+    ref, ref_logs = noise_robust_imf.loss(net, batch, t_margin=0.05, **IMF, **UNGUIDED)
+    torch.manual_seed(3)
+    t, r, _ = imf.sample_tr(256, IMF["P_mean"], IMF["P_std"], IMF["data_proportion"], "cpu")
+    ours, logs = noise_robust_imf.loss(net, replace(batch, t=t, r=r), t_margin=0.05, **IMF, **UNGUIDED)
+    assert torch.equal(ours, ref) and logs["valid"] == ref_logs["valid"] < 1
+    t = torch.full((256,), 0.9)
+    _, logs = noise_robust_imf.loss(net, replace(batch, t=t, r=t * 0.5), t_margin=0.05, **IMF, **UNGUIDED)
+    assert logs["valid"] == 1

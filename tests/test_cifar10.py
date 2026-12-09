@@ -14,6 +14,7 @@ from src.corrupt import QUANTILES, corrupt, save_split
 from src.data import Batch
 from src.objectives import OBJECTIVES
 from src.omni_classifier import Classifier, annotate_levels, grid, pools, summary, to_sigma
+from src.sigma_estimator import fingerprint
 
 CONFIGS = Path("configs/cifar10")
 RUNS = {  # run number in the brief -> config
@@ -22,6 +23,8 @@ RUNS = {  # run number in the brief -> config
     8: "clean10_blur0.8_naive", 9: "clean10_blur0.8_omni", 10: "clean10_noblur-gauss-omnilevels_twin"}
 IMF = "clean100_imf"  # run 2 with Improved MeanFlow's network, objective and recipe, no adaptive weight
 NORMP05 = "clean10_gauss-std0.50_known_normp0.5"  # run 4 with norm_p 0.5 instead of MeanFlow's 0.75
+TIMEFIRST = "clean10_gauss-std0.50_known_timefirst"  # run 4 with time-first sampling (nothing masked)
+NAIVE4 = "clean10_gauss-std0.50_naive"  # run 4 with the level passed 0: noisy images train as clean (data.as_clean)
 
 
 @pytest.fixture
@@ -131,19 +134,26 @@ def test_levels_give_each_sample_its_sigma(data_root, gen):
 
 # --- configs -------------------------------------------------------------------------------------
 
+TIME_FIRST_RUNS = ()  # all ten runs use the original stream (runs 9 and 10 put back before 9 ran: user decision, December 9)
+
+
 def test_slugs_are_unique_and_every_run_trains_the_same_way():
+    """One recipe for all ten runs, but for the minibatch stream: TIME_FIRST_RUNS sample time-first (src/data.py),
+    the others the old way (no `train.sampling` key: uniform images, noisy samples masked below their level)."""
     cfgs = {i: config(i) for i in RUNS}
     assert len({c.slug for c in cfgs.values()}) == len(RUNS)
     for i, c in cfgs.items():
         assert c.slug == f"cifar10_{RUNS[i]}"
-        for section in ("seed", "model", "objective", "sampler", "metric", "train", "final_eval"):
+        for section in ("seed", "model", "objective", "sampler", "metric", "final_eval"):
             assert getattr(c, section) == getattr(cfgs[4], section), (i, section)
+        assert {k: v for k, v in c.train.items() if k != "sampling"} == cfgs[4].train, i
+        assert c.train.get("sampling") == ("time_first" if i in TIME_FIRST_RUNS else None), i
 
 
 def test_every_meanflow_config_keeps_meanflows_adaptive_weight():
     """MeanFlow's CIFAR-10 norm_p (py-meanflow scripts/cifar10_v0.sh); plain squared error (0) diverged."""
     meanflow = [p for p in CONFIGS.glob("*.yaml") if p.stem not in (IMF, NORMP05)]
-    assert len(meanflow) == len(RUNS) + 1  # the ten runs and the Omni classifier
+    assert len(meanflow) == len(RUNS) + 3  # the ten runs, the Omni classifier, the time-first and the naive variants
     for path in meanflow:
         assert load(str(path)).objective["norm_p"] == 0.75, path.name
 
@@ -154,6 +164,65 @@ def test_normp05_run_is_run_4_with_a_weaker_adaptive_weight():
     assert variant.slug == f"cifar10_{NORMP05}"
     assert diff(asdict(variant), asdict(config(4))) == {"slug", "objective.norm_p"}
     assert variant.objective["norm_p"] == 0.5
+
+
+def test_timefirst_run_is_run_4_with_time_first_sampling():
+    """configs/cifar10/clean10_gauss-std0.50_known_timefirst.yaml: run 4 with `train.sampling: time_first`,
+    nothing else changed; run 4 (no `sampling` key) samples the old way."""
+    variant = load(str(CONFIGS / f"{TIMEFIRST}.yaml"))
+    assert variant.slug == f"cifar10_{TIMEFIRST}"
+    assert diff(asdict(variant), asdict(config(4))) == {"slug", "train.sampling"}
+    assert variant.train["sampling"] == "time_first" and "sampling" not in config(4).train
+
+
+def test_naive_run_is_run_4_with_the_level_passed_0():
+    """configs/cifar10/clean10_gauss-std0.50_naive.yaml: run 4 with `data.as_clean: true`, nothing else changed
+    (the original minibatch stream, no `train.sampling`); run 4 (no `as_clean` key) trains at the true level."""
+    variant = load(str(CONFIGS / f"{NAIVE4}.yaml"))
+    assert variant.slug == f"cifar10_{NAIVE4}"
+    assert diff(asdict(variant), asdict(config(4))) == {"slug", "data.as_clean"}
+    assert variant.data["as_clean"] is True and "as_clean" not in config(4).data and "sampling" not in variant.train
+    assert fingerprint(variant) == fingerprint(config(4))  # the same stored training set
+    assert variant.objective["nongaussian"] == "as_gaussian"  # the flagged samples train at their recorded level, 0
+
+
+def test_timefirst_sampler_on_run_4s_levels_masks_nothing():
+    """The sampler built as training builds it, on run 4's pattern of levels (10% clean, 90% at sigma 0.5):
+    every slot admissible, clean images alone fill the slots below the noisy images' threshold."""
+    from functools import partial
+
+    from src.data import TimeFirstSampler
+    from src.objectives import TIME_SAMPLERS
+    from src.path import admissible, time_threshold
+    cfg = load(str(CONFIGS / f"{TIMEFIRST}.yaml"))
+    o = cfg.objective
+    sigma = torch.where(torch.arange(5000) % 10 == 0, 0.0, 0.5)
+    sampler = TimeFirstSampler(time_threshold(sigma, o["t_margin"]), 128, partial(TIME_SAMPLERS[o["name"]], **kwargs(o)), 42)
+    threshold = 0.5 / 1.5 + o["t_margin"]
+    for _ in range(100):
+        index, t, r = next(sampler)
+        assert admissible(sigma[index], t, o["t_margin"]).all()
+        assert (sigma[index[t <= threshold]] == 0).all() and (t > threshold).any()
+
+
+def test_ambient_mf_takes_the_batchs_times_when_set():
+    """Under time-first sampling the batch carries (t, r); the loss uses them instead of drawing its own."""
+    from dataclasses import replace
+
+    from src.objectives.ambient_mf import sample_tr_v0
+    o = {k: v for k, v in kwargs(config(4).objective).items() if k != "augment"}
+    torch.manual_seed(0)
+    net = __import__("src.models", fromlist=["MODELS"]).MODELS["mf_unet"](dropout=0.0, augment_dim=0)
+    batch = Batch(x=torch.rand(4, 3, 32, 32) * 2 - 1, sigma=torch.tensor([0.0, 0.5, 0.0, 0.5]))
+    torch.manual_seed(1)
+    ref, ref_logs = OBJECTIVES["ambient_mf"](net, batch, **o)
+    torch.manual_seed(1)
+    t, r = sample_tr_v0(4, o["P_mean_t"], o["P_std_t"], o["P_mean_r"], o["P_std_r"], o["ratio"], "cpu")
+    ours, logs = OBJECTIVES["ambient_mf"](net, replace(batch, t=t, r=r), **o)
+    assert torch.equal(ours, ref) and logs["valid"] == ref_logs["valid"]
+    t = torch.full((4,), 0.9)
+    _, logs = OBJECTIVES["ambient_mf"](net, replace(batch, t=t, r=t / 2), **o)
+    assert logs["valid"] == 1
 
 
 def test_imf_run_is_clean100_with_imfs_network_objective_and_recipe():
@@ -223,7 +292,6 @@ def test_omni_and_its_twin_differ_only_by_the_blur():
 
 
 def test_classifier_reads_the_naive_blur_training_set():
-    from src.sigma_estimator import fingerprint
     cls, naive, omni = load(str(CONFIGS / "classifier_blur0.8.yaml")), config(8), config(9)
     assert fingerprint(cls) == fingerprint(naive) and cls.model == naive.model and cls.train == naive.train
     assert cls.classifier["annotate"]["levels"] == omni.corruption["ops"][1]["levels"]

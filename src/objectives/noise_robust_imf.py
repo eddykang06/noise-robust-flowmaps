@@ -13,7 +13,10 @@ the iMF loss, whose minimiser it leaves unchanged under plain squared error
 Expanding z_t, the target is v_hat = sqrt(1 - c) (1 + c / ((1 - t)(1 - c))) e - y, computed in that form to avoid
 cancellation at small t. Noisy samples with t <= t_n + t_margin are masked out
 (the target's variance grows as 1 / (1 - c)).
-For sigma = 0 everything reduces to iMF.
+For sigma = 0 everything reduces to iMF. Under time-first sampling (`train.sampling: time_first`,
+src/data.py `TimeFirstSampler`) the batch arrives with its times (`Batch.t`, `Batch.r`, drawn by `times`,
+iMF's sampler) and only samples admissible at them, so the objective uses those times and nothing is
+masked (`valid` is 1).
 
 Samples a non-Gaussian corruption touched (`Batch.nongaussian`: blur) are refused unless
 `nongaussian: as_gaussian`, which trains them as if their observation were Gaussian noise of their
@@ -30,9 +33,9 @@ ambient target stays unbiased; noisy samples still train only above their noise 
 import torch
 
 from src.data import Batch
-from src.objectives.imf import (adp_wt_fn, compound, cond_drop, guidance_fn, sample_cfg_interval,
+from src.objectives.imf import (adp_wt_fn, compound, cond_drop, fm_prefix, guidance_fn, sample_cfg_interval,
                                 sample_cfg_scale, sample_tr, v_cond_fn)
-from src.path import bcast, sq_err
+from src.path import admissible, bcast, sq_err
 
 
 def ambient_noising(y, sigma, t, e):
@@ -42,6 +45,14 @@ def ambient_noising(y, sigma, t, e):
     a = (1 - c).clamp_min(0).sqrt()
     z = (1 - t_) * y + t_ * a * e
     return z, a * (1 + c / ((1 - t_) * (1 - c))) * e - y
+
+
+def times(n, generator, P_mean, P_std, data_proportion, **_):
+    """The objective's (t, r) draw for the time-first sampler: iMF's `sample_tr` on the CPU from `generator`
+    (the flow-matching prefix is the batch's first `data_proportion`, as always). Takes the whole objective
+    section and ignores the rest of it."""
+    t, r, _ = sample_tr(n, P_mean, P_std, data_proportion, "cpu", generator)
+    return t, r
 
 
 def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
@@ -55,8 +66,11 @@ def loss(net, batch: Batch, P_mean: float, P_std: float, data_proportion: float,
     y, sigma = batch.x, batch.sigma
     n, device = len(y), y.device
     labels = batch.cond if guidance else torch.full((n,), net.num_classes, device=device)
-    t, r, fm_mask = sample_tr(n, P_mean, P_std, data_proportion, device)
-    valid = (sigma == 0) | (t > sigma / (1 + sigma) + t_margin)
+    if batch.t is not None:  # time-first sampling: the stream drew the times and samples admissible at them
+        t, r, fm_mask = batch.t, batch.r, fm_prefix(n, data_proportion, device)
+    else:
+        t, r, fm_mask = sample_tr(n, P_mean, P_std, data_proportion, device)
+    valid = admissible(sigma, t, t_margin)
     z, v_hat = ambient_noising(y, sigma, t, torch.randn_like(y))
     v_hat = torch.where(bcast(valid, y), v_hat, 0.0)  # masked targets may be inf; keep grads finite
 

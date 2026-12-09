@@ -107,6 +107,7 @@ def test_conditional_run_follows_the_requested_arm(tmp, name, extra, config):
     ("clean-only", [GAUSSIAN, "data.keep_noisy=false"], "configs/imf.yaml"),
     ("noise-robust-gaussian", [GAUSSIAN], "configs/noise_robust_imf.yaml"),
     ("noise-robust-uniform", [UNIFORM], "configs/noise_robust_imf.yaml"),
+    ("naive", [GAUSSIAN, "data.as_clean=true", "objective.nongaussian=as_gaussian"], "configs/noise_robust_imf.yaml"),
     ("bf16", ["train.precision=bf16"], "configs/imf.yaml"),
     ("2-D", ["data.dim=2", "model.dim=2"], "configs/imf.yaml"),
 ])
@@ -115,3 +116,36 @@ def test_arms_run(tmp, name, extra, config):
     last = metrics(tmp, name)[-1]
     assert all(math.isfinite(m) for m in last.values())
     assert ("off_plane_rms@1" in last) == ("wasserstein2_full@1" in last) == (name != "2-D")
+
+
+def test_rank_batch_splits_the_global_batch():
+    from src.training import rank_batch
+
+    for n, world in [(1024, 8), (1024, 6), (1024, 1), (7, 3), (3, 3)]:
+        sizes = [rank_batch(n, world, r) for r in range(world)]
+        assert sum(sizes) == n
+        assert max(sizes) - min(sizes) <= 1
+        assert sizes == sorted(sizes, reverse=True)
+    assert [rank_batch(1024, 6, r) for r in range(6)] == [171, 171, 171, 171, 170, 170]
+
+
+def test_time_first_run_masks_nothing_and_resumes_bitwise(tmp, monkeypatch, capsys):
+    """`train.sampling: time_first` on noisy data: every logged `valid` is 1, and a run interrupted at its
+    first checkpoint resumes (sampler state included) to the same record as an uninterrupted one."""
+    extra = [GAUSSIAN, "train.sampling=time_first", "train.steps=600", "train.eval_every=300", "train.log_every=100",
+             "metric.n_samples=1024"]
+    run(tmp, "time-first", extra, "configs/noise_robust_imf.yaml")
+    out = capsys.readouterr().out
+    assert "time_first sampling" in out and out.count("valid 1.0000") == 6 and "valid 0." not in out
+    real_save = torch.save
+
+    def save_then_interrupt(obj, path):
+        real_save(obj, path)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(torch, "save", save_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp, "time-first-resume", extra, "configs/noise_robust_imf.yaml")
+    monkeypatch.undo()
+    run(tmp, "time-first-resume", extra, "configs/noise_robust_imf.yaml")
+    assert metrics(tmp, "time-first-resume")[-1] == metrics(tmp, "time-first")[-1]

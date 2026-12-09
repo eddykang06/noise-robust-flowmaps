@@ -33,6 +33,11 @@ only the horizontal flips, which permute pixels and so leave their stored noise 
 | 9 | `clean10_blur0.8_omni` | blur 0.8 px + Gaussian at the classifier's per-image level | that level | 10 (only the blur differs), 1, 8 |
 | 10 | `clean10_noblur-gauss-omnilevels_twin` | clean originals + the same levels and the same noise draws as 9 | that level | 9 |
 
+All ten runs draw their minibatches the original way (no `train.sampling` key: images uniform, times drawn by the
+objective, noisy samples masked below their level). Runs 9 and 10 were configured time-first on December 8 and put back
+before run 9 ran (user decision, December 9), so 9 compares with 1, 4 and 8 on the sampling too, and 10 differs from 9
+only in the blur. Time-first sampling (`train.sampling: time_first`) is tried as a variant of run 4, below.
+
 How the controls are matched:
 - **Noise draws.** Every additive op has `seed: 42`. Image i's noise comes from its own generator,
   seeded by (42, i), as the quantile transform of one set of uniforms. So runs 3–5 add the same η
@@ -80,6 +85,52 @@ nothing else changed (`tests/test_cifar10.py` checks that the two configs differ
 smaller p sits between run 4 and the unbiased plain squared error (p = 0), which diverged in the first campaign.
 Slug `cifar10_clean10_gauss-std0.50_known_normp0.5`; launched alone with
 `bash configs/cifar10/run_all.sh clean10_gauss-std0.50_known_normp0.5`, logging to `logs/cifar10/` like the campaign's runs.
+It runs on the 6 free GPUs of an 8 × RTX A6000 (48 GB) machine (`CUDA_VISIBLE_DEVICES=0,1,2,5,6,7 NGPU=6`, via
+`logs/launch_normp05_6gpu.sh`): the global batch of 1024 is unchanged, split 171/171/171/171/170/170 over the ranks, each
+rank's gradient weighted by its share (`src/training.py`), so the update is the same global-batch mean as on 8 ranks.
+
+## Run 4 naive: the level passed 0 (`clean10_gauss-std0.50_naive.yaml`)
+
+Run 4 again with the noisy images trained as clean (`data.as_clean: true`, `src/training.py`; user decision, December
+9): the stored training set is run 4's (same fingerprint, same images, same noise), but before training every level
+is set to 0, so the objective applies no ambient correction and masks nothing, and the noisy images are flagged
+non-Gaussian so they keep the corrupted images' flips-only augmentation (as run 8's blurred images, which also train at
+level 0). The minibatch stream is the original one (no `train.sampling` key: images uniform, times drawn by the
+objective), not time-first. Nothing else changes (`tests/test_cifar10.py` checks that the two configs differ only in that
+key and the slug). Slug `cifar10_clean10_gauss-std0.50_naive`; launched alone with
+`bash configs/cifar10/run_all.sh clean10_gauss-std0.50_naive` on rosetta15 (8 × A100 40 GB), December 9.
+Without the key nothing changes for the other configs; the key is left out of the dataset fingerprint, the stored
+set's checks and `final_eval`'s references, which describe the data as built.
+
+## Run 4 with time-first sampling (`clean10_gauss-std0.50_known_timefirst.yaml`)
+
+Run 4 again with the minibatches drawn time-first (`train.sampling: time_first`, `src/data.py`; user decision, December
+8), nothing else changed (`tests/test_cifar10.py` checks that the two configs differ only in that key and the slug). Slug
+`cifar10_clean10_gauss-std0.50_known_timefirst`; launched alone with
+`bash configs/cifar10/run_all.sh clean10_gauss-std0.50_known_timefirst`. Not launched yet.
+
+Why: with uniform image sampling (every other run), the objective draws each sample's (t, r) after the image is
+chosen and masks a noisy image that drew a t below its level, σ/(1+σ) + 0.05 = 0.383 at σ 0.5. Under MeanFlow's
+sampler, t = max of two logit-normal(−2, 2) draws is below 0.383 with probability 0.61, so 0.9 × 0.61 = 55% of every
+batch is masked: run 4's logs show `valid` ≈ 0.45 (a clean-only run shows 1.0). The part of the path below the
+threshold, where only clean images teach, then sees ~10% of a batch (the clean images that landed there), about ten
+times fewer examples per step than in run 1, which may be why run 4 trails run 1.
+
+Time-first sampling, Ambient Omni's remedy (`pixel-diffusion/torch_utils/misc.py` `InfiniteSampler`: it draws the
+noise level first, then walks its shuffled dataset and yields the first image allowed at that level): each slot of a
+batch draws its (t, r) from the objective's own time sampler, unchanged, then takes the next image of a shuffled pass
+over the dataset that is admissible at t (a clean image, or a noisy one with t above its level plus the margin; an
+image the walk passes over because t forbids it waits for the next pass). Every slot is a usable pair (`valid` is 1),
+the time distribution is MeanFlow's, and at each t the image is uniform over those admissible at it: below 0.383 the
+batch is all clean images, above it all 50,000 take part. The sampler works from per-image levels (runs 9 and 10),
+runs one instance per rank (seed + rank) and checkpoints its state (its generator, the pass's seed and position), so
+a run resumes bitwise. Nothing changes for the other configs: without the key the stream is the old one. Runs 9 and 10
+also use it (their configs carry the key). The sampler walks the dataset in Python, about 1/P(admissible) visits per
+slot, so ~1,000 list lookups per step at 10% clean: well under a millisecond against MeanFlow's 0.6 s step.
+
+After run 1 (December 8, `logs/chain_classifier_9_10.sh`): the classifier, annotation and run-9/10 datasets, then runs
+9 and 10, through `run_all.sh classifier clean10_blur0.8_omni clean10_noblur-gauss-omnilevels_twin`, with a 6 GiB
+hold on every GPU standing throughout so none is left unclaimed while the classifier and the evaluations use one.
 
 ## Classifier for runs 9 and 10 (`classifier_blur0.8.yaml`)
 

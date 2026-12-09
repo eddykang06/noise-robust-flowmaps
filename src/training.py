@@ -7,10 +7,18 @@ and one record is appended to `<runs_dir>/<slug>.jsonl`. Rerunning the same conf
 resumes from the checkpoint. Relative paths are taken from the repository root.
 
 Launched by torchrun on several GPUs (WORLD_SIZE > 1), training is data-parallel: `train.batch_size`
-is the global batch, split evenly over the ranks; each rank draws its own minibatches and objective
-noise (seed + rank), and the gradients are averaged over the ranks before every update, so every rank
-holds the same weights. Rank 0 evaluates, checkpoints and writes the records. On one GPU nothing
+is the global batch, split over the ranks as evenly as it goes (the first `batch_size % WORLD_SIZE`
+ranks take one sample more); each rank draws its own minibatches and objective noise (seed + rank),
+and the gradients are averaged over the ranks before every update, each rank's weighted by its share
+of the global batch (so the update is the global batch's mean gradient whatever the split), so every
+rank holds the same weights. Rank 0 evaluates, checkpoints and writes the records. On one GPU nothing
 changes. A run resumes only with the world size it was checkpointed with.
+
+`train.sampling` picks the minibatch stream (src/data.py): `uniform` (the default when absent) draws
+images uniformly and the objective draws the times and masks noisy samples below their level;
+`time_first` draws each slot's times first, with the objective's own time sampler, then an image
+admissible at them, walking a shuffled pass over the dataset as Ambient Omni's sampler does, so no
+sample is masked. The sampler's state is checkpointed with the RNG states of every rank.
 """
 
 import copy
@@ -29,11 +37,12 @@ import yaml
 
 from src.config import REPO, Config, kwargs
 from src.corrupt import corrupt
-from src.data import DEVICE, Batch, batches
+from src.data import DEVICE, Batch, TimeFirstSampler, batches, time_first_batches
 from src.datasets import DATASETS, root, sha256
 from src.metrics import METRICS
 from src.models import MODELS
-from src.objectives import OBJECTIVES
+from src.objectives import OBJECTIVES, TIME_SAMPLERS
+from src.path import time_threshold
 from src.sampling import SAMPLERS
 from src.sigma_estimator import fingerprint
 
@@ -45,8 +54,11 @@ def build_dataset(cfg: Config) -> Batch:
     `corruption` section (src/corrupt.py); depends only on the data, corruption and seed (off-device
     datasets cache the corrupted x under the labels' fingerprint: a plug-in run reuses it). With
     `data.sigma_hat` (a labels file from scripts/estimate_sigma.py), noisy points take their
-    estimated sigma in place of the true one; clean points keep 0. A stored corruption gets a
-    `manifest.json` recording how it was built (`write_manifest`)."""
+    estimated sigma in place of the true one; clean points keep 0. With `data.as_clean` (default
+    false), the noisy points' level is dropped after that: they train as clean (sigma 0), flagged
+    non-Gaussian so they keep the corrupted samples' augmentation (the naive baseline, as a blurred
+    image at level 0). A stored corruption gets a `manifest.json` recording how it was built
+    (`write_manifest`)."""
     gen = torch.Generator().manual_seed(cfg.seed)
     dataset = DATASETS[cfg.data["name"]]
     cache = None if dataset.ON_DEVICE else root() / cfg.data["name"] / "observed" / fingerprint(cfg)[:12]
@@ -61,7 +73,13 @@ def build_dataset(cfg: Config) -> Batch:
             raise ValueError(f"{cfg.data['sigma_hat']} does not label this training set: estimate "
                              "sigma with this config's data, corruption and seed")
         data = replace(data, sigma=sigma_hat.to(data.sigma))
-    return data if cfg.data["keep_noisy"] else data[data.sigma == 0]
+    if not cfg.data["keep_noisy"]:
+        data = data[data.sigma == 0]
+    if cfg.data.get("as_clean", False):
+        noisy = data.sigma > 0
+        flagged = data.nongaussian if data.nongaussian is not None else torch.zeros_like(noisy)
+        data = replace(data, sigma=torch.zeros_like(data.sigma), nongaussian=flagged | noisy)
+    return data
 
 
 def write_manifest(cfg: Config, cache: Path, data: Batch):
@@ -77,7 +95,7 @@ def write_manifest(cfg: Config, cache: Path, data: Batch):
         return
     noisy = data.sigma > 0
     record = {"fingerprint": fingerprint(cfg), "seed": cfg.seed, "corruption": cfg.corruption, "files": files,
-              "data": {k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "keep_noisy")},
+              "data": {k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "keep_noisy", "as_clean")},
               "n": len(data), "n_sigma_positive": int(noisy.sum()),
               "n_nongaussian": int(data.nongaussian.sum()) if data.nongaussian is not None else 0,
               "sigma_mean_positive": data.sigma[noisy].mean().item() if noisy.any() else 0.0,
@@ -158,15 +176,37 @@ def distributed() -> tuple[int, int]:
     return dist.get_rank(), world
 
 
+def rank_batch(batch_size: int, world: int, rank: int) -> int:
+    """This rank's share of the global batch: batch_size // world, plus one for the first batch_size % world ranks."""
+    return batch_size // world + (rank < batch_size % world)
+
+
 @torch.no_grad()
-def average_gradients(net, world: int):
-    """Averages the gradients over the ranks in one flat all-reduce."""
+def average_gradients(net, share: float):
+    """Averages the gradients over the ranks in one flat all-reduce, this rank's weighted by `share`
+    (its fraction of the global batch; the shares sum to 1)."""
     grads = [p.grad for p in net.parameters() if p.grad is not None]
     flat = torch.cat([g.flatten() for g in grads])
+    flat *= share
     dist.all_reduce(flat)
-    flat /= world
     for g, part in zip(grads, flat.split([g.numel() for g in grads])):
         g.copy_(part.view_as(g))
+
+
+def stream(cfg: Config, data: Batch, batch_size: int, rank: int):
+    """This rank's minibatch stream and, under `train.sampling: time_first`, the sampler behind it
+    (None under uniform sampling): its state goes into the checkpoint."""
+    mode = cfg.train.get("sampling", "uniform")
+    if mode == "uniform":
+        return batches(data, batch_size), None
+    if mode != "time_first":
+        raise ValueError(f"train.sampling is uniform or time_first, not {mode!r}")
+    if cfg.objective["name"] not in TIME_SAMPLERS:
+        raise ValueError(f"train.sampling time_first needs an objective with a time sampler "
+                         f"({', '.join(sorted(TIME_SAMPLERS))}), not {cfg.objective['name']}")
+    times = partial(TIME_SAMPLERS[cfg.objective["name"]], **kwargs(cfg.objective))
+    sampler = TimeFirstSampler(time_threshold(data.sigma, cfg.objective["t_margin"]), batch_size, times, cfg.seed + rank)
+    return time_first_batches(data, sampler), sampler
 
 
 def train(cfg: Config):
@@ -179,8 +219,9 @@ def train(cfg: Config):
         torch.backends.cudnn.benchmark = True
     run_dir = REPO / cfg.out_root / cfg.slug / cfg.run_id
     runs_file = REPO / cfg.runs_dir / f"{cfg.slug}.jsonl"
-    if cfg.train["batch_size"] % world:
-        raise ValueError(f"train.batch_size {cfg.train['batch_size']} does not split over {world} ranks")
+    per_rank = rank_batch(cfg.train["batch_size"], world, rank)
+    if per_rank == 0:
+        raise ValueError(f"train.batch_size {cfg.train['batch_size']} is less than the {world} ranks")
     if rank == 0:
         run_dir.mkdir(parents=True, exist_ok=True)
         runs_file.parent.mkdir(parents=True, exist_ok=True)
@@ -207,6 +248,7 @@ def train(cfg: Config):
     if cfg.train["precision"] == "tf32":  # as py-meanflow's set_float32_matmul_precision('high'); src/data.py turns it off
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
 
+    minibatches, sampler = stream(cfg, data, per_rank, rank)
     step, elapsed = 0, 0.0
     ckpt = run_dir / "ckpt.pt"
     if ckpt.exists():
@@ -221,20 +263,26 @@ def train(cfg: Config):
         torch.cuda.set_rng_state((state["rngs"][rank] if "rngs" in state else state["rng"]).cpu())
         if "cpu_rngs" in state:
             torch.set_rng_state(state["cpu_rngs"][rank])
+        if sampler is not None:
+            if "samplers" not in state:
+                raise ValueError(f"{ckpt} holds no time-first sampler state: it was trained with uniform sampling")
+            sampler.load_state_dict(state["samplers"][rank])
         if rank == 0:
             print(f"resumed {run_dir} at step {step}")
 
     if rank == 0:
         print(f"run {run_dir}: {len(data)} training samples, {int((data.sigma > 0).sum())} noisy, "
-              f"{world} rank(s) of {cfg.train['batch_size'] // world}", flush=True)
-    stream, start = batches(data, cfg.train["batch_size"] // world), time.time() - elapsed
+              f"{cfg.train.get('sampling', 'uniform')} sampling, "
+              f"{world} rank(s) of {sorted({rank_batch(cfg.train['batch_size'], world, r) for r in range(world)}, reverse=True)}",
+              flush=True)
+    start = time.time() - elapsed
     while step < cfg.train["steps"]:
         with torch.autocast("cuda", dtype=dtype, enabled=dtype != torch.float32):
-            loss, logs = loss_fn(net, next(stream).to(device).resample())
+            loss, logs = loss_fn(net, next(minibatches).to(device).resample())
         opt.zero_grad(set_to_none=True)
         loss.backward()
         if world > 1:
-            average_gradients(net, world)
+            average_gradients(net, per_rank / cfg.train["batch_size"])
         opt.step()
         sched.step()
         update_ema(ema, net, cfg.train["ema"])
@@ -244,8 +292,9 @@ def train(cfg: Config):
             print(f"step {step} {time.time() - start:.0f}s loss {loss.item():.4f} "
                   + " ".join(f"{k} {v.item():.4f}" for k, v in logs.items()), flush=True)
         if (step % cfg.train["eval_every"] == 0 or step == cfg.train["steps"]) and world > 1:
-            rngs = [torch.empty(0)] * world  # every rank's RNG states, for a bitwise resume
-            dist.all_gather_object(rngs, (torch.cuda.get_rng_state(), torch.get_rng_state()))
+            states = [None] * world  # every rank's RNG and sampler states, for a bitwise resume
+            dist.all_gather_object(states, (torch.cuda.get_rng_state(), torch.get_rng_state(),
+                                            sampler.state_dict() if sampler is not None else None))
         if (step % cfg.train["eval_every"] == 0 or step == cfg.train["steps"]) and rank == 0:
             generated = samples(ema, cfg, ref)
             metrics = METRICS[cfg.metric["name"]](cfg, generated, ref)
@@ -253,8 +302,10 @@ def train(cfg: Config):
             torch.save({"net": net.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
                         "sched": sched.state_dict(), "step": step, "elapsed": elapsed,
                         "rng": torch.cuda.get_rng_state(),
-                        **({"world": world, "rngs": [r[0] for r in rngs], "cpu_rngs": [r[1] for r in rngs]}
-                           if world > 1 else {})}, ckpt)
+                        **({"world": world, "rngs": [s[0] for s in states], "cpu_rngs": [s[1] for s in states]}
+                           if world > 1 else {}),
+                        **({"samplers": [s[2] for s in states] if world > 1 else [sampler.state_dict()]}
+                           if sampler is not None else {})}, ckpt)
             record = {"run_id": cfg.run_id, "slug": cfg.slug, **git_state(),
                       "job": os.environ.get("SLURM_JOB_ID"), "seed": cfg.seed, "step": step, "world": world,
                       "wall_clock_s": round(elapsed, 1), "metrics": metrics, "config": asdict(cfg)}

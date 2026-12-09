@@ -66,7 +66,7 @@ if __name__ == "__main__":
     args = parser.parse_intermixed_args()
     cfg = load(args.config, args.overrides)
     dataset = DATASETS[cfg.data["name"]]
-    obs = build_dataset(replace(cfg, data={**cfg.data, "keep_noisy": True}))
+    obs = build_dataset(replace(cfg, data={**cfg.data, "keep_noisy": True, "as_clean": False}))  # the stored set as built
     clean = dataset.build(cfg, torch.Generator().manual_seed(cfg.seed))
     report = checks(cfg, obs, clean)
     if not cfg.data["keep_noisy"]:

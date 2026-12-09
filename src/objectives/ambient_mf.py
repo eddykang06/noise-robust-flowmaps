@@ -12,7 +12,10 @@ src/objectives/noise_robust_imf.py's `ambient_noising`, and its unbiased velocit
 E[e - x | z_t]) replaces v both in the target and as the JVP tangent. The target is linear in v given
 z_t, so it stays unbiased under plain squared error (norm_p = 0); with norm_p > 0 its minimiser is
 a loss-weighted mean. Noisy samples train only at t > sigma / (1 + sigma) + t_margin and are masked
-elsewhere (counted in the batch mean as zeros). For sigma = 0 it is MeanFlow exactly.
+elsewhere (counted in the batch mean as zeros). For sigma = 0 it is MeanFlow exactly. Under time-first
+sampling (`train.sampling: time_first`, src/data.py `TimeFirstSampler`) the batch arrives with its times
+(`Batch.t`, `Batch.r`, drawn by `times`, this same sampler) and only images admissible at them, so the
+objective uses those times and nothing is masked (`valid` is 1).
 
 Augmentation (`augment`): MeanFlow's CIFAR-10 recipe, an unlabelled horizontal flip with probability
 1/2 (its data transform), then EDM's AugmentPipe with `augment.pipe` (upstream: p 0.12, xflip 1e8,
@@ -31,20 +34,26 @@ import torch
 
 from src.data import Batch
 from src.objectives.noise_robust_imf import ambient_noising
-from src.path import bcast, sq_err
+from src.path import admissible, bcast, sq_err
 
 
-def logit_normal(n, mean, std, device):
-    return torch.sigmoid(torch.randn(n, device=device) * std + mean)
+def logit_normal(n, mean, std, device, generator=None):
+    return torch.sigmoid(torch.randn(n, device=device, generator=generator) * std + mean)
 
 
-def sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, device):
+def sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, device, generator=None):
     """Upstream `sample_two_timesteps_t_r_v0`: t, r independent logit-normals, t >= r, r = t with
-    probability 1 - ratio."""
-    t = logit_normal(n, P_mean_t, P_std_t, device)
-    r = logit_normal(n, P_mean_r, P_std_r, device)
+    probability 1 - ratio. Draws from `generator` if given, else from the global RNG."""
+    t = logit_normal(n, P_mean_t, P_std_t, device, generator)
+    r = logit_normal(n, P_mean_r, P_std_r, device, generator)
     t, r = torch.maximum(t, r), torch.minimum(t, r)
-    return t, torch.where(torch.rand(n, device=device) < 1 - ratio, t, r)
+    return t, torch.where(torch.rand(n, device=device, generator=generator) < 1 - ratio, t, r)
+
+
+def times(n, generator, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, **_):
+    """The objective's (t, r) draw for the time-first sampler: `sample_tr_v0` on the CPU from `generator`.
+    Takes the whole objective section and ignores the rest of it."""
+    return sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, "cpu", generator)
 
 
 @cache
@@ -88,8 +97,11 @@ def loss(net, batch: Batch, P_mean_t: float, P_std_t: float, P_mean_r: float, P_
     aug = None
     if augment is not None:
         y, aug = apply_augment(y, (sigma > 0) | flagged, augment["pipe"], augment["noisy"])
-    t, r = sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, device)
-    valid = (sigma == 0) | (t > sigma / (1 + sigma) + t_margin)
+    if batch.t is not None:  # time-first sampling: the stream drew the times and images admissible at them
+        t, r = batch.t, batch.r
+    else:
+        t, r = sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, device)
+    valid = admissible(sigma, t, t_margin)
     z, v_hat = ambient_noising(y, sigma, t, torch.randn_like(y))
     v_hat = torch.where(bcast(valid, y), v_hat, 0.0)  # masked targets may be inf; keep grads finite
 
