@@ -68,8 +68,10 @@ Order:
 3. Before launch, from main, on O2 (human), not Modal: a 100-step smoke of each run (human: minimize time) (crash, NaN, tile counts, the 8 clean fields identical across
    runs), and a kill-and-resume test, since a run near 21 h is close to Modal's 24 h function limit. Get them
    queued and running fast (human): one GPU each, --time 00:15:00, 2-4 CPUs, --mem from the last comparable
-   job's MaxRSS, any GPU with >= 40 GB (--gres=gpu:1,vram:40G), partitions gpu_requeue,gpu_quad,gpu so backfill
-   can place them; resume test: kill at step 50, resume, and match a straight 100-step run's state at step 100; check the start estimate
+   job's MaxRSS, an 80 GB A100 (batch 64 needs about 75 GB; the human's "no A100" was about Modal cost, not O2's GPUs),
+   partitions gpu_requeue,gpu_quad so backfill can place them; right after submitting, move them ahead of the
+   human's own pending vla jobs with `scontrol top <jobids>` (human: "move these jobs to the top of the vla
+   jobs"); if Slurm refuses, report it and change nothing else; resume test: kill at step 50, resume, and match a straight 100-step run's state at step 100; check the start estimate
    (sbatch --test-only) and report if it is more than 2 h out. Scoring stays every 10k (human); no A100.
 Steps 1-3 now (human: "launch all the checks and data loading fix runs first").
 Runs 2 and 3 are pre-approved to launch on Modal as soon as every check passes (human, 2026-12-09: "queue run 2
