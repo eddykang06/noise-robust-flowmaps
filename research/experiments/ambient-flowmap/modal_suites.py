@@ -1,15 +1,19 @@
 """A PR tree's test suites on Modal (human-approved for the inverse-variance PR, 2026-12-07, about $1-2; O2's queues
-are hours to days out): the non-GPU suite on CPU and the full suite as SHARDS round-robin shards, one L4 each in parallel, from a standalone clone with its .git
+are hours to days out): the non-GPU suite on CPU and the full suite as SHARDS shards of whole test files, one L4 each in parallel, balanced by the last run's
+per-file seconds (suite-durations.json, written each run), from a standalone clone with its .git
 (TREE, `git clone --depth 1 --branch <pr>`). Bound from the timeouts: 20 min CPU + 60 min L4 at ~$1.1/h, about $1.2.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_suites.py"""
 import subprocess
 import sys
 import time
 
+from pathlib import Path
+
 import modal
 
 TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/sweep-tree"   # claude/hagen-sweep (the sweep PR)
 SHARDS = 4
+HERE = Path(__file__).parent
 ENV = {"NRFM_OUT": "/tmp", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4"}
 
 app = modal.App("nrfm-suites")
@@ -33,29 +37,28 @@ def cpu():
 
 
 @app.function(image=image, gpu="L4", cpu=4, memory=16384, timeout=60 * 60)
-def gpu(shard: int):
-    """Every SHARDS-th collected test from `shard` (round-robin, so heavy tests spread), with per-test durations."""
-    ids = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q"], cwd="/repo", capture_output=True,
-                         text=True).stdout.splitlines()
-    ids = [i for i in ids if "::" in i][shard::SHARDS]
-    return pytest("-q -rfEs --tb=short --durations=0 " + " ".join(f"'{i}'" for i in ids))
+def gpu(files: list[str]):
+    """Whole test files (tests in a file can share module state), with the seconds each file took."""
+    out = subprocess.run(f"git log -1 --oneline && python -m pytest -q -rfEs --tb=short --durations=0 {' '.join(files)}",
+                         shell=True, cwd="/repo", capture_output=True, text=True)
+    seconds = {}
+    for line in out.stdout.splitlines():   # "12.34s call     tests/test_x.py::test_y"
+        parts = line.split()
+        if len(parts) >= 3 and parts[0].endswith("s") and "::" in parts[2]:
+            f = parts[2].split("::")[0]
+            seconds[f] = seconds.get(f, 0.0) + float(parts[0][:-1])
+    return out.stdout[-6000:] + out.stderr[-2000:], seconds
 
 
-NUMBERS = """
-from tests.test_inverse_variance import toy, excess, V_CLEAN, SIGMAS, T
-sigma, _, v_hat, v = toy(1_000_000, 0)
-print(f"t = {T}, Var(eps - x0 | z) = {V_CLEAN:.5f}")
-for s in SIGMAS:
-    r = (v_hat - v)[sigma == s]
-    print(f"sigma {s}: n {len(r)}  bias {r.mean().item():+.5f} (SE {r.std().item() / len(r) ** 0.5:.5f})  "
-          f"MC E[(v_hat - v)^2] {(r ** 2).mean().item():.5f}  clean + excess {V_CLEAN + excess(s):.5f} "
-          f"(excess {excess(s):.5f})")
-"""
-
-
-@app.function(image=image, cpu=2, memory=4096, timeout=10 * 60)
-def numbers():
-    return subprocess.run(["python", "-c", NUMBERS], cwd="/repo", capture_output=True, text=True).stdout
+def shards(files: list[str], seconds: dict) -> list[list[str]]:
+    """Files packed into SHARDS bins, longest first, each into the least-loaded bin (unknown files count the mean)."""
+    mean = sum(seconds.values()) / len(seconds) if seconds else 1.0
+    bins = [[0.0, []] for _ in range(SHARDS)]
+    for f in sorted(files, key=lambda f: -seconds.get(f, mean)):
+        b = min(bins, key=lambda b: b[0])
+        b[0] += seconds.get(f, mean)
+        b[1].append(f)
+    return [b[1] for b in bins]
 
 
 @app.function(image=image, gpu="L4", cpu=4, memory=16384, timeout=30 * 60)
@@ -74,11 +77,21 @@ def main(numbers_only: bool = False, tests: str = ""):
     if numbers_only:
         print(numbers.remote())
         return
+    import json
+    durations = HERE / "suite-durations.json"
+    seconds = json.loads(durations.read_text()) if durations.exists() else {}
+    files = sorted(str(p.relative_to(TREE)) for p in Path(TREE).glob("tests/test_*.py"))
     start = time.time()
-    calls = {"CPU": cpu.spawn(), **{f"GPU shard {k} (L4)": gpu.spawn(k) for k in range(SHARDS)}}
+    calls = {"CPU": cpu.spawn(), **{f"GPU shard {k} (L4)": gpu.spawn(fs) for k, fs in enumerate(shards(files, seconds))}}
+    measured = {}
     for name, call in calls.items():
         try:
-            print(f"===== {name}\n{call.get()}", flush=True)
+            result = call.get()
+            text, got = result if isinstance(result, tuple) else (result, {})
+            measured |= got
+            print(f"===== {name}\n{text}", flush=True)
         except Exception as e:
             print(f"===== {name} failed: {e!r}", flush=True)
+    if measured:
+        durations.write_text(json.dumps(measured, indent=1, sort_keys=True))
     print(f"wall clock {time.time() - start:.0f} s", flush=True)
