@@ -65,16 +65,18 @@ Order:
    current 0.76 s/step, same container. Check equivalence: from the same seed and batches, the two paths' losses
    over 50 steps agree to float tolerance (state the tolerance and why). Adopt it if it is faster by more than 5%;
    report both step times either way. In the same PR.
-3. Before launch, from main, on O2 (human), not Modal: a 2k-step smoke of each run (crash, NaN, tile counts, the 8 clean fields identical across
+3. Before launch, from main, on O2 (human), not Modal: a 100-step smoke of each run (human: minimize time) (crash, NaN, tile counts, the 8 clean fields identical across
    runs), and a kill-and-resume test, since a run near 21 h is close to Modal's 24 h function limit. Get them
-   queued and running fast (human): one GPU each, short --time (about 1.5 h), --mem from the last comparable
-   job's MaxRSS, partitions gpu_quad,gpu_requeue,gpu so backfill can place them; check the start estimate
+   queued and running fast (human): one GPU each, --time 00:15:00, 2-4 CPUs, --mem from the last comparable
+   job's MaxRSS, any GPU with >= 40 GB (--gres=gpu:1,vram:40G), partitions gpu_requeue,gpu_quad,gpu so backfill
+   can place them; resume test: kill at step 50, resume, and match a straight 100-step run's state at step 100; check the start estimate
    (sbatch --test-only) and report if it is more than 2 h out. Scoring stays every 10k (human); no A100.
 Steps 1-3 now (human: "launch all the checks and data loading fix runs first").
 Runs 2 and 3 are pre-approved to launch on Modal as soon as every check passes (human, 2026-12-09: "queue run 2
 and 3 right behind"), from main after the human merges the PR. All must hold, else report and launch nothing:
 CPU and GPU suites pass on the merged commit; the compile equivalence check passes (or compile is not adopted);
-all four 2k-step smokes finish with finite, falling loss, the expected tile counts and the same 8 clean fields;
+all four 100-step smokes finish with finite loss and gradients, changed weights, the expected tile counts and
+the same 8 clean fields (a falling loss is not checkable in 100 steps of a 10k warmup; the 20k check showed it);
 the kill-and-resume test continues from the saved step with the same state. Message the lead with the check
 results and the two app IDs at launch.
 4. Runs 1 and 4 on O2 still wait for the human's go-ahead. Runs 2 and 3: Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
