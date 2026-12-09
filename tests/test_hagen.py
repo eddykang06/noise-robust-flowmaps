@@ -310,3 +310,27 @@ def test_estimate_sigma_on_hagen_saves_labels_and_a_predictor(data_root, tmp_pat
     assert ((data.sigma > 0) == (build_dataset(config()).sigma > 0)).all() and (data.sigma[data.sigma > 0] > 0).all()
     g = load_predictor(labels, "cuda")
     assert residual_sigma(g, torch.zeros(4, 1, TILE, TILE)).shape == (4,) and saved["predictor"]["name"] == "cnn"
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_an_interrupted_hagen_run_resumes_bitwise(data_root, tmp_path, monkeypatch):
+    """Hagen's batches come from the CPU RNG (its tiles live off the device): a run interrupted at its first checkpoint
+    and resumed ends bitwise where an uninterrupted one does."""
+    from nrfm.training import train
+    extra = ["train.steps=4", "train.eval_every=2", "train.log_every=1", "train.compile=false", "train.deterministic=true",
+             "train.batch_size=4", "metric.n_samples=4", "sampler.steps=[1]", "sampler.batch=4"]
+    run = lambda name: train(config(f"slug={name}", f"out_root={tmp_path}/{name}", f"runs_dir={tmp_path}", *extra))
+    run("whole")
+    real_save = torch.save
+    def save_then_interrupt(obj, path):
+        real_save(obj, path)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(torch, "save", save_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run("resumed")
+    monkeypatch.undo()
+    run("resumed")
+    ckpts = {n: torch.load(next((tmp_path / n).rglob("ckpt.pt")), map_location="cpu") for n in ("whole", "resumed")}
+    assert ckpts["whole"]["step"] == ckpts["resumed"]["step"] == 4
+    for part in ("net", "ema"):
+        assert all(torch.equal(ckpts["whole"][part][k], ckpts["resumed"][part][k]) for k in ckpts["whole"][part])

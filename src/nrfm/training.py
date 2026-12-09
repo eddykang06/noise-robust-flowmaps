@@ -250,8 +250,8 @@ def train(cfg: Config):
         sched.load_state_dict(state["sched"])
         step, elapsed = state["step"], state["elapsed"]
         torch.cuda.set_rng_state((state["rngs"][rank] if "rngs" in state else state["rng"]).cpu())
-        if "cpu_rngs" in state:
-            torch.set_rng_state(state["cpu_rngs"][rank])
+        if "cpu_rngs" in state or "cpu_rng" in state:   # the CPU RNG draws an off-device dataset's batches
+            torch.set_rng_state(state["cpu_rngs"][rank] if "cpu_rngs" in state else state["cpu_rng"])
         if rank == 0:
             print(f"resumed {run_dir} at step {step}")
 
@@ -292,7 +292,7 @@ def train(cfg: Config):
             elapsed = time.time() - start
             torch.save({"net": net.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(),
                         "sched": sched.state_dict(), "step": step, "elapsed": elapsed,
-                        "rng": torch.cuda.get_rng_state(),
+                        "rng": torch.cuda.get_rng_state(), "cpu_rng": torch.get_rng_state(),
                         **({"world": world, "rngs": [r[0] for r in rngs], "cpu_rngs": [r[1] for r in rngs]}
                            if world > 1 else {})}, ckpt)
             record = {"run_id": cfg.run_id, "slug": cfg.slug, **git_state(),
