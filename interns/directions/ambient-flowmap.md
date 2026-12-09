@@ -62,6 +62,10 @@ under test tiles, FID vs test tiles and attn-free diagnostics every 5k. Pass: vi
 falling steadily below the iMF pilot's best (459). Measure the step time first; if 30k steps exceeds the cap, report
 before launching. One PR to main for the code (x-prediction removal, U-Net options, Hagen config); the check runs
 from that branch.
+4-step evaluation (human-approved 2026-12-08, after the check overran its cap at about $26.80): one Modal L4, about
+$0.3, on the 20k EMA checkpoint. Sample 1, 2 and 4 steps from the same noise; report FID, precision and recall @4 in
+scores.jsonl. Push a grid with a 4-step row and full-resolution 256x256 tiles under figures/hagen-unet/tiles-20000/
+({real,s1,s2,s4}-NN.png). The memorization check is still held until the human approves it.
 
 ## Now: nearest-neighbour similarity supports Hagen (human, 2026-12-08)
 
