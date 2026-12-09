@@ -11,6 +11,9 @@ sweep (apps nrfm-sweep and nrfm-suites, since 2026-12-09) every 10 min and cance
 `modal run --detach`: if this client dies, training and scoring go on, bounded by the 24 h timeout (2 x 24 h x $4.6/h
 plus scoring, about $240 with the $15 spent before launch, under the $275 cap); a timed-out run resumes from its
 checkpoint when spawned again.
+`--mode final --run n --predictor <labels.pt on the volume>`: scripts.eval.final_eval on run n's final checkpoint (the
+config's final_eval: 1,024 samples at 1, 2, 4 and 8 steps, seeds 42-44, residual sigma_hat from run 4's predictor), one
+H100; records go to /vol/out/sweep/run<n>/runs/sweep-<n>.jsonl. Resumable: recorded settings are skipped.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_sweep.py --mode timing"""
 import json
 import os
@@ -220,6 +223,16 @@ def score(run: int, step: int):
     vol.commit()
 
 
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=3 * 3600, cpu=4, memory=32768)
+def final(run: int, predictor: str):
+    os.chdir("/repo")
+    vol.reload()
+    run_dir = next((OUT / f"run{run}" / f"sweep-{run}").iterdir())
+    subprocess.run([sys.executable, "-m", "scripts.eval.final_eval", str(run_dir),
+                    f"final_eval.sigma_predictor={predictor}"], check=True)
+    vol.commit()
+
+
 def spent() -> float:
     """The sweep's Modal spend: posted (complete) UTC days since 2026-12-09 plus today's partial day."""
     total = 0.0
@@ -231,7 +244,7 @@ def spent() -> float:
 
 
 @app.local_entrypoint()
-def main(mode: str = "timing", run: int = 0):
+def main(mode: str = "timing", run: int = 0, predictor: str = ""):
     if mode == "timing":
         timing.remote(["train.batch_size=64"])
     if mode == "smoke":   # step 3: the four runs' smokes and the kill-and-resume test, in parallel (--run n: that smoke only)
@@ -266,6 +279,8 @@ def main(mode: str = "timing", run: int = 0):
                 runs = {}
         for i in scorers:
             modal.FunctionCall.from_id(i).get()
+    if mode == "final":
+        final.remote(run, predictor)
     if mode == "compile":
         logs = compile_check.remote()
         loss = lambda name: [float(l.split(" loss ")[1].split()[0]) for l in logs[name]]

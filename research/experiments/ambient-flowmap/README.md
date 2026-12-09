@@ -101,6 +101,8 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Each snapshot is scored on its own L4 (EMA and online FID at 1 and 2 steps vs 2,000 clean test tiles).
   - Billing is checked every 10 min, and training is cancelled at $265 of the $275 cap. Spent before launch: $15.33.
   - The snapshot and scoring path is untested until the first 10k snapshot, about 2 h into the run; training itself is the smoke-tested path.
+- Final evaluation of runs 2 and 3: `modal_sweep.py --mode final --run n --predictor <labels.pt>`, one H100 each.
+  - Residual σ̂ for every run uses run 4's σ predictor, a full estimate_sigma fit on the 8 clean fields. That fit waits on the human with run 4, so runs 2 and 3's final evaluation waits for it too.
   - Modal spend for the sweep app so far: $10.34 (timing, compile, smokes), plus $3.56 for suites.
 
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
