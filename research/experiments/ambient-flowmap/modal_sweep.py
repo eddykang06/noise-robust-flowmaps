@@ -11,6 +11,10 @@ sweep (apps nrfm-sweep and nrfm-suites, since 2026-12-09) every 10 min and cance
 `modal run --detach`: if this client dies, training and scoring go on, bounded by the 24 h timeout (2 x 24 h x $4.6/h
 plus scoring, about $240 with the $15 spent before launch, under the $275 cap); a timed-out run resumes from its
 checkpoint when spawned again.
+`--mode sigma`: the sweep's sigma predictor (human "go", 2026-12-09): scripts.estimate_sigma on configs/hagen.yaml as
+is (seed 42, fit on the 8 clean fields to its stopping rule) to /vol/out/sweep/sigma/labels.pt, one H100, 60 min timeout
+(about $4.6, the $5 cap); prints its metrics (held-out error, error on the noisy tiles) and sigma_hat on the real
+noisy tiles against the calibration's sigma.
 `--mode final --run n --predictor <labels.pt on the volume>`: scripts.eval.final_eval on run n's final checkpoint (the
 config's final_eval: 1,024 samples at 1, 2, 4 and 8 steps, seeds 42-44, residual sigma_hat from run 4's predictor), one
 H100; records go to /vol/out/sweep/run<n>/runs/sweep-<n>.jsonl. Resumable: recorded settings are skipped.
@@ -233,6 +237,26 @@ def final(run: int, predictor: str):
     vol.commit()
 
 
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=60 * 60, cpu=4, memory=32768)
+def sigma() -> dict:
+    import torch
+    from nrfm.config import load
+    from nrfm.training import build_dataset
+    os.chdir("/repo")
+    out = OUT / "sigma"
+    args = ["slug=sweep-sigma", "seed=42", f"runs_dir={out}/runs"]
+    start = time.time()
+    subprocess.run([sys.executable, "-m", "scripts.estimate_sigma", str(out / "labels.pt"), "--config", "configs/hagen.yaml",
+                    *args], check=True)
+    vol.commit()
+    data = build_dataset(load("configs/hagen.yaml", args))
+    noisy = data.sigma > 0
+    hat, true = torch.load(out / "labels.pt")["sigma_hat"][noisy].double(), data.sigma[noisy].double()
+    stats = lambda x: {"mean": round(float(x.mean()), 4), "median": round(float(x.median()), 4)}
+    return {"minutes": round((time.time() - start) / 60, 1), "n_noisy": int(noisy.sum()), "sigma_hat": stats(hat),
+            "calibration_sigma": stats(true), "ratio_hat_over_calibration": stats(hat / true)}
+
+
 def spent() -> float:
     """The sweep's Modal spend: posted (complete) UTC days since 2026-12-09 plus today's partial day."""
     total = 0.0
@@ -279,6 +303,8 @@ def main(mode: str = "timing", run: int = 0, predictor: str = ""):
                 runs = {}
         for i in scorers:
             modal.FunctionCall.from_id(i).get()
+    if mode == "sigma":
+        print(json.dumps(sigma.remote()), flush=True)
     if mode == "final":
         final.remote(run, predictor)
     if mode == "compile":
