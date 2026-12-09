@@ -81,6 +81,12 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Real 0.7616 s/step against compute-only 0.7599 (+0.2%, under the 5% threshold).
   - Host batch preparation 0.094 s/step, overlapped with GPU work; GPU utilisation 99.5% in both.
   - So the CPU crop path and the 4 CPU / 32 GB container stay. 100k steps take about 21 h, about $97 per run.
+- Step 2b, compiling the whole step: 0.7633 against 0.7633 s/step (loss-only compile), so not adopted; reverted (fb24886).
+- Step 2, the sweep PR's code (claude/hagen-sweep 274b7bc; calibration on the 8 clean fields only, naive switch, CPU RNG in checkpoints, sampling seeds and the σ predictor in final_eval), with tests:
+  - Suites at 91772e7: CPU 219 passed; GPU 173 passed, 4 failed (all of test_similarity), wall clock 1,479 s.
+  - Cause: train() turns on TF32 process-wide for Hagen and leaves it on, so after test_hagen's in-process training, test_similarity's GPU cosines were off by about 1e-4 (against a tolerance of 1e-6). Fixed in tests/conftest.py, which now restores the flags after every test.
+  - Shards are now balanced by per-test seconds instead of per-file: test_training alone took 1,442 s of about 1,700, which capped the wall clock at 24 min.
+  - Suites rerunning at 274b7bc.
 
 **Hagen at native 512 (brief 2026-12-09): cancelled by the human; Hagen stays at 2 x 2-averaged 256.**
 - Before the cancel, only the sizing run ran: Modal ap-r2Fnzw3Cv8qyqHUSFzHw1g, 00:49–00:57, $0.59.
