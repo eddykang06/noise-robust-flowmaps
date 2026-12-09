@@ -70,7 +70,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - **Spend over the $25 cap: $27.03** (billing $23.94 + $3.09, including the 4-step evaluation, about $0.2, and the stopped memorization run). Cause: I bounded it with $4.6/h per H100, a rate measured on the earlier 4-CPU, 32 GB containers, but this launcher requested 8 CPUs and 64 GB (about $5.2/h), and I didn't check billing during the run.
   - The memorization run was stopped unfinished.
   - The memorization check is held for the human's OK.
-- PR #25 (code) merged (CPU suite 211 passed at 68ab9f5).
+- PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged.
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
 **Next.**
