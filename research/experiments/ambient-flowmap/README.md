@@ -109,7 +109,15 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     1. two disjoint halves: FD < real-noisy FD / 3;
     2. noise σ 0.05/0.1/0.2 and blur 0.5/1/2 px on 1,024 seeded tiles: FD rises strictly from the uncorrupted subset;
     3. the real noisy tiles: FD > 3× the subset's.
-    - Scoring (modal_fd.py --mode score) refuses to run unless both new extractors pass all three.
+    - Scoring (modal_fd.py --mode score) refuses to run unless OpenPhenom passes all three.
+  - Redirections (human, 2026-12-10): OpenPhenom only, so no fd_dinov2; then rigorous integration tests before the PR.
+  - **Validation passes** (run at 6a8aa04; OpenPhenom's computation is unchanged since), fd_openphenom vs Inception FID:
+    - halves: 0.020 vs 4.5;
+    - clean 1,024 subset: 0.022 vs 8.4;
+    - noise σ 0.05 / 0.1 / 0.2: 9.9 / 27.7 / 66.1 vs 36 / 91 / 182;
+    - blur 0.5 / 1 / 2 px: 2.4 / 8.1 / 14.0 vs 11 / 37 / 93;
+    - real noisy: 26.7 vs 86.4;
+    - 8 clean training fields: 0.56 vs 33.7.
 - **Paired denoising (brief 2026-12-10), done, then dropped.** Redirection (human, brief 2026-12-10): not in the paper or the presentation, so no further work; this run, its records and its HF archive stay as the record. fd_validate.py reuses its tile pairing.
   - Setup: 1,024 seeded test-tile pairs; σ = 0.112 (t_σ = 0.101); 100k EMA weights; denoise_eval.py; figures/hagen-denoise/.
   - PSNR / SSIM (± SE) and FID:

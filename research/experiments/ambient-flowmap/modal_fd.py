@@ -1,8 +1,8 @@
-"""Frechet distances on DINOv2 and OpenPhenom features for the Hagen sweep (brief 2026-12-10), from the PR tree
+"""Frechet distance on OpenPhenom features for the Hagen sweep (OpenPhenom only: human) (brief 2026-12-10), from the PR tree
 claude/fd-features (TREE), one L4 per call (about $0.8/h).
 `--mode validate`: fd_validate.py's fixed checks; outputs in /vol/out/sweep/fd/.
-`--mode score`: only if every check passed: scripts.eval.final_eval on runs 2 and 3 with final_eval.metrics
-[fd_dinov2, fd_openphenom], which reuses the saved 1,024-sample sets (no resampling) and appends records to each run's
+`--mode score`: only if every OpenPhenom check passed: scripts.eval.final_eval on runs 2 and 3 with final_eval.metrics
+[fd_openphenom], which reuses the saved 1,024-sample sets (no resampling) and appends records to each run's
 runs file.
     ~/.local/bin/modal run -e Noise-Robust-Flow-Maps research/experiments/ambient-flowmap/modal_fd.py --mode validate"""
 import json
@@ -45,7 +45,7 @@ def score(run: int):
     vol.reload()
     run_dir = next((OUT / f"run{run}" / f"sweep-{run}").iterdir())
     subprocess.run([sys.executable, "-m", "scripts.eval.final_eval", str(run_dir),
-                    "final_eval.metrics=[fd_dinov2, fd_openphenom]"], check=True)
+                    "final_eval.metrics=[fd_openphenom]"], check=True)
     vol.commit()
 
 
@@ -59,7 +59,7 @@ def main(mode: str = "validate"):
         subprocess.run([os.path.expanduser("~/.local/bin/modal"), "volume", "get", "-e", "Noise-Robust-Flow-Maps",
                         "nrfm-w2s-pilot", "out/sweep/fd/fd_validate.json", str(local)], capture_output=True, check=True)
         checks = json.loads(local.read_text())["checks"]
-        failed = [f"{e}: {k}" for e, c in checks.items() if e != "inception" for k, ok in c.items() if not ok]
+        failed = [k for k, ok in checks["openphenom"].items() if not ok]
         if failed:
             sys.exit(f"validation failed, not scoring: {failed}")
         for call in [score.spawn(r) for r in (2, 3)]:
