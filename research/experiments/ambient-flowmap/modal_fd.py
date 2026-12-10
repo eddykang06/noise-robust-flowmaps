@@ -15,7 +15,7 @@ from pathlib import Path
 
 import modal
 
-TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/fd-tree"   # claude/fd-features
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/metrics-tree"   # claude/final-metric-set (fd-features is merged)
 HERE = Path(__file__).parent
 ENV = {"NRFM_DATA": "/vol/data", "NRFM_OUT": "/vol/out", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4",
        "PYTHONUNBUFFERED": "1"}
@@ -31,7 +31,9 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
          .add_local_file(HERE / "fd_validate.py", "/opt/fd/fd_validate.py")
          .add_local_file(HERE / "denoise_eval.py", "/opt/fd/denoise_eval.py")
-         .add_local_file(HERE / "nn_baseline.py", "/opt/fd/nn_baseline.py"))
+         .add_local_file(HERE / "nn_baseline.py", "/opt/fd/nn_baseline.py")
+         .add_local_file(HERE / "spectral_check.py", "/opt/fd/spectral_check.py")
+         .add_local_file(HERE / "spec2.json", "/opt/fd/spec2.json"))
 
 
 @app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=60 * 60, cpu=4, memory=32768)
@@ -80,12 +82,21 @@ def final10k():
         vol.commit()
 
 
+@app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=60 * 60, cpu=4, memory=32768)
+def spectral_check():
+    os.chdir("/repo")
+    vol.reload()
+    subprocess.run([sys.executable, "/opt/fd/spectral_check.py", str(OUT), "/opt/fd/spec2.json"], check=True)
+
+
 @app.local_entrypoint()
 def main(mode: str = "validate"):
     if mode == "nn-baseline":
         print(json.dumps(nn_baseline.remote()), flush=True)
     if mode == "final10k":
         final10k.remote()
+    if mode == "spectral-check":
+        spectral_check.remote()
     if mode == "validate":
         print(json.dumps(validate.remote()), flush=True)
     if mode == "score":
