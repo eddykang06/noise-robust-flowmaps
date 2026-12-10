@@ -30,6 +30,9 @@ Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling s
 
 ## Now: OpenPhenom and DINOv2 Fréchet distances for the sweep (human, 2026-12-10)
 
+Redirection (human, 2026-12-10): OpenPhenom only. Do not compute DINOv2 Fréchet distances, and leave fd_dinov2 out of
+the PR (keep the code to what OpenPhenom needs).
+
 Why: Inception (ImageNet) features fit fluorescence tiles poorly. Add two feature extractors to the final-evaluation
 metrics: DINOv2 (already used for nearest neighbours) and OpenPhenom (Recursion's channel-agnostic MAE, ViT-S/16,
 Hugging Face `recursionpharma/OpenPhenom`, non-commercial EULA: fine for academic use; a 1-channel 256 x 256 uint8 input
