@@ -141,6 +141,10 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - Online weights at 1 / 2 steps: run 2 127.2 / 71.4, run 3 88.3 / 46.3; run 3 leads on all four.
     - Loss: run 2 9.27, run 3 7.21.
     - Spend $199.99.
+  - 90k (EMA, at 1 / 2 steps): run 2 FID 73.1 / 36.8, run 3 FID 52.2 / 34.8.
+    - Online weights at 1 / 2 steps: run 2 103.2 / 43.4, run 3 87.2 / 47.4.
+    - Loss: run 2 9.07, run 3 7.29.
+    - Spend $224.17.
   - Redirection (human, typed 2026-12-09): after every 10k snapshot, email the human the sweep page (online and EMA samples, FID curves; artifact EP85pFv92p3BVJXQPD8Hkg, figures/hagen-sweep).
   - Redirection (lead, relaying the human): message loss and FID at every 10k snapshot. The loss is the mean of the 10 logged single-batch values over the last 5k steps.
 - σ predictor (human "go", 2026-12-09): `--mode sigma`, ap-W9op5OLA0zEpn0hl7ElOMs, one H100. It hit the 60-min bound unconverged and saved nothing (about $4.6; estimate_sigma saves only at the end). In the smoke, the validation error was still falling fast at 2k steps. Redirection (human, brief 2026-12-09): predictor cancelled, not to be rerun or capped; runs 2 and 3's final evaluations run without residual σ̂.
