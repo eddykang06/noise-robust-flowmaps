@@ -28,6 +28,22 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: paired denoising evaluation of runs 2 and 3 (human, 2026-12-10)
+
+No training. Runs 2 and 3, 100k EMA weights, the sweep's calibration (8 clean fields, seed 42). Data: 1,024 seeded
+test tile pairs: each kept test tile's short exposure (noisy, sigma = the calibration's, about 0.11 on the 2x2-averaged
+256 view) and the same field and position's long exposure (clean, transformed as final_reference does). Test fields
+only; nothing here reaches training or model selection.
+Estimators, per run: with z = y / (1 + sigma) at t_sigma = sigma / (1 + sigma),
+- flow-map jump: z -> t = 0 in 1, 2 and 4 steps (one step: x_hat = z - t_sigma * u(z, 0, t_sigma));
+- posterior mean: x_hat = z - t_sigma * u(z, t_sigma, t_sigma) (r = t gives the instantaneous velocity).
+Baseline: the noisy input y itself. Metrics against the long exposure: PSNR and SSIM per tile (data range 2, model
+scale), mean +- SE over tiles; FID of each denoised set against the clean test tiles. Deterministic, so no sampling
+seeds. Figure: 6 tiles chosen by the fixed seed (not by eye): noisy | run 2 jump | run 3 jump | run 2 posterior mean |
+run 3 posterior mean | long exposure, each with a 64 x 64 crop at 3x. Code under research/experiments/ambient-flowmap/.
+Compute: Modal, one GPU, within the sweep's remaining cap (about $2 expected), or O2 if a GPU starts within 1 h.
+Report the table, the figure and the per-tile arrays (in the HF archive under hagen-sweep/denoise/).
+
 ## Now: Hagen four-run sweep (human, 2026-12-09)
 
 Runs (seed 42, configs/hagen.yaml, 2 x 2-averaged 256 tiles, real noise sigma about 0.12; the same 8 clean fields,
