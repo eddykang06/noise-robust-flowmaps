@@ -1,6 +1,6 @@
-"""Frechet distances on DINOv2 and OpenPhenom features (src/nrfm/metrics.py: FEATURES, fd_reference, fd_score;
+"""Frechet distance on OpenPhenom features (src/nrfm/metrics.py: FEATURES, fd_reference, fd_score;
 src/nrfm/openphenom.py). CPU: the uint8 mapping of the model scale and the distance itself with a stand-in extractor;
-GPU: the pinned extractors' shapes and determinism, and that OpenPhenom reads the first (actin) channel only."""
+GPU: the pinned extractor's shape and determinism, and that OpenPhenom reads the first (actin) channel only."""
 import pytest
 import torch
 
@@ -14,22 +14,21 @@ def test_model_scale_maps_to_uint8_over_minus_one_to_one():
 
 
 def test_fd_is_zero_for_the_reference_and_the_squared_shift_for_a_translate(monkeypatch):
-    monkeypatch.setitem(metrics.FEATURES, "dinov2", lambda images: (images.flatten(1).double(), None))
+    monkeypatch.setitem(metrics.FEATURES, "openphenom", lambda images: (images.flatten(1).double(), None))
     view = torch.randn(500, 1, 2, 2, generator=torch.Generator().manual_seed(0))
-    ref = {"fd": metrics.fd_reference(view, ["dinov2"])}
-    assert metrics.FINAL["fd_dinov2"](view, None, None, None, ref)["fd_dinov2"] == pytest.approx(0, abs=1e-8)
+    ref = {"fd": metrics.fd_reference(view, ["openphenom"])}
+    assert metrics.FINAL["fd_openphenom"](view, None, None, None, ref)["fd_openphenom"] == pytest.approx(0, abs=1e-8)
     shift = torch.tensor([0.5, -1.0, 2.0, 0.0]).view(1, 1, 2, 2)   # same covariance, mean moved: FD = |shift|^2
-    got = metrics.FINAL["fd_dinov2"](view + shift, None, None, None, ref)["fd_dinov2"]
+    got = metrics.FINAL["fd_openphenom"](view + shift, None, None, None, ref)["fd_openphenom"]
     assert got == pytest.approx(float(shift.pow(2).sum()), rel=1e-6)
 
 
 @pytest.mark.gpu
-@pytest.mark.parametrize("name, dim", [("openphenom", 384), ("dinov2", 1024)])
-def test_extractors_give_fixed_size_deterministic_embeddings(name, dim):
+def test_openphenom_gives_fixed_size_deterministic_embeddings():
     x = torch.randint(0, 256, (3, 1, 256, 256), generator=torch.Generator().manual_seed(1), dtype=torch.uint8)
     images = x.expand(-1, 3, -1, -1)
-    a, b = metrics.FEATURES[name](images)[0], metrics.FEATURES[name](images)[0]
-    assert a.shape == (3, dim) and torch.isfinite(a).all() and torch.equal(a, b)
+    a, b = metrics.FEATURES["openphenom"](images)[0], metrics.FEATURES["openphenom"](images)[0]
+    assert a.shape == (3, 384) and torch.isfinite(a).all() and torch.equal(a, b)
 
 
 @pytest.mark.gpu
