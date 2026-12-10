@@ -649,8 +649,40 @@ def fig_hagen_sweep(src: Path, out: Path):
                     Image.fromarray(band[2:-2, left + 2:right - 2]).save(tiles / f"run{r}-{weights}-{row}-{i:02d}.png")
 
 
+DENOISE_COLUMNS = ["noisy", "run2_jump1", "run3_jump1", "run2_posterior_mean", "run3_posterior_mean", "long_exposure"]
+
+
+def fig_hagen_denoise(npz: Path, out: Path, crop: int = 64):
+    """The paired-denoising examples (denoise_eval.py's seeded tiles): columns (a)-(f) DENOISE_COLUMNS, each tile above
+    its central `crop` x `crop` crop at 3x the tile's scale (outlined on the tile), shown at the model scale's display range [-1, 1]."""
+    import numpy as np
+    from matplotlib.patches import Rectangle
+    data = np.load(npz)
+    tiles = [data[f"example_{c}"][:, 0] for c in DENOISE_COLUMNS]
+    n, side = tiles[0].shape[0], tiles[0].shape[-1]
+    a = (side - crop) // 2
+    zoom = 3   # the crop is drawn at 3x the tile's scale: its row is zoom * crop / side of a tile row's height
+    fig, axes = plt.subplots(2 * n, len(tiles), figsize=(1.3 * len(tiles), 1.3 * n * (1 + zoom * crop / side)),
+                             gridspec_kw={"hspace": 0.04, "wspace": 0.04,
+                                          "height_ratios": [1, zoom * crop / side] * n})
+    for j, column in enumerate(tiles):
+        axes[0, j].set_title(f"({'abcdef'[j]})", fontsize=10, color=INK)
+        for i in range(n):
+            top, bottom = axes[2 * i, j], axes[2 * i + 1, j]
+            top.imshow(column[i], cmap="gray", vmin=-1, vmax=1)
+            top.add_patch(Rectangle((a - 0.5, a - 0.5), crop, crop, fill=False, ec="#eda100", lw=0.8))
+            bottom.imshow(column[i][a:a + crop, a:a + crop], cmap="gray", vmin=-1, vmax=1, interpolation="nearest")
+            for ax in (top, bottom):
+                ax.set_xticks([])
+                ax.set_yticks([])
+    fig.savefig(out, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "hagen-sweep":
+    if sys.argv[1] == "hagen-denoise":
+        fig_hagen_denoise(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif sys.argv[1] == "hagen-sweep":
         fig_hagen_sweep(Path(sys.argv[2]), Path(sys.argv[3]))
     else:
         main(Path(sys.argv[1]))

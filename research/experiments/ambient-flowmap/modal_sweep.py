@@ -17,6 +17,8 @@ is (seed 42, fit on the 8 clean fields to its stopping rule) to /vol/out/sweep/s
 noisy tiles against the calibration's sigma.
 `--mode hashes`: size and sha256 of every file the archive keeps for runs 2 and 3 (ckpt-step*.pt, scores.jsonl,
 train.log, samples-*.png, training.png), computed on the volume; written to sweep-hashes.json for archive_sweep.py.
+`--mode denoise`: denoise_eval.py on runs 2 and 3's 100k EMA weights (brief 2026-12-10), one L4, outputs in
+/vol/out/sweep/denoise/; prints the table and each output's size and sha256 (for the archive's check).
 `--mode final --run n [--predictor <labels.pt on the volume>]`: scripts.eval.final_eval on run n's final checkpoint (the
 config's final_eval: 1,024 samples at 1, 2, 4 and 8 steps, seeds 42-44; residual sigma_hat only with a predictor, none for runs 2 and 3: the human cancelled it), one
 H100; records go to /vol/out/sweep/run<n>/runs/sweep-<n>.jsonl. Resumable: recorded settings are skipped.
@@ -45,7 +47,8 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .env(ENV)
          .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
          .add_local_file(HERE / "data_timing.py", "/opt/sweep/data_timing.py")
-         .add_local_file(HERE / "pilot_scores.py", "/opt/sweep/pilot_scores.py"))
+         .add_local_file(HERE / "pilot_scores.py", "/opt/sweep/pilot_scores.py")
+         .add_local_file(HERE / "denoise_eval.py", "/opt/sweep/denoise_eval.py"))
 
 
 @app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=30 * 60, cpu=4, memory=32768)
@@ -279,6 +282,18 @@ def hashes() -> dict:
     return out
 
 
+@app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=30 * 60, cpu=4, memory=32768)
+def denoise() -> dict:
+    import hashlib
+    os.chdir("/repo")
+    out = OUT / "denoise"
+    subprocess.run([sys.executable, "/opt/sweep/denoise_eval.py", str(out), *[str(OUT / f"run{r}" / "ckpt-step100000.pt")
+                                                                           for r in (2, 3)]], check=True)
+    vol.commit()
+    return {f.name: {"size": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
+            for f in sorted(out.iterdir())}
+
+
 def spent() -> float:
     """The sweep's Modal spend: posted (complete) UTC days since 2026-12-09 plus today's partial day."""
     total = 0.0
@@ -329,6 +344,8 @@ def main(mode: str = "timing", run: int = 0, predictor: str = ""):
         print(json.dumps(sigma.remote()), flush=True)
     if mode == "hashes":
         (HERE / "sweep-hashes.json").write_text(json.dumps(hashes.remote(), indent=1, sort_keys=True))
+    if mode == "denoise":
+        print(json.dumps(denoise.remote()), flush=True)
     if mode == "final":
         final.remote(run, predictor)
     if mode == "compile":

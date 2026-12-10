@@ -102,6 +102,24 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Billing is checked every 10 min, and training is cancelled at $265 of the $275 cap. Spent before launch: $15.33.
   - The snapshot and scoring path is untested until the first 10k snapshot, about 2 h into the run; training itself is the smoke-tested path.
 - Final evaluation of runs 2 and 3: `modal_sweep.py --mode final --run n`, one H100 each, without a σ predictor. Armed 07:05 ET on 12-10 to start automatically when the launcher logs each run as finished (run 2 about 09:00, run 3 about 09:45); logs final-run{2,3}.log in $RI_SCRATCH/modal.
+- **Paired denoising (brief 2026-12-10), done.**
+  - Setup: 1,024 seeded test-tile pairs; σ = 0.112 (t_σ = 0.101); 100k EMA weights; denoise_eval.py; figures/hagen-denoise/.
+  - PSNR / SSIM (± SE) and FID:
+
+    | estimator | run 2 | run 3 |
+    |---|---|---|
+    | noisy input | 25.06 / 0.408, FID 86.4 | same |
+    | jump, 1 step | 30.69 / 0.881, FID 32.2 | 30.65 / 0.872, FID 26.1 |
+    | jump, 2 steps | 30.69 / 0.881, FID 31.1 | 30.67 / 0.879, FID 29.3 |
+    | jump, 4 steps | 30.67 / 0.880, FID 24.5 | 30.66 / 0.882, FID 33.8 |
+    | posterior mean | 30.52 / 0.855, FID 45.6 | 30.37 / 0.836, FID 48.5 |
+
+    - SE is about 0.08 dB PSNR and 0.002 SSIM.
+    - FID of the 1,024 long exposures: 8.4.
+  - Both runs denoise about equally well: +5.6 dB, SSIM 0.41 → 0.88.
+  - Paired run 3 − run 2: PSNR −0.05 dB at 1 step, −0.15 dB for the posterior mean; SSIM −0.009 at 1 step and +0.002 at 4 steps. These are small but many paired SEs; the SEs cover tile variance only, from one training seed.
+  - The flow-map jump beats the posterior mean on SSIM and FID; the posterior mean is blurrier.
+  - Per-tile arrays: hf://eddykang06/noise-robust-flowmaps/ambient-flowmap/hagen-sweep/denoise/, verified by size and sha256.
 - Checkpoint archive (human, brief 2026-12-10): done, 66 of 66 files verified by size and sha256 against the volume (download and Hub). Location: hf://eddykang06/noise-robust-flowmaps (private) at ambient-flowmap/hagen-sweep/run2/ and run3/. Each run has ckpt-step10000..100000.pt (10 files), scores.jsonl, train.log, samples-{ema,net}-*.png and training.png. Volume copies kept.
 - **Launched (2026-12-09, 11:25 ET)**: PR #27 merged as a2b411e, and `git diff origin/main 274b7bc` is empty. Runs 2 and 3 are on Modal app ap-LLCP3Khanylu4dQ4VbqcU1 (detached, 11:36 ET), one H100 each, from main a2b411e, each logging to its own train.log. The first launch, ap-FhAKlr6hxW8CRvoTzOH8Bx, was stopped at minute 7 because the two runs' losses were mixed in one log; it cost about $1.
   - Run 2: noise_robust_mf-s42-c350d3f1, 3,414 tiles.
