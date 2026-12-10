@@ -284,14 +284,23 @@ def reference(cfg: Config, n: int, gen: torch.Generator) -> Batch:
 
 def final_reference(cfg: Config) -> dict:
     """Every kept clean test tile (the test fields' crops, `data.average` applied), as images (`view`, for pixel
-    metrics) and on the metric classifier's features, cropped CHUNK tiles at a time."""
+    metrics), on the metric classifier's features, and as the banded radial power of the model-scale tiles (`spectrum`,
+    for the spectral distance), cropped CHUNK tiles at a time."""
     from nrfm.metrics import FEATURES, mean_cov
+    from nrfm.metrics import spectral_bands, spectrum
     test = tiles_of(load()[2]["test"], "clean", cfg, 0.0)
-    view = torch.cat([to_images(test[rows].crop().x) for rows in torch.arange(len(test)).split(CHUNK)])
+    view, power, count = [], 0.0, 0
+    for rows in torch.arange(len(test)).split(CHUNK):
+        x = test[rows].crop().x
+        view.append(to_images(x))
+        total, n = spectrum(x)
+        power, count = power + total, count + n
+    view = torch.cat(view)
     feats = torch.cat([FEATURES[cfg.metric["features"]](v)[0].cpu() for v in view.split(CHUNK)])
     mu, sigma = mean_cov(feats)
     path = root() / "hagen" / "meta.json"
-    return {"stats": {"test": (mu, sigma)}, "features": feats, "view": view, "shape": tuple(test.x.shape[1:]),
+    return {"stats": {"test": (mu, sigma)}, "features": feats, "view": view, "spectrum": spectral_bands(power, count),
+            "shape": tuple(test.x.shape[1:]),
             "source": {"file": path.name, "sha256": sha256(path), "split": "test", "tiles": len(test)}}
 
 
