@@ -81,7 +81,7 @@ seeing data.
 ## Resources
 
 - Paper: `https://git.overleaf.com/6ab4a23403f9bb5f0e75d53a` (Overleaf), cloned at `paper/`.
-- Hugging Face repo for kept artifacts: TODO `<org>/<repo>`.
+- Hugging Face repo for kept artifacts: `eddykang06/noise-robust-flowmaps` (private model repo; human, 2026-12-10). Upload under `<direction>/` with the `hf` CLI.
 - Job output, checkpoints and large artifacts: `$RI_SCRATCH`
   (`/n/scratch/users/e/edk005/nrfm/<direction>/`), never Git.
 

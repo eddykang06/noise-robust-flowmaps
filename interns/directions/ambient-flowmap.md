@@ -81,6 +81,11 @@ the kill-and-resume test continues from the saved step with the same state. Mess
 results and the two app IDs at launch.
 Sigma predictor cancelled (human, 2026-12-09): the fit timed out at 60 min (about $4.6, no labels); do not
 rerun it. Final evaluations of runs 2 and 3 run without sigma_predictor (no residual sigma_hat).
+Checkpoint archive (human, 2026-12-10): after the final evaluation, upload every 10k checkpoint of runs 2 and 3
+(ckpt-step*.pt, about 500 MB each, 20 files), with each run's scores.jsonl, train.log and sample grids, to the private
+Hugging Face model repo eddykang06/noise-robust-flowmaps under ambient-flowmap/hagen-sweep/run{2,3}/ (create it
+private if missing). Verify each upload by size and sha256 against the Modal volume before reporting; keep the
+volume copies until then. Report the repo paths in your note.
 4. Runs 1 and 4 on O2 still wait for the human's go-ahead. Runs 2 and 3: Modal, 1 x H100 each; runs 1 and 4 on O2 (gpu_requeue A100 80 GB or gpu_quad L40S,
    --time 4-00:00:00, resuming from checkpoints). If an O2 run has not started within 12 h, report it before
    moving it.
