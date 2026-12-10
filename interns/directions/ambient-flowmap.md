@@ -30,6 +30,9 @@ Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling s
 
 ## Now: 10k-sample final evaluation of runs 2 and 3 (human, 2026-12-10)
 
+EMA weights only (human, 2026-12-10): every evaluation, this one and all later ones, uses the EMA weights; never the
+online weights.
+
 Runs 2 and 3, 100k EMA, main's code: final_eval with final_eval.n_samples=10000, sampling seed 42, NFE 1/2/4/8, against
 all 7,651 clean test tiles; metrics fid, energy_distance and fd_openphenom (no precision_recall, no nn_similarity: the
 memorization check stays at 1,024 x 3 with its matched real-data baseline). Save the samples (Modal volume) so the
