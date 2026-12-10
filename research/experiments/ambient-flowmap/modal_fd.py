@@ -1,5 +1,6 @@
 """Frechet distance on OpenPhenom features for the Hagen sweep (OpenPhenom only: human) (brief 2026-12-10), from the PR tree
 claude/fd-features (TREE), one L4 per call (about $0.8/h).
+`--mode nn-baseline`: nn_baseline.py (real clean test tiles through final_eval's nn_similarity; brief 2026-12-10).
 `--mode validate`: fd_validate.py's fixed checks; outputs in /vol/out/sweep/fd/.
 `--mode score`: only if every OpenPhenom check passed: scripts.eval.final_eval on runs 2 and 3 with final_eval.metrics
 [fd_openphenom], which reuses the saved 1,024-sample sets (no resampling) and appends records to each run's
@@ -28,7 +29,8 @@ image = (modal.Image.debian_slim(python_version="3.11")
          .env(ENV)
          .add_local_dir(TREE, "/repo", ignore=["**/__pycache__", "**/*.pyc"])
          .add_local_file(HERE / "fd_validate.py", "/opt/fd/fd_validate.py")
-         .add_local_file(HERE / "denoise_eval.py", "/opt/fd/denoise_eval.py"))
+         .add_local_file(HERE / "denoise_eval.py", "/opt/fd/denoise_eval.py")
+         .add_local_file(HERE / "nn_baseline.py", "/opt/fd/nn_baseline.py"))
 
 
 @app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=60 * 60, cpu=4, memory=32768)
@@ -49,8 +51,24 @@ def score(run: int):
     vol.commit()
 
 
+@app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=60 * 60, cpu=4, memory=32768)
+def nn_baseline() -> dict:
+    """nn_baseline.py with run 3's saved config (the reference set is the same for run 2); outputs in /vol/out/sweep/nn-baseline/,
+    returned with each file's size and sha256 for the archive's check."""
+    import hashlib
+    os.chdir("/repo")
+    vol.reload()
+    out = OUT / "nn-baseline"
+    subprocess.run([sys.executable, "/opt/fd/nn_baseline.py", str(next((OUT / "run3" / "sweep-3").iterdir())), str(out)],
+                   check=True)
+    vol.commit()
+    return {f.name: {"size": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()} for f in sorted(out.iterdir())}
+
+
 @app.local_entrypoint()
 def main(mode: str = "validate"):
+    if mode == "nn-baseline":
+        print(json.dumps(nn_baseline.remote()), flush=True)
     if mode == "validate":
         print(json.dumps(validate.remote()), flush=True)
     if mode == "score":
