@@ -52,8 +52,8 @@ def score(run: int):
     vol.commit()
 
 
-@app.function(image=image, gpu="L4", volumes={"/vol": vol}, timeout=60 * 60, cpu=4, memory=32768)
-def nn_baseline() -> dict:
+@app.function(image=image, gpu="H100", volumes={"/vol": vol}, timeout=90 * 60, cpu=4, memory=32768)
+def nn_baseline() -> dict:   # H100: nn_references encodes all 29,609 training rows x 8 symmetries (keeps the clean ones)
     """nn_baseline.py with run 3's saved config (the reference set is the same for run 2); outputs in /vol/out/sweep/nn-baseline/,
     returned with each file's size and sha256 for the archive's check."""
     import hashlib
