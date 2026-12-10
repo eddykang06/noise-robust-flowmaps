@@ -102,6 +102,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Billing is checked every 10 min, and training is cancelled at $265 of the $275 cap. Spent before launch: $15.33.
   - The snapshot and scoring path is untested until the first 10k snapshot, about 2 h into the run; training itself is the smoke-tested path.
 - Final evaluation of runs 2 and 3: `modal_sweep.py --mode final --run n`, one H100 each, without a σ predictor.
+- Checkpoint archive (human, brief 2026-12-10), after the final evaluation: private repo eddykang06/noise-robust-flowmaps (created 2026-12-10), under ambient-flowmap/hagen-sweep/run{2,3}/. `modal_sweep.py --mode hashes` hashes on the volume; `archive_sweep.py` downloads, verifies, uploads and re-verifies size and sha256 on the Hub. Volume copies stay.
 - **Launched (2026-12-09, 11:25 ET)**: PR #27 merged as a2b411e, and `git diff origin/main 274b7bc` is empty. Runs 2 and 3 are on Modal app ap-LLCP3Khanylu4dQ4VbqcU1 (detached, 11:36 ET), one H100 each, from main a2b411e, each logging to its own train.log. The first launch, ap-FhAKlr6hxW8CRvoTzOH8Bx, was stopped at minute 7 because the two runs' losses were mixed in one log; it cost about $1.
   - Run 2: noise_robust_mf-s42-c350d3f1, 3,414 tiles.
   - Run 3: noise_robust_mf-s42-df106348, 29,609 tiles, 26,195 of them noisy.

@@ -15,6 +15,8 @@ checkpoint when spawned again.
 is (seed 42, fit on the 8 clean fields to its stopping rule) to /vol/out/sweep/sigma/labels.pt, one H100, 60 min timeout
 (about $4.6, the $5 cap); prints its metrics (held-out error, error on the noisy tiles) and sigma_hat on the real
 noisy tiles against the calibration's sigma.
+`--mode hashes`: size and sha256 of every file the archive keeps for runs 2 and 3 (ckpt-step*.pt, scores.jsonl,
+train.log, samples-*.png, training.png), computed on the volume; written to sweep-hashes.json for archive_sweep.py.
 `--mode final --run n [--predictor <labels.pt on the volume>]`: scripts.eval.final_eval on run n's final checkpoint (the
 config's final_eval: 1,024 samples at 1, 2, 4 and 8 steps, seeds 42-44; residual sigma_hat only with a predictor, none for runs 2 and 3: the human cancelled it), one
 H100; records go to /vol/out/sweep/run<n>/runs/sweep-<n>.jsonl. Resumable: recorded settings are skipped.
@@ -259,6 +261,24 @@ def sigma() -> dict:
             "calibration_sigma": stats(true), "ratio_hat_over_calibration": stats(hat / true)}
 
 
+ARCHIVE = ("ckpt-step*.pt", "scores.jsonl", "train.log", "samples-*.png", "training.png")
+
+
+@app.function(image=image, volumes={"/vol": vol}, timeout=30 * 60, cpu=2, memory=4096)
+def hashes() -> dict:
+    import hashlib
+    out = {}
+    for run in (2, 3):
+        for pattern in ARCHIVE:
+            for f in sorted((OUT / f"run{run}").glob(pattern)):
+                h = hashlib.sha256()
+                with open(f, "rb") as fh:
+                    for block in iter(lambda: fh.read(1 << 24), b""):
+                        h.update(block)
+                out[f"run{run}/{f.name}"] = {"size": f.stat().st_size, "sha256": h.hexdigest()}
+    return out
+
+
 def spent() -> float:
     """The sweep's Modal spend: posted (complete) UTC days since 2026-12-09 plus today's partial day."""
     total = 0.0
@@ -307,6 +327,8 @@ def main(mode: str = "timing", run: int = 0, predictor: str = ""):
             modal.FunctionCall.from_id(i).get()
     if mode == "sigma":
         print(json.dumps(sigma.remote()), flush=True)
+    if mode == "hashes":
+        (HERE / "sweep-hashes.json").write_text(json.dumps(hashes.remote(), indent=1, sort_keys=True))
     if mode == "final":
         final.remote(run, predictor)
     if mode == "compile":
