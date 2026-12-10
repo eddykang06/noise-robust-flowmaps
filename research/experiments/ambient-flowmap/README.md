@@ -76,6 +76,17 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged. Main at fab3050 tested on Modal (human-approved): CPU 214 passed, 14 skipped; GPU (L4) 228 passed, 39.5 min, about $0.7.
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
+**Next: final-evaluation metric set (brief 2026-12-10), after the memorization baseline.** One PR to main:
+1. hagen.yaml metrics: fid, fd_openphenom, spectral, pixel energy, nn_similarity; precision_recall dropped.
+2. Energy distance on pixels only.
+3. nn_references keeps the clean training tiles before encoding.
+4. A `spectral` FINAL metric matching the lead's spec2.py, copied to $RI_SCRATCH/spectral/:
+   - clip to [-1, 1], subtract each image's mean, 2D Hann window, power radially averaged per integer radius and over the set;
+   - 21 log-spaced edges over 1–128 cycles per tile, rounded to integers with duplicates dropped, giving **17 bands** (the brief's "20 bands" was imprecise; lead, 2026-12-10);
+   - the mean over bands of |Δ log10 P| against all clean test tiles.
+   - Computed on the samples' model-scale tensor: FINAL metrics get it as one extra argument; the reference keeps model-scale tiles (lead's choice (b)).
+   - A test reproduces spec2.json on the saved sets.
+
 **10k-sample final evaluation (brief 2026-12-10), done.** Runs 2 / 3, 100k EMA, seed 42, vs all 7,651 clean test tiles, main's code (e444afc = aae4124); samples kept in each run's final_eval/ on the volume; records in research/runs/ambient-flowmap.jsonl with weights "ema":
 
 | steps | FID 2 / 3 | Inception energy 2 / 3 | pixel energy 2 / 3 | fd_openphenom 2 / 3 |
