@@ -1,6 +1,6 @@
 ---
 status: running
-result: "MeanFlow U-Net on Hagen passes the learnability check: coherent cells, EMA FID 93 (1 step) / 35 (2 steps) at 20k, falling. Earlier: Hagen DiT pilots failed (patch-grid samples); diagnosis: closed attention gates + EMA lag in short runs, and main's MNIST is still patch noise at 5k steps. GMM final: prediction (a) fails (adaptive 12x lower 1-step map error, noisy and clean), (b) holds on u_mse and map_mse@2."
+result: "Hagen sweep, final eval at 100k (1,024 samples, seeds 42-44): noise-robust run 3 beats clean-only run 2 at 1 step (FID 55.9 vs 79.3, 22x seed SD; energy distance 14x Inception, 9x pixels); at 2 steps FID 37.2 vs 39.4 (2.5x SD, under the 3x bar), pixel energy 9.7x for run 3, Inception energy favours run 2. Kill criterion undecided: run 1 (naive) not run."
 ---
 
 # ambient-flowmap
@@ -128,6 +128,23 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - Online weights at 1 / 2 steps: run 2 87.7 / 42.4, run 3 89.1 / 54.9.
     - Loss: run 2 9.79, run 3 7.47.
     - Spend $135.49.
+  - **Final evaluation (100k, EMA, 1,024 samples vs all 7,651 clean test tiles, seeds 42-44; mean ± SD over seeds; research/runs/ambient-flowmap.jsonl, git a2b411e):**
+
+    | steps | FID run 2 | FID run 3 | Inception energy 2 / 3 | pixel energy 2 / 3 |
+    |---|---|---|---|---|
+    | 1 | 79.3 ± 1.1 | 55.9 ± 0.8 | 2.29 / 1.61 | 5.80 / 0.55 |
+    | 2 | 39.4 ± 0.9 | 37.2 ± 0.6 | 0.72 / 0.80 | 7.75 / 0.60 |
+    | 4 | 37.6 ± 1.4 | 37.8 ± 0.5 | 0.55 / 0.83 | 4.59 / 0.09 |
+    | 8 | 41.0 ± 1.1 | 37.0 ± 0.2 | 0.53 / 0.75 | 1.30 / 0.54 |
+
+    - Kill criterion, against run 2 only (run 1 not run), with spread = the larger seed SD:
+      - At 1 step, run 3 beats run 2 by more than 3x the spread on FID (21.7x) and on both energies (14.1x, 9.0x).
+      - At 2 steps, the FID gap is 2.5x (fails). Pixel energy passes (9.7x), but Inception energy favours run 2 (5.3x).
+      - The criterion needs run 1, so it is undecided.
+    - Pixel energy is large for run 2 at every step count. That fits a global intensity mismatch from training on 8 fields, not sharper cells; I have not checked this.
+    - Recall at 2–8 steps is higher for run 2 (0.43–0.48 vs 0.35–0.37). Precision is about 0.01 for both.
+    - No memorization: the median DINOv2 similarity to the run's own training tiles is 0.86–0.88, and at most 0.3% of samples exceed 0.95.
+    - Spend: $236.84 at the end of training, plus 2 final evaluations of about 10 min each.
   - Run 3 was preempted by Modal (SIGTERM) at about step 43,500 (about 20:50 ET) and resumed from its 40k checkpoint: about 45 min and $3.5 lost. Deterministic algorithms are off, so the resumed trajectory is not bitwise; all run 3 scores from 50k on come from it.
   - 60k (EMA, at 1 / 2 steps): run 2 FID 69.8 / 36.5 (2-step up from 33.4), run 3 FID 61.3 / 38.0 (down from 42.4).
     - Online weights at 1 / 2 steps: run 2 108.4 / 45.7, run 3 102.8 / 44.4.
