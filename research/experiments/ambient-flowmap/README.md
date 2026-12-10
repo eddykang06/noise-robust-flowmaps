@@ -118,6 +118,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - blur 0.5 / 1 / 2 px: 2.4 / 8.1 / 14.0 vs 11 / 37 / 93;
     - real noisy: 26.7 vs 86.4;
     - 8 clean training fields: 0.56 vs 33.7.
+  - PR #29 opened (head e444afc, for the human to merge). Suites: CPU 271 passed, GPU 294 passed. Scoring the 24 sweep sets from the PR head is running.
 - **Paired denoising (brief 2026-12-10), done, then dropped.** Redirection (human, brief 2026-12-10): not in the paper or the presentation, so no further work; this run, its records and its HF archive stay as the record. fd_validate.py reuses its tile pairing.
   - Setup: 1,024 seeded test-tile pairs; σ = 0.112 (t_σ = 0.101); 100k EMA weights; denoise_eval.py; figures/hagen-denoise/.
   - PSNR / SSIM (± SE) and FID:
