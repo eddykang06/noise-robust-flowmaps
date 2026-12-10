@@ -28,6 +28,14 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: 10k-sample final evaluation of runs 2 and 3 (human, 2026-12-10)
+
+Runs 2 and 3, 100k EMA, main's code: final_eval with final_eval.n_samples=10000, sampling seed 42, NFE 1/2/4/8, against
+all 7,651 clean test tiles; metrics fid, energy_distance and fd_openphenom (no precision_recall, no nn_similarity: the
+memorization check stays at 1,024 x 3 with its matched real-data baseline). Save the samples (Modal volume) so the
+spectral metric can be computed on the same sets. Append the records; report one table. The existing 3 x 1,024 runs stay
+as the seed spread. Compute: one H100, about $3-5, inside the cap; check billing at the end.
+
 ## Now: real-data baseline for the memorization check (human, 2026-12-10)
 
 Exactly the final evaluation's nn_similarity setup (DINOv2 features, the same reference set: the 3,414 tiles of the 8
