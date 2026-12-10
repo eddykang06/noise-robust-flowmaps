@@ -28,6 +28,14 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: real-data baseline for the memorization check (human, 2026-12-10)
+
+Exactly the final evaluation's nn_similarity setup (DINOv2 features, the same reference set: the 3,414 tiles of the 8
+clean training fields in all 8 symmetries, the same crop and chunking, main's code), applied to real clean test tiles
+instead of samples: 3 disjoint seeded sets of 1,024 kept clean test tiles (3,072 in total, mirroring 1,024 samples x 3
+seeds). Save the per-tile nn_clean_similarity arrays as for final_eval, report median, p90, p99, max and the share above
+0.95, append records, archive the arrays on HF under hagen-sweep/nn-baseline/. Compute: Modal, about $1, inside the cap.
+
 ## Now: OpenPhenom and DINOv2 Fréchet distances for the sweep (human, 2026-12-10)
 
 Redirection (human, 2026-12-10): OpenPhenom only.
