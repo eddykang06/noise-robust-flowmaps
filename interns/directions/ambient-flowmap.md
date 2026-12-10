@@ -28,6 +28,27 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Now: OpenPhenom and DINOv2 Fréchet distances for the sweep (human, 2026-12-10)
+
+Why: Inception (ImageNet) features fit fluorescence tiles poorly. Add two feature extractors to the final-evaluation
+metrics: DINOv2 (already used for nearest neighbours) and OpenPhenom (Recursion's channel-agnostic MAE, ViT-S/16,
+Hugging Face `recursionpharma/OpenPhenom`, non-commercial EULA: fine for academic use; a 1-channel 256 x 256 uint8 input
+is a supported case per its model card; verify the preprocessing and the embedding it returns from the card and code,
+and pin the revision).
+Code (one PR to main, the human merges): an `openphenom` entry in the feature registry used by FID/final_eval
+(`FEATURES`), fed the actin channel as C = 1 at native 256 x 256 in the model's uint8 range; a `dinov2` entry for
+Fréchet distance if not already reusable; metric names fd_dinov2 and fd_openphenom; tests (shapes, determinism, the
+uint8 mapping of the model scale [-1, 1]). Pin the dependency in requirements.
+Validation first, on Modal (fixed now; the metric is used only if all hold, else report and stop):
+(1) two disjoint random halves of the clean test tiles: FD near 0 relative to (3);
+(2) clean test tiles with added Gaussian noise and with Gaussian blur at 3 strengths each: FD rises monotonically;
+(3) the real noisy short-exposure test tiles vs the clean test tiles: FD clearly above (1).
+Then compute fd_dinov2 and fd_openphenom for all 24 sweep evaluations (runs 2 and 3, NFE 1/2/4/8, seeds 42-44; the saved
+1,024-sample sets on the volume, no resampling) against the same clean test tiles, plus the references (8 clean
+training fields; real noisy tiles). Append records as for final_eval.
+Compute: Modal, one GPU, about $1-2, inside the sweep's remaining cap. The check may run from the PR branch; records
+used in the paper are recomputed from main after the merge if the code changed.
+
 ## Now: paired denoising evaluation of runs 2 and 3 (human, 2026-12-10)
 
 No training. Runs 2 and 3, 100k EMA weights, the sweep's calibration (8 clean fields, seed 42). Data: 1,024 seeded
