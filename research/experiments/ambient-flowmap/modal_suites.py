@@ -11,7 +11,7 @@ from pathlib import Path
 
 import modal
 
-TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/sweep-tree"   # claude/hagen-sweep (the sweep PR)
+TREE = "/n/scratch/users/e/edk005/nrfm/ambient-flowmap/fd-tree"   # claude/fd-features (the FD PR)
 SHARDS = 4
 HERE = Path(__file__).parent
 ENV = {"NRFM_OUT": "/tmp", "PYTHONPATH": "/repo/src:/repo", "OMP_NUM_THREADS": "4"}

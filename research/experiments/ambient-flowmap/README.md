@@ -102,6 +102,14 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
   - Billing is checked every 10 min, and training is cancelled at $265 of the $275 cap. Spent before launch: $15.33.
   - The snapshot and scoring path is untested until the first 10k snapshot, about 2 h into the run; training itself is the smoke-tested path.
 - Final evaluation of runs 2 and 3: `modal_sweep.py --mode final --run n`, one H100 each, without a σ predictor. Armed 07:05 ET on 12-10 to start automatically when the launcher logs each run as finished (run 2 about 09:00, run 3 about 09:45); logs final-run{2,3}.log in $RI_SCRATCH/modal.
+- **OpenPhenom and DINOv2 Fréchet distances (brief 2026-12-10).**
+  - PR branch claude/fd-features at 6a8aa04: `FEATURES` gains `dinov2` (the pinned ViT-L/14 class token, reused) and `openphenom`, and the final-eval metrics gain fd_dinov2 and fd_openphenom; timm==1.0.11 is pinned.
+  - OpenPhenom: revision 0f92333685f6, weights sha256-checked. Its encoder is rebuilt from the repo's own modules without transformers, whose loading versions need huggingface_hub < 1. It equals the official MAEModel.predict bitwise at C = 1 and C = 3 (CPU check). Its instance norm removes per-tile brightness and contrast.
+  - Validation thresholds, fixed before running (fd_validate.py), against all clean test tiles, per extractor:
+    1. two disjoint halves: FD < real-noisy FD / 3;
+    2. noise σ 0.05/0.1/0.2 and blur 0.5/1/2 px on 1,024 seeded tiles: FD rises strictly from the uncorrupted subset;
+    3. the real noisy tiles: FD > 3× the subset's.
+    - Scoring (modal_fd.py --mode score) refuses to run unless both new extractors pass all three.
 - **Paired denoising (brief 2026-12-10), done.**
   - Setup: 1,024 seeded test-tile pairs; σ = 0.112 (t_σ = 0.101); 100k EMA weights; denoise_eval.py; figures/hagen-denoise/.
   - PSNR / SSIM (± SE) and FID:
