@@ -12,10 +12,10 @@ src/nrfm/objectives/noise_robust.py's `renoise`, and its unbiased velocity v_hat
 E[e - x | z_t]) replaces v both in the target and as the JVP tangent. The target is linear in v given
 z_t, so it stays unbiased under plain squared error (norm_p = 0); with norm_p > 0 its minimiser is
 a loss-weighted mean. Noisy samples train only at t > sigma / (1 + sigma) + t_margin and are masked
-elsewhere (counted in the batch mean as zeros). For sigma = 0 it is MeanFlow exactly. Under time-first
-sampling (`train.sampling: time_first`, src/data.py `TimeFirstSampler`) the batch arrives with its times
-(`Batch.t`, `Batch.r`, drawn by `times`, this same sampler) and only images admissible at them, so the
-objective uses those times and nothing is masked (`valid` is 1).
+elsewhere (counted in the batch mean as zeros). For sigma = 0 it is MeanFlow exactly. Under time-first or
+rejection sampling (`train.sampling`, src/nrfm/data.py `TimeFirstSampler`, `RejectionSampler`) the batch arrives
+with its times (`Batch.t`, `Batch.r`, drawn by `times`, this same sampler) and only images admissible at
+them, so the objective uses those times and nothing is masked (`valid` is 1).
 
 Augmentation (`augment`): MeanFlow's CIFAR-10 recipe, an unlabelled horizontal flip with probability
 1/2 (its data transform), then EDM's AugmentPipe with `augment.pipe` (upstream: p 0.12, xflip 1e8,
@@ -51,7 +51,7 @@ def sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, device, generat
 
 
 def times(n, generator, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, **_):
-    """The objective's (t, r) draw for the time-first sampler: `sample_tr_v0` on the CPU from `generator`.
+    """The objective's (t, r) draw for the time-first and rejection samplers: `sample_tr_v0` on the CPU from `generator`.
     Takes the whole objective section and ignores the rest of it."""
     return sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, "cpu", generator)
 
@@ -97,7 +97,7 @@ def loss(net, batch: Batch, P_mean_t: float, P_std_t: float, P_mean_r: float, P_
     aug = None
     if augment is not None:
         y, aug = apply_augment(y, (sigma > 0) | flagged, augment["pipe"], augment["noisy"])
-    if batch.t is not None:  # time-first sampling: the stream drew the times and images admissible at them
+    if batch.t is not None:  # time-first or rejection sampling: the stream drew the times and images admissible at them
         t, r = batch.t, batch.r
     else:
         t, r = sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, device)

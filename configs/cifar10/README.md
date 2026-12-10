@@ -36,7 +36,8 @@ only the horizontal flips, which permute pixels and so leave their stored noise 
 All ten runs draw their minibatches the original way (no `train.sampling` key: images uniform, times drawn by the
 objective, noisy samples masked below their level). Runs 9 and 10 were configured time-first on December 8 and put back
 before run 9 ran (user decision, December 9), so 9 compares with 1, 4 and 8 on the sampling too, and 10 differs from 9
-only in the blur. Time-first sampling (`train.sampling: time_first`) is tried as a variant of run 4, below.
+only in the blur. Time-first and rejection sampling (`train.sampling: time_first`, `rejection`) are tried as variants of
+run 4, below, and the rejection variant has a time-matched clean control (`data.phantom_noisy`, below).
 
 How the controls are matched:
 - **Noise draws.** Every additive op has `seed: 42`. Image i's noise comes from its own generator,
@@ -131,6 +132,72 @@ slot, so ~1,000 list lookups per step at 10% clean: well under a millisecond aga
 After run 1 (December 8, `logs/chain_classifier_9_10.sh`): the classifier, annotation and run-9/10 datasets, then runs
 9 and 10, through `run_all.sh classifier clean10_blur0.8_omni clean10_noblur-gauss-omnilevels_twin`, with a 6 GiB
 hold on every GPU standing throughout so none is left unclaimed while the classifier and the evaluations use one.
+
+## Run 4 with rejection sampling (`clean10_gauss-std0.50_known_rejection.yaml`)
+
+Run 4 again with the minibatches drawn by rejection (`train.sampling: rejection`, `src/nrfm/data.py` `RejectionSampler`; user
+decision, December 9), nothing else changed (`tests/test_cifar10_campaign.py` checks that the two configs differ only in that key
+and the slug). Slug `cifar10_clean10_gauss-std0.50_known_rejection`; queued on rosetta24 behind run 9 with
+`logs/cifar10/queue_rejection.sh`, which runs `bash configs/cifar10/run_all.sh clean10_gauss-std0.50_known_rejection` once
+run 9's driver exits (user decision, December 9; about ten hours sooner than behind the naive variant). The earlier chain
+on rosetta15 (`logs/chain_rejection.sh`, pid 3406290, behind the naive variant) must be killed so the run is not trained
+twice: `run_all.sh` skips a run only once campaign.log has its `done` line.
+
+Why: run 4's stream draws the image first and the objective its (t, r) after, and masks the pairs a noisy image does not
+admit, so ~55% of every batch is lost after the forward pass (`valid` ≈ 0.45, above). The time-first variant fills the
+batch by changing what is drawn: the time distribution stays MeanFlow's and the image is conditioned on t. This variant
+keeps the original draw (image uniform, then the objective's (t, r), unchanged) and simply discards an inadmissible pair
+before the forward pass, drawing the slot's image and times again until the pair is admissible. Each slot's (image, t, r)
+then follows exactly the law of the pairs run 4's masked loss keeps (the original law conditioned on admissibility), but
+the batch is full: 1,024 trained samples per step instead of ~460, and the loss is their plain adaptive-weighted mean
+rather than that mean scaled by the kept fraction. Compared with time-first, the times are tilted towards those more
+images admit (below 0.383 only clean images can be kept, so that part of the path gets 0.1·0.61/(0.1 + 0.9·0.39) ≈ 13% of
+the slots instead of 61%) and clean images are drawn more often than their 10% share. The sampler redraws the pending
+slots of a batch in rounds (the time sampler is called with the batch size every round, so iMF's flow-matching prefix
+keeps its place), about log(128)/log(1/0.55) ≈ 8 rounds of 128 CPU draws per rank per step, runs one instance per rank
+(seed + rank) and checkpoints its generator, so a run resumes bitwise. Without the key nothing changes for the other
+configs.
+
+## Run 5 with rejection sampling (`clean10_gauss-std0.75_known_rejection.yaml`)
+
+Run 5 (Gaussian, std 0.75) again with `train.sampling: rejection`, exactly as run 4's rejection variant above (user
+decision, December 10); nothing else changed (`tests/test_cifar10_campaign.py` checks that it differs from run 5 only in that key
+and the slug, and from run 4's rejection variant only in sigma and the slug). At σ 0.75 the noisy images are admissible
+only above t = 0.75/1.75 + 0.05 = 0.479, so the original stream masks even more of each batch than at σ 0.5. Slug
+`cifar10_clean10_gauss-std0.75_known_rejection`; launched on rosetta24 on December 10 at 13:40 with
+`bash configs/cifar10/run_all.sh clean10_gauss-std0.75_known_rejection` (user decision), on all 8 GPUs while run 4's
+rejection variant finished its FID and the diversity tests ran on the same GPUs (`scripts/queue_cifar10_diversity.py
+--start-now`, one task per GPU; figures by `scripts/cifar10_diversity.py --mode finalize` and `scripts/cifar10_figures.py`,
+into `runs/diversity/cifar10/` and `runs/figures/cifar10/`). Sharing the GPUs slows its first hours.
+
+## Time-matched clean control of the rejection variant (`clean10_timematch-gauss-std0.50.yaml`)
+
+Run 4's rejection variant trains the 5,000 clean images and the 45,000 noisy ones at the times rejection sampling
+keeps; run 1 trains the clean images alone at MeanFlow's time distribution. The two differ in both the images and the
+times, so this control ("phantom noisy" sampling, `data.phantom_noisy: true`, user decision, December 10) trains the
+5,000 clean images alone at exactly the rejection variant's distribution of (t, r), and nothing else changes
+(`tests/test_cifar10_campaign.py` checks that the two configs differ only in that key and the slug). Against the rejection
+variant it isolates the effect of the noisy images; against run 1, the effect of the time distribution.
+
+How: the training set's levels and flags are computed as `src/nrfm/corrupt.py` would assign them (`levels`: the same
+split, 10% clean and 90% at σ 0.5), but no noise is drawn, added or loaded, and the stored set's `x.npy` is never
+opened (its `sigma.npy` is checked against the computed levels). The rejection sampler is then built on those levels
+with the same seed, so its stream of (image, t, r) and its accept/redraw decisions are bitwise the rejection variant's
+(`scripts/check_phantom_times.py`, below). A thin wrapper (`src/nrfm/data.py` `PhantomNoisy`) swaps every slot whose image is
+flagged noisy for a uniformly random one of the 5,000 clean images and keeps the slot's t and r; the swap draws from its
+own generator, so the wrapped sampler's stream is untouched, and both states are checkpointed (resume is bitwise).
+The stream indexes the clean rows alone, so no noisy row can reach a minibatch (asserted). Every sample is then clean:
+σ 0, no noise added, no ambient correction, `valid` 1, and the clean images' full augmentation (flips and EDM's pipe).
+The key is left out of the dataset fingerprint, like `keep_noisy` and `as_clean`, and refused with either of them or
+with uniform sampling (there the objective draws the times after the forward pass and masks by the image's level, which
+a clean image has none of). Without the key nothing changes for the other configs.
+
+`python -m scripts.check_phantom_times` (CPU, ~2 minutes) draws 1,000,000 samples from both streams as training builds
+them (rank 0, 128 per rank) and prints the share of t below the threshold 0.383, the mean and quantiles of t and t − r,
+the share of r = t and the largest gap between the two cumulative distributions of t (bitwise identical on December 10:
+all gaps 0; between two seeds of the noisy run the gap is ~0.0016), and for the control that 100% of its samples are at
+σ 0 and every slot is valid. Slug `cifar10_clean10_timematch-gauss-std0.50`; launched alone with
+`bash configs/cifar10/run_all.sh clean10_timematch-gauss-std0.50` (8 GPUs, as every run). Not launched yet.
 
 ## Classifier for runs 9 and 10 (`classifier_blur0.8.yaml`)
 

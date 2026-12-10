@@ -1,9 +1,9 @@
 """Training objectives, each `loss(net, batch, **kwargs) -> (scalar, logs)`.
 
 A new objective is one module here plus one entry below. An objective that trains on partly noisy data
-also exposes its time sampler, `times(n, generator, **kwargs) -> (t, r)`, so the time-first stream
-(src/nrfm/data.py `TimeFirstSampler`) can draw the times before choosing the images; its loss then takes
-`Batch.t` and `Batch.r` when set.
+also exposes its time sampler, `times(n, generator, **kwargs) -> (t, r)`, so the time-first and rejection
+streams (src/nrfm/data.py `TimeFirstSampler`, `RejectionSampler`) can draw the times along with the images; its
+loss then takes `Batch.t` and `Batch.r` when set.
 """
 
 from nrfm.objectives import imf, noise_robust_imf, noise_robust_mf

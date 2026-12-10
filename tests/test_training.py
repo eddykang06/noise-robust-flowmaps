@@ -80,6 +80,7 @@ def test_interrupted_run_resumes_bitwise(tmp, reference_run, monkeypatch):
 COND = ["model.num_classes=2", "objective.guidance=true"]
 GAUSSIAN = "corruption={clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 0.3}]}"
 UNIFORM = "corruption={clean_frac: 0.75, ops: [{name: additive, noise: uniform, sigma: 0.3}]}"
+SEEDED = "corruption={clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 0.3, seed: 7}]}"  # per-sample seeded noise
 
 
 @pytest.mark.parametrize("name, extra, config", [
@@ -173,3 +174,48 @@ def test_write_manifest_writes_once_atomically_and_refuses_changed_files(tmp_pat
     sha256.cache_clear()  # checksums are cached per process; a later build is a new process
     with pytest.raises(ValueError, match="other versions"):
         write_manifest(cfg, cache, data)
+
+
+def test_rejection_run_masks_nothing_and_resumes_bitwise(tmp, monkeypatch, capsys):
+    """`train.sampling: rejection` on noisy data: every logged `valid` is 1, and a run interrupted at its
+    first checkpoint resumes (sampler state included) to the same record as an uninterrupted one."""
+    extra = [GAUSSIAN, "train.sampling=rejection", "train.steps=600", "train.eval_every=300", "train.log_every=100",
+             "metric.n_samples=1024"]
+    run(tmp, "rejection", extra, "configs/noise_robust_imf.yaml")
+    out = capsys.readouterr().out
+    assert "rejection sampling" in out and out.count("valid 1.0000") == 6 and "valid 0." not in out
+    real_save = torch.save
+
+    def save_then_interrupt(obj, path):
+        real_save(obj, path)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(torch, "save", save_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp, "rejection-resume", extra, "configs/noise_robust_imf.yaml")
+    monkeypatch.undo()
+    run(tmp, "rejection-resume", extra, "configs/noise_robust_imf.yaml")
+    assert metrics(tmp, "rejection-resume")[-1] == metrics(tmp, "rejection")[-1]
+
+
+def test_phantom_run_trains_clean_images_at_the_noisy_runs_times_and_resumes_bitwise(tmp, monkeypatch, capsys):
+    """`data.phantom_noisy` with rejection sampling: the run says so, every logged `valid` is 1 (every sample clean),
+    and a run interrupted at its first checkpoint resumes (wrapper and sampler state included) to the same record as an
+    uninterrupted one."""
+    extra = [SEEDED, "train.sampling=rejection", "data.phantom_noisy=true", "train.steps=600", "train.eval_every=300",
+             "train.log_every=100", "metric.n_samples=1024"]
+    run(tmp, "phantom", extra, "configs/noise_robust_imf.yaml")
+    out = capsys.readouterr().out
+    assert "noisy (phantom:" in out and "rejection sampling" in out and out.count("valid 1.0000") == 6 and "valid 0." not in out
+    real_save = torch.save
+
+    def save_then_interrupt(obj, path):
+        real_save(obj, path)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(torch, "save", save_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp, "phantom-resume", extra, "configs/noise_robust_imf.yaml")
+    monkeypatch.undo()
+    run(tmp, "phantom-resume", extra, "configs/noise_robust_imf.yaml")
+    assert metrics(tmp, "phantom-resume")[-1] == metrics(tmp, "phantom")[-1]

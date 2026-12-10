@@ -18,7 +18,16 @@ changes. A run resumes only with the world size it was checkpointed with.
 images uniformly and the objective draws the times and masks noisy samples below their level;
 `time_first` draws each slot's times first, with the objective's own time sampler, then an image
 admissible at them, walking a shuffled pass over the dataset as Ambient Omni's sampler does, so no
-sample is masked. The sampler's state is checkpointed with the RNG states of every rank.
+sample is masked; `rejection` draws images and times as `uniform` does but redraws a slot whose image
+is not admissible at its t instead of masking it, so the batch is full and the pairs follow the law
+of the ones `uniform` keeps. A sampler's state is checkpointed with the RNG states of every rank.
+
+`data.phantom_noisy` (default false) is the time-matched clean control of a `time_first` or `rejection` run:
+the training set's levels are computed without its noise (src/corrupt.py `levels`), the sampler runs on them
+exactly as in that run (same thresholds, same seed: the same (image, t, r) stream and accept decisions), and
+every slot whose image is noisy trains a uniformly random clean image at the slot's t and r instead
+(src/data.py `PhantomNoisy`). The minibatches hold clean images only (sigma 0: no noise added, no ambient
+correction, the clean augmentation); no noisy pixel is loaded.
 """
 
 import copy
@@ -32,13 +41,14 @@ from dataclasses import asdict, replace
 from functools import partial
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.distributed as dist
 import yaml
 
 from nrfm.config import REPO, Config, kwargs
-from nrfm.corrupt import corrupt
-from nrfm.data import DEVICE, Batch, TimeFirstSampler, batches, time_first_batches
+from nrfm.corrupt import corrupt, levels
+from nrfm.data import DEVICE, Batch, PhantomNoisy, RejectionSampler, TimeFirstSampler, batches, timed_batches
 from nrfm.datasets import DATASETS, root, sha256
 from nrfm.metrics import METRICS
 from nrfm.models import build
@@ -48,6 +58,7 @@ from nrfm.sampling import SAMPLERS
 from nrfm.sigma_estimator import fingerprint
 
 DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16, "tf32": torch.float32}  # tf32: fp32 with TF32 matmuls
+SAMPLERS_BY_MODE = {"time_first": TimeFirstSampler, "rejection": RejectionSampler}  # `train.sampling` values with a sampler
 
 
 def build_dataset(cfg: Config) -> Batch:
@@ -58,16 +69,29 @@ def build_dataset(cfg: Config) -> Batch:
     estimated sigma in place of the true one; clean points keep 0. With `data.naive`, every point gets sigma 0 (noisy
     ones trained as if clean; all are kept). With `data.as_clean` (default false), the noisy points' level is dropped
     after `keep_noisy`: they train as clean (sigma 0), flagged non-Gaussian so they keep the corrupted samples'
-    augmentation (the naive baseline, as a blurred image at level 0). A stored corruption gets a `manifest.json`
-    recording how it was built (`write_manifest`)."""
+    augmentation (the naive baseline, as a blurred image at level 0). With `data.phantom_noisy` (default false;
+    the time-matched clean control, see the module docstring) the corruption assigns its levels and flags but
+    adds no noise: x stays the clean originals and the stored set, if any, is not opened (its stored levels are
+    checked against the computed ones), and `stream` lets training reach the clean rows only. A stored
+    corruption gets a `manifest.json` recording how it was built (`write_manifest`)."""
     if cfg.data.get("naive") and cfg.data.get("sigma_hat"):
         raise ValueError("data.naive sets every sigma to 0: it does not take data.sigma_hat")
     gen = torch.Generator().manual_seed(cfg.seed)
     dataset = DATASETS[cfg.data["name"]]
     cache = None if dataset.ON_DEVICE else root() / cfg.data["name"] / "observed" / fingerprint(cfg)[:12]
-    data = corrupt(dataset.build(cfg, gen), cfg.corruption, gen, cache, dataset.PIXELS)
-    if cache is not None and (cache / "sigma.npy").exists():
-        write_manifest(cfg, cache, data)
+    if cfg.data.get("phantom_noisy", False):
+        if not cfg.data["keep_noisy"] or cfg.data.get("as_clean", False) or cfg.data.get("naive", False):
+            raise ValueError("data.phantom_noisy keeps the noisy images' levels for the sampler: not with "
+                             "keep_noisy false, as_clean or naive")
+        data = levels(dataset.build(cfg, gen), cfg.corruption, gen)  # no noise drawn or added; x.npy never opened
+        if cache is not None and (cache / "sigma.npy").exists():  # the noisy run's stored set: the same levels
+            stored = torch.from_numpy(np.load(cache / "sigma.npy"))
+            if not torch.equal(stored, data.sigma):
+                raise ValueError(f"{cache}/sigma.npy differs from the levels computed for data.phantom_noisy")
+    else:
+        data = corrupt(dataset.build(cfg, gen), cfg.corruption, gen, cache, dataset.PIXELS)
+        if cache is not None and (cache / "sigma.npy").exists():
+            write_manifest(cfg, cache, data)
     if cfg.data.get("sigma_hat"):
         labels = torch.load(cfg.data["sigma_hat"])
         sigma_hat = labels["sigma_hat"]
@@ -100,7 +124,7 @@ def write_manifest(cfg: Config, cache: Path, data: Batch):
         return
     noisy = data.sigma > 0
     record = {"fingerprint": fingerprint(cfg), "seed": cfg.seed, "corruption": cfg.corruption, "files": files,
-              "data": {k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "keep_noisy", "as_clean")},
+              "data": {k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "keep_noisy", "as_clean", "phantom_noisy")},
               "n": len(data), "n_sigma_positive": int(noisy.sum()),
               "n_nongaussian": int(data.nongaussian.sum()) if data.nongaussian is not None else 0,
               "sigma_mean_positive": data.sigma[noisy].mean().item() if noisy.any() else 0.0,
@@ -224,19 +248,30 @@ def average_gradients(net, share: float):
 
 
 def stream(cfg: Config, data: Batch, batch_size: int, rank: int):
-    """This rank's minibatch stream and, under `train.sampling: time_first`, the sampler behind it
-    (None under uniform sampling): its state goes into the checkpoint."""
+    """This rank's minibatch stream and, under `train.sampling: time_first` or `rejection`, the sampler
+    behind it (None under uniform sampling): its state goes into the checkpoint. With `data.phantom_noisy`
+    the sampler is built on `data`'s levels as it would be and wrapped in `PhantomNoisy`, and the stream
+    indexes the clean rows of `data` alone: no noisy row can reach a minibatch."""
     mode = cfg.train.get("sampling", "uniform")
+    phantom = cfg.data.get("phantom_noisy", False)
     if mode == "uniform":
+        if phantom:
+            raise ValueError("data.phantom_noisy needs train.sampling time_first or rejection: under uniform sampling the "
+                             "objective draws the times after the forward pass and masks by the image's level")
         return batches(data, batch_size), None
-    if mode != "time_first":
-        raise ValueError(f"train.sampling is uniform or time_first, not {mode!r}")
+    if mode not in SAMPLERS_BY_MODE:
+        raise ValueError(f"train.sampling is uniform, time_first or rejection, not {mode!r}")
     if cfg.objective["name"] not in TIME_SAMPLERS:
-        raise ValueError(f"train.sampling time_first needs an objective with a time sampler "
+        raise ValueError(f"train.sampling {mode} needs an objective with a time sampler "
                          f"({', '.join(sorted(TIME_SAMPLERS))}), not {cfg.objective['name']}")
     times = partial(TIME_SAMPLERS[cfg.objective["name"]], **kwargs(cfg.objective))
-    sampler = TimeFirstSampler(time_threshold(data.sigma, cfg.objective["t_margin"]), batch_size, times, cfg.seed + rank)
-    return time_first_batches(data, sampler), sampler
+    sampler = SAMPLERS_BY_MODE[mode](time_threshold(data.sigma, cfg.objective["t_margin"]), batch_size, times, cfg.seed + rank)
+    if phantom:
+        noisy = data.sigma > 0
+        sampler, data = PhantomNoisy(sampler, noisy, cfg.seed + rank), data[~noisy]
+        assert (data.sigma == 0).all() and not (data.nongaussian.any() if data.nongaussian is not None else False), \
+            "the phantom stream must hold clean images only"
+    return timed_batches(data, sampler), sampler
 
 
 def train(cfg: Config):
@@ -295,14 +330,15 @@ def train(cfg: Config):
             torch.set_rng_state((state["cpu_rngs"][rank] if "cpu_rngs" in state else state["cpu_rng"]).cpu())
         if sampler is not None:
             if "samplers" not in state:
-                raise ValueError(f"{ckpt} holds no time-first sampler state: it was trained with uniform sampling")
+                raise ValueError(f"{ckpt} holds no sampler state: it was trained with uniform sampling")
             sampler.load_state_dict(state["samplers"][rank])
         if rank == 0:
             print(f"resumed {run_dir} at step {step}")
 
     if rank == 0:
-        print(f"run {run_dir}: {len(data)} training samples, {int((data.sigma > 0).sum())} noisy, "
-              f"{cfg.train.get('sampling', 'uniform')} sampling, "
+        print(f"run {run_dir}: {len(data)} training samples, {int((data.sigma > 0).sum())} noisy"
+              + (" (phantom: their slots train random clean images, no noisy pixel loaded)" if cfg.data.get("phantom_noisy") else "")
+              + f", {cfg.train.get('sampling', 'uniform')} sampling, "
               f"{world} rank(s) of {sorted({rank_batch(cfg.train['batch_size'], world, r) for r in range(world)}, reverse=True)}",
               flush=True)
     start = time.time() - elapsed

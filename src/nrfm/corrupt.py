@@ -18,7 +18,9 @@ the corrupted samples are the split's instead of a draw from the generator; `cle
   Not Gaussian noise: marks the samples in `Batch.nongaussian`.
 `ops: []` is no corruption. Datasets whose noise is in the data (some sigma > 0) need `ops: []`.
 Samples are corrupted in chunks of CHUNK from the build's generator; training.build_dataset caches
-the corrupted `x` of datasets not held on the device (`ON_DEVICE = False`).
+the corrupted `x` of datasets not held on the device (`ON_DEVICE = False`). `levels` runs the same
+corruption on samples with their coordinates cut away: the levels and flags it would assign, and
+no noise drawn, added or loaded (the time-matched clean control, `data.phantom_noisy`).
 """
 
 import json
@@ -179,3 +181,19 @@ def corrupt(data: Batch, corruption: dict, gen: torch.Generator, cache=None, pix
         np.save(cache / "sigma.npy", sigma.numpy())   # written last: marks the cache complete
         x = torch.from_numpy(np.load(cache / "x.npy", mmap_mode="c"))
     return replace(data, x=x, sigma=sigma, nongaussian=nongaussian)
+
+
+def levels(data: Batch, corruption: dict, gen: torch.Generator) -> Batch:
+    """The levels and flags `corrupt` would give `data`, without its noise: `corrupt` on the samples with their
+    coordinates cut away (x[:, :0]), so the split or the `clean_frac` draws, each op's sigma (fixed, from a
+    `levels` file, or drawn) and the flags go exactly as in `corrupt`, but no noise is drawn, added, stored
+    or loaded. Returns `data` with that `sigma` and `nongaussian`, its x untouched (clean). Additive ops with
+    `seed` only: blur needs the pixels and assigns no level, and unseeded noise is drawn from the generator, which
+    the skipped draws would then leave in another state for the `clean_frac` and `var_max` draws after them."""
+    for op in corruption["ops"]:
+        if op["name"] in PIXEL_OPS:
+            raise ValueError(f"levels without pixels: {op['name']} needs the pixels and assigns no level")
+        if op.get("seed") is None:
+            raise ValueError("levels without pixels: every additive op needs seed (unseeded noise comes from the generator)")
+    labels = corrupt(replace(data, x=data.x[:, :0]), corruption, gen)
+    return replace(data, sigma=labels.sigma, nongaussian=labels.nongaussian)
