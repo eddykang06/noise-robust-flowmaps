@@ -110,7 +110,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     2. noise σ 0.05/0.1/0.2 and blur 0.5/1/2 px on 1,024 seeded tiles: FD rises strictly from the uncorrupted subset;
     3. the real noisy tiles: FD > 3× the subset's.
     - Scoring (modal_fd.py --mode score) refuses to run unless both new extractors pass all three.
-- **Paired denoising (brief 2026-12-10), done.**
+- **Paired denoising (brief 2026-12-10), done, then dropped.** Redirection (human, brief 2026-12-10): not in the paper or the presentation, so no further work; this run, its records and its HF archive stay as the record. fd_validate.py reuses its tile pairing.
   - Setup: 1,024 seeded test-tile pairs; σ = 0.112 (t_σ = 0.101); 100k EMA weights; denoise_eval.py; figures/hagen-denoise/.
   - PSNR / SSIM (± SE) and FID:
 
