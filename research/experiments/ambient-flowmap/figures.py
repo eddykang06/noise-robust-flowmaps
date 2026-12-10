@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import matplotlib
+import matplotlib.ticker
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -601,5 +602,54 @@ def main(out):
         print("wrote sigma-quick-samples.png")
 
 
+HAGEN_RUNS = {2: "run 2: clean fields only", 3: "run 3: noise-robust, known σ"}
+
+
+def fig_hagen_sweep(src: Path, out: Path):
+    """Hagen sweep runs 2 and 3 from their scorers' files in `src` (run<n>-scores.jsonl and run<n>-ema-<step>.png,
+    copied from the Modal volume's out/sweep/run<n>/): FID against training step at 1 and 2 sampling steps (EMA
+    solid, online dashed), and each run's latest EMA grid cut into single tiles, tiles/run<n>-<row>-<i>.png with
+    rows test (clean test tiles), s1 and s2 (samples from the same noise at 1 and 2 steps)."""
+    import numpy as np
+    from PIL import Image
+    out.mkdir(parents=True, exist_ok=True)
+    scores = {r: [json.loads(l) for l in (src / f"run{r}-scores.jsonl").read_text().splitlines() if l.strip()]
+              for r in HAGEN_RUNS}
+    fig, axes = plt.subplots(2, 1, figsize=(5.6, 6.8), sharex=True, sharey=True)   # stacked: legible on a phone
+    for ax, steps in zip(axes, (1, 2)):
+        for (r, label), color in zip(HAGEN_RUNS.items(), HUES):
+            x = [p["step"] / 1000 for p in scores[r]]
+            ax.plot(x, [p["ema"][f"fid@{steps}"] for p in scores[r]], "-o", color=color, ms=4, label=f"{label}, EMA")
+            ax.plot(x, [p["net"][f"fid@{steps}"] for p in scores[r]], "--", color=color, alpha=0.6,
+                    label=f"{label}, online")
+        ax.set(title=f"{steps}-step sampling", yscale="log", yticks=[40, 60, 100, 200, 400],
+               ylabel="FID vs clean test tiles\n(lower is better)")
+        ax.yaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+        ax.grid(color=RULE, lw=0.6)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[1].set_xlabel("training step (thousands)")
+    axes[0].legend(frameon=False, fontsize=8)
+    fig.text(0.01, 0.0, "FID: Fréchet Inception distance, 2,000 samples vs 2,000 clean test tiles,\none sampling seed. "
+             "EMA decay 0.9999.", fontsize=7, color=MUTED)
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    fig.savefig(out / "hagen-sweep-fid.png", dpi=200)
+    plt.close(fig)
+    tiles = out / "tiles"
+    tiles.mkdir(exist_ok=True)
+    for r in HAGEN_RUNS:
+        step = max(p["step"] for p in scores[r])
+        grid = np.asarray(Image.open(src / f"run{r}-ema-{step}.png").convert("L"))
+        runs = lambda mask: [(a, b) for a, b in zip(*[np.flatnonzero(np.diff(np.r_[0, mask.astype(int), 0]) == d)
+                                                     for d in (1, -1)]) if b - a > 40]   # spans of > 40 px
+        for row, (top, bottom) in zip(("test", "s1", "s2"), runs((grid < 250).any(1))):
+            band = grid[top:bottom]
+            for i, (left, right) in enumerate(runs((band < 250).sum(0) > 0.5 * len(band))):
+                Image.fromarray(band[2:-2, left + 2:right - 2]).save(tiles / f"run{r}-{row}-{i:02d}.png")
+
+
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    if sys.argv[1] == "hagen-sweep":
+        fig_hagen_sweep(Path(sys.argv[2]), Path(sys.argv[3]))
+    else:
+        main(Path(sys.argv[1]))
