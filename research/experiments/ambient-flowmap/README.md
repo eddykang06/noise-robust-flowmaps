@@ -127,6 +127,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - Online weights at 1 / 2 steps: run 2 87.7 / 42.4, run 3 89.1 / 54.9.
     - Loss: run 2 9.79, run 3 7.47.
     - Spend $135.49.
+  - Run 3 was preempted by Modal (SIGTERM) at about step 43,500 (about 20:50 ET) and resumed from its 40k checkpoint: about 45 min and $3.5 lost. Deterministic algorithms are off, so the resumed trajectory is not bitwise; all run 3 scores from 50k on come from it.
   - 60k (EMA, at 1 / 2 steps): run 2 FID 69.8 / 36.5 (2-step up from 33.4), run 3 FID 61.3 / 38.0 (down from 42.4).
     - Online weights at 1 / 2 steps: run 2 108.4 / 45.7, run 3 102.8 / 44.4.
     - Loss: run 2 9.26, run 3 7.21.
