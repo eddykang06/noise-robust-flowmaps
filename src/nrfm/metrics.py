@@ -13,7 +13,7 @@ sampler step count, against the clean reference:
   higher is better).
 Generated samples of a class-conditional run carry the reference's labels, in its order.
 
-`FINAL[name](view, feats, probs, y, ref) -> dict` are scripts/eval/final_eval.py's metrics, on what
+`FINAL[name](view, feats, probs, y, ref, x) -> dict` are scripts/eval/final_eval.py's metrics, on what
 `final_features` returns for the samples (labels `y`, None if unconditional) against the
 dataset's `final_reference(cfg)`. Image metrics follow ADM's evaluator (openai/guided-diffusion,
 evaluations/evaluator.py): FID against each reference's stored statistics, the Inception score
@@ -21,7 +21,10 @@ averaged over splits of `IS_SPLIT`, and precision/recall with k = `PR_K` against
 reference's features. `energy_distance` (Szekely's, unbiased) is computed on those features and, when the reference
 has a `view` (the reference set as the samples' view: images or points), on that view. `fd_openphenom` is FID's
 Frechet distance on OpenPhenom embeddings (FEATURES) of the samples' images against the reference `view`'s
-(`ref["fd"]`, from `fd_reference`); Inception features fit microscopy poorly.
+(`ref["fd"]`, from `fd_reference`); Inception features fit microscopy poorly. `energy_pixels` is the pixel half of
+`energy_distance` alone (the same value and key). `spectral` compares the samples' model-scale tensor `x` with the
+reference's banded radial power (`ref["spectrum"]`): the mean over bands of |log10 P_gen - log10 P_ref| (`spectrum`,
+`spectral_bands`).
 """
 
 from functools import cache
@@ -232,18 +235,56 @@ def fd_score(view: torch.Tensor, name: str, ref: dict) -> dict:
     return {f"fd_{name}": frechet_stats(*mean_cov(FEATURES[name](view)[0]), *ref["fd"][name])}
 
 
+def spectrum(x: torch.Tensor) -> tuple[np.ndarray, int]:
+    """Radial power of model-scale images x [N, 1, n, n], summed over the images (and its count N): each image clipped to
+    [-1, 1], its mean subtracted, times a 2D Hann window; |FFT|^2 summed per integer radius (cycles per image)."""
+    n = x.shape[-1]
+    f = np.fft.fftfreq(n) * n
+    fy, fx = np.meshgrid(f, f, indexing="ij")
+    rad = np.sqrt(fx ** 2 + fy ** 2).round().astype(int).ravel()
+    win = np.outer(np.hanning(n), np.hanning(n)).astype(np.float32)
+    total = np.zeros(n // 2)
+    images = x[:, 0].cpu().float().numpy()
+    for c in np.array_split(images, max(1, len(images) // 128)):
+        c = np.clip(c, -1, 1)
+        c = (c - c.mean((1, 2), keepdims=True)) * win
+        for p in np.abs(np.fft.fft2(c)) ** 2:
+            total += np.bincount(rad, p.ravel(), minlength=n // 2)[:n // 2]
+    return total, len(x)
+
+
+def spectral_bands(total: np.ndarray, count: int) -> np.ndarray:
+    """log10 of the mean radial power (per image, per radius) in bands: 21 log-spaced edges over 1 .. n/2 cycles,
+    rounded to integers, duplicates dropped (17 bands at n = 256)."""
+    b = len(total)
+    f = np.fft.fftfreq(2 * b) * 2 * b
+    fy, fx = np.meshgrid(f, f, indexing="ij")
+    per_radius = np.bincount(np.sqrt(fx ** 2 + fy ** 2).round().astype(int).ravel(), minlength=b)[:b]
+    power = total / count / np.maximum(per_radius, 1)
+    edges = np.unique(np.round(np.logspace(0, np.log10(b), 21)).astype(int))
+    return np.log10(np.array([power[a:z].mean() for a, z in zip(edges[:-1], edges[1:])]))
+
+
+def spectral_distance(x: torch.Tensor, reference: np.ndarray) -> float:
+    """Mean over bands of |log10 P(x) - log10 P(reference)| (`reference`: spectral_bands of the reference images)."""
+    return float(np.mean(np.abs(spectral_bands(*spectrum(x)) - reference)))
+
+
 def inception_score(probs: torch.Tensor) -> float:
     return float(np.mean([class_score(p) for p in probs.split(IS_SPLIT)]))
 
 
 FINAL = {
-    "wasserstein2": lambda view, feats, probs, y, ref: spiral_score(feats, y, ref["batch"]),
-    "fid": lambda view, feats, probs, y, ref: fid_scores(feats, ref["stats"]),
-    "is": lambda view, feats, probs, y, ref: {"is": inception_score(probs)},
-    "precision_recall": lambda view, feats, probs, y, ref: dict(zip(("precision", "recall"),
+    "wasserstein2": lambda view, feats, probs, y, ref, x: spiral_score(feats, y, ref["batch"]),
+    "fid": lambda view, feats, probs, y, ref, x: fid_scores(feats, ref["stats"]),
+    "is": lambda view, feats, probs, y, ref, x: {"is": inception_score(probs)},
+    "precision_recall": lambda view, feats, probs, y, ref, x: dict(zip(("precision", "recall"),
                                                                       precision_recall(ref["features"], feats, PR_K))),
-    "accuracy": lambda view, feats, probs, y, ref: {"accuracy": (probs.argmax(1).cpu() == y.cpu()).float().mean().item()},
-    "nn_similarity": lambda view, feats, probs, y, ref: nn_scores(view, ref["nn"]),
-    "energy_distance": lambda view, feats, probs, y, ref: energy_scores(view, feats, ref),
-    "fd_openphenom": lambda view, feats, probs, y, ref: fd_score(view, "openphenom", ref),
+    "accuracy": lambda view, feats, probs, y, ref, x: {"accuracy": (probs.argmax(1).cpu() == y.cpu()).float().mean().item()},
+    "nn_similarity": lambda view, feats, probs, y, ref, x: nn_scores(view, ref["nn"]),
+    "energy_distance": lambda view, feats, probs, y, ref, x: energy_scores(view, feats, ref),
+    "fd_openphenom": lambda view, feats, probs, y, ref, x: fd_score(view, "openphenom", ref),
+    "energy_pixels": lambda view, feats, probs, y, ref, x: {"energy_pixels": energy_distance(
+        *(v.float() / 255 if v.dtype == torch.uint8 else v for v in (view, ref["view"])))},
+    "spectral": lambda view, feats, probs, y, ref, x: {"spectral": spectral_distance(x, ref["spectrum"])},
 }

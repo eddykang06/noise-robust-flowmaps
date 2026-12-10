@@ -62,7 +62,8 @@ def nn_references(cfg: Config, features: str) -> dict:
     Features come from the dataset's `nn_features(cfg, observed, features)` if it has one (ImageNet:
     cached features of the raw images), else from its images (`to_images`) or points, CHUNK rows at a time; a lazy
     training set (rows with `crop()`, e.g. Hagen tiles) is cropped per chunk. With `final_eval.nn_symmetries`, every
-    image in each of the 8 symmetries of the square (rows symmetry-major: k * len + i)."""
+    image in each of the 8 symmetries of the square (rows symmetry-major: k * len + i). Only the rows each reference
+    keeps are encoded."""
     full = replace(cfg, data={**{k: v for k, v in cfg.data.items() if k not in ("sigma_hat", "as_clean")}, "keep_noisy": True})
     clean = build_dataset(full).sigma == 0
     dataset = DATASETS[cfg.data["name"]]
@@ -77,9 +78,13 @@ def nn_references(cfg: Config, features: str) -> dict:
             part = observed[rows]
             x = part.crop().x if hasattr(part, "crop") else part.x
             return dataset.to_images(x) if hasattr(dataset, "to_images") else x
-        feats = torch.cat([NN_FEATURES[features](symmetry(view(rows), k) if k else view(rows)).cpu()
-                           for k in range(copies) for rows in torch.arange(len(observed)).split(CHUNK)])
-        clean = clean.repeat(copies)
+        def encode(rows):   # rows symmetry-major: k * len(rows) + i
+            return torch.cat([NN_FEATURES[features](symmetry(view(r), k) if k else view(r)).cpu()
+                              for k in range(copies) for r in rows.split(CHUNK)])
+        refs = {"clean": encode(torch.nonzero(clean).squeeze(1))}   # only the rows kept, encoded
+        if cfg.corruption["ops"]:
+            refs["noisy_signals"] = encode(torch.nonzero(~clean).squeeze(1))
+        return refs
     refs = {"clean": feats[clean]}
     if cfg.corruption["ops"]:
         refs["noisy_signals"] = feats[~clean]
@@ -134,7 +139,7 @@ def final_eval(run_dir: Path, overrides: list[str] = ()):
         view, feats, probs = final_features(cfg, x)
         metrics = {}
         for name in fe["metrics"]:
-            metrics |= FINAL[name](view, feats, probs, y, ref)
+            metrics |= FINAL[name](view, feats, probs, y, ref, x)
         if predictor is not None:   # the noise level the sigma estimator reads in the samples
             sigma_hat = residual_sigma(predictor, x)
             metrics |= {"residual_sigma_median": float(sigma_hat.median()), "residual_sigma_mean": float(sigma_hat.mean()),
