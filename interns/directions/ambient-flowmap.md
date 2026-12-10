@@ -49,7 +49,12 @@ training fields; real noisy tiles). Append records as for final_eval.
 Compute: Modal, one GPU, about $1-2, inside the sweep's remaining cap. The check may run from the PR branch; records
 used in the paper are recomputed from main after the merge if the code changed.
 
-## Now: paired denoising evaluation of runs 2 and 3 (human, 2026-12-10)
+## Dropped: paired denoising evaluation of runs 2 and 3 (human, 2026-12-10)
+
+Redirection (human): not part of the paper or presentation; no further work. The completed run (c767f0e) and its HF
+archive stay as the record.
+
+### Original spec
 
 No training. Runs 2 and 3, 100k EMA weights, the sweep's calibration (8 clean fields, seed 42). Data: 1,024 seeded
 test tile pairs: each kept test tile's short exposure (noisy, sigma = the calibration's, about 0.11 on the 2x2-averaged
