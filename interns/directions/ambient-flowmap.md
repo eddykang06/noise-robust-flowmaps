@@ -30,7 +30,20 @@ Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling s
 
 ## Now: OpenPhenom and DINOv2 Fréchet distances for the sweep (human, 2026-12-10)
 
-Redirection (human, 2026-12-10): OpenPhenom only. Do not compute DINOv2 Fréchet distances, and leave fd_dinov2 out of
+Redirection (human, 2026-12-10): OpenPhenom only.
+Integration checks before the PR (human: "rigorous", no errors), each a test in the suite:
+- equivalence: the encoder equals the official MAEModel.predict at pinned revision, C = 1 (already shown on CPU; keep as a test
+  with a small fixture, and check once on GPU);
+- input mapping: model scale [-1, 1] -> the uint8 range OpenPhenom expects, exactly as the card specifies; clipping of
+  out-of-range samples; channel dimension C = 1 at 256 x 256; a clear error for any other shape;
+- determinism: the same tiles give identical features twice (and across batch sizes / chunking);
+- Fréchet distance: matches a reference implementation on synthetic Gaussians with known FD; equals 0 for identical sets;
+- end-to-end: scripts/eval/final_eval with configs/hagen.yaml and fd_openphenom in its metrics on a tiny synthetic
+  Hagen fixture, on CPU and on the GPU suite: the record has fd_openphenom, the reference statistics are computed
+  once and reused, nothing else in the record changes (Inception metrics bitwise identical to before);
+- configs/hagen.yaml lists fd_openphenom in final_eval.metrics; existing run ids unchanged (final_eval is not in run_id);
+- dependency: timm and the pinned revision in requirements; a clean error if the weights are missing.
+Then the full CPU and GPU suites (sharded on Modal). Open the PR to main only when all pass; the human merges. Do not compute DINOv2 Fréchet distances, and leave fd_dinov2 out of
 the PR (keep the code to what OpenPhenom needs).
 
 Why: Inception (ImageNet) features fit fluorescence tiles poorly. Add two feature extractors to the final-evaluation
