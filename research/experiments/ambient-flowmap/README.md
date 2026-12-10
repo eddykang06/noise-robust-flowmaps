@@ -118,7 +118,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - blur 0.5 / 1 / 2 px: 2.4 / 8.1 / 14.0 vs 11 / 37 / 93;
     - real noisy: 26.7 vs 86.4;
     - 8 clean training fields: 0.56 vs 33.7.
-  - PR #29 opened (head e444afc, for the human to merge). Suites: CPU 271 passed, GPU 294 passed.
+  - PR #29 merged (aae4124 = tested head e444afc). Suites: CPU 271 passed, GPU 294 passed.
   - **fd_openphenom for the 24 sweep sets** (from e444afc on the saved 1,024-sample sets; seeds 42-44, mean ± SD; records in research/runs/ambient-flowmap.jsonl), run 2 / run 3:
     - 1 step: 6.20 ± 0.08 / 4.53 ± 0.04 (run 3 better, 21.8× SD);
     - 2 steps: 2.34 ± 0.05 / 2.32 ± 0.02 (tie);
@@ -126,7 +126,7 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - 8 steps: 1.42 ± 0.10 / 2.13 ± 0.06 (run 2 better, 7.4×).
     - References: clean subset 0.022, 8 clean training fields 0.56, real noisy 26.7.
     - The same pattern as Inception energy: run 3 wins at 1 step, the runs tie at 2, run 2 wins at 4-8. Run 3 stays at about 2.1 from 4 steps on. Unchecked: whether its samples keep a trace of noise that OpenPhenom picks up (σ = 0.05 noise scores 9.9).
-    - Paper records are recomputed from main if the code changes before the merge.
+    - PR #29 merged as aae4124. `git diff origin/main e444afc` is empty, so these records stand as main's; no recompute.
 - **Paired denoising (brief 2026-12-10), done, then dropped.** Redirection (human, brief 2026-12-10): not in the paper or the presentation, so no further work; this run, its records and its HF archive stay as the record. fd_validate.py reuses its tile pairing.
   - Setup: 1,024 seeded test-tile pairs; σ = 0.112 (t_σ = 0.101); 100k EMA weights; denoise_eval.py; figures/hagen-denoise/.
   - PSNR / SSIM (± SE) and FID:
