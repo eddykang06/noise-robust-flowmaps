@@ -87,6 +87,21 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
    - Computed on the samples' model-scale tensor: FINAL metrics get it as one extra argument; the reference keeps model-scale tiles (lead's choice (b)).
    - A test reproduces spec2.json on the saved sets.
 
+**Memorization baseline (brief 2026-12-10), done.**
+- Setup: final_eval's nn_similarity exactly (main; DINOv2; 27,312 references = 3,414 clean training tiles × 8 symmetries) on 3 disjoint seeded sets of 1,024 real clean test tiles; nn_baseline.py on one H100.
+- The first try, on an L4, timed out at 60 min (about $0.8): nn_references encodes all 29,609 × 8 rows.
+- Similarity to the nearest training tile:
+
+  | | median | p90 | p99 | max | share above 0.95 |
+  |---|---|---|---|---|---|
+  | set 0 | 0.885 | 0.917 | 0.932 | 0.939 | 0 |
+  | set 1 | 0.886 | 0.918 | 0.935 | 0.963 | 0.1% |
+  | set 2 | 0.883 | 0.917 | 0.934 | 0.956 | 0.1% |
+  | pooled | 0.885 | 0.918 | 0.934 | 0.963 | 0.07% |
+
+- Real held-out tiles are as close to the training tiles as the samples (median 0.88 for run 2, 0.86 for run 3), so there is no sign of memorization.
+- Arrays (nn_clean_similarity, nn_clean_index, test_index): hf://eddykang06/noise-robust-flowmaps/ambient-flowmap/hagen-sweep/nn-baseline/ and /vol/out/sweep/nn-baseline/, verified by size and sha256.
+
 **10k-sample final evaluation (brief 2026-12-10), done.** Runs 2 / 3, 100k EMA, seed 42, vs all 7,651 clean test tiles, main's code (e444afc = aae4124); samples kept in each run's final_eval/ on the volume; records in research/runs/ambient-flowmap.jsonl with weights "ema":
 
 | steps | FID 2 / 3 | Inception energy 2 / 3 | pixel energy 2 / 3 | fd_openphenom 2 / 3 |
