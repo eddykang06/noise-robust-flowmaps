@@ -28,6 +28,19 @@ We can sweep the following directions as a first pass.
 Each arm: three seeds (42, 43, 44); 50k training steps; W2 at 1 and 2 sampling steps.
 
 
+## Next: final-evaluation metric set (human, 2026-12-10)
+
+The Hagen final evaluation reports, EMA weights only: FID, fd_openphenom, the spectral distance, energy distance on
+pixels only (no energy on Inception or other features), and the nearest-neighbour memorization check. Drop
+precision_recall. One small PR to main: (1) configs/hagen.yaml final_eval.metrics accordingly; (2) energy_distance
+computes the pixel version only (or a pixel-only metric name; the simplest that keeps run ids and old records
+readable); (3) nn_references keeps only the clean training tiles before encoding them (it currently encodes every
+training tile in 8 symmetries, about 237k DINOv2 passes, then filters); (4) the spectral distance as an official FINAL
+metric: clip to [-1, 1], subtract each image's mean, 2D Hann window, radially averaged power per integer radius,
+averaged over the set, 20 log-spaced bands over 1-127 cycles per tile, mean over bands of |log10 P_gen - log10 P_real|
+against the reference view; matches the lead's script within float tolerance on the saved sweep samples. Tests for
+each; suites pass; the human merges. Not urgent: after the memorization baseline.
+
 ## Now: 10k-sample final evaluation of runs 2 and 3 (human, 2026-12-10)
 
 EMA weights only (human, 2026-12-10): every evaluation, this one and all later ones, uses the EMA weights; never the
