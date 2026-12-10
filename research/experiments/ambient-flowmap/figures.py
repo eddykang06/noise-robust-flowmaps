@@ -606,9 +606,9 @@ HAGEN_RUNS = {2: "run 2: clean fields only", 3: "run 3: noise-robust, known σ"}
 
 
 def fig_hagen_sweep(src: Path, out: Path):
-    """Hagen sweep runs 2 and 3 from their scorers' files in `src` (run<n>-scores.jsonl and run<n>-ema-<step>.png,
+    """Hagen sweep runs 2 and 3 from their scorers' files in `src` (run<n>-scores.jsonl and run<n>-{ema,net}-<step>.png,
     copied from the Modal volume's out/sweep/run<n>/): FID against training step at 1 and 2 sampling steps (EMA
-    solid, online dashed), and each run's latest EMA grid cut into single tiles, tiles/run<n>-<row>-<i>.png with
+    solid, online dashed), and each run's latest EMA and online grids cut into single tiles, tiles/run<n>-<ema|net>-<row>-<i>.png with
     rows test (clean test tiles), s1 and s2 (samples from the same noise at 1 and 2 steps)."""
     import numpy as np
     from PIL import Image
@@ -637,15 +637,16 @@ def fig_hagen_sweep(src: Path, out: Path):
     plt.close(fig)
     tiles = out / "tiles"
     tiles.mkdir(exist_ok=True)
+    spans = lambda mask: [(a, b) for a, b in zip(*[np.flatnonzero(np.diff(np.r_[0, mask.astype(int), 0]) == d)
+                                                  for d in (1, -1)]) if b - a > 40]   # runs of > 40 px
     for r in HAGEN_RUNS:
         step = max(p["step"] for p in scores[r])
-        grid = np.asarray(Image.open(src / f"run{r}-ema-{step}.png").convert("L"))
-        runs = lambda mask: [(a, b) for a, b in zip(*[np.flatnonzero(np.diff(np.r_[0, mask.astype(int), 0]) == d)
-                                                     for d in (1, -1)]) if b - a > 40]   # spans of > 40 px
-        for row, (top, bottom) in zip(("test", "s1", "s2"), runs((grid < 250).any(1))):
-            band = grid[top:bottom]
-            for i, (left, right) in enumerate(runs((band < 250).sum(0) > 0.5 * len(band))):
-                Image.fromarray(band[2:-2, left + 2:right - 2]).save(tiles / f"run{r}-{row}-{i:02d}.png")
+        for weights in ("ema", "net"):
+            grid = np.asarray(Image.open(src / f"run{r}-{weights}-{step}.png").convert("L"))
+            for row, (top, bottom) in zip(("test", "s1", "s2"), spans((grid < 250).any(1))):
+                band = grid[top:bottom]
+                for i, (left, right) in enumerate(spans((band < 250).sum(0) > 0.5 * len(band))):
+                    Image.fromarray(band[2:-2, left + 2:right - 2]).save(tiles / f"run{r}-{weights}-{row}-{i:02d}.png")
 
 
 if __name__ == "__main__":
