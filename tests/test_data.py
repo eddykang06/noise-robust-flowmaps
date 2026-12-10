@@ -341,6 +341,209 @@ def test_time_first_sampler_refuses_a_time_no_image_admits():
         TimeFirstSampler(torch.zeros(0), 4, tiny, seed=0)
 
 
+def rejection_sampler(sigma, batch_size=128, seed=0):
+    from functools import partial
+
+    from nrfm.data import RejectionSampler
+    from nrfm.objectives.noise_robust_mf import times
+    from nrfm.path import time_threshold
+    return RejectionSampler(time_threshold(sigma, T_MARGIN), batch_size, partial(times, **MF_TIMES), seed)
+
+
+def test_rejection_sampler_fills_every_slot_with_an_admissible_image():
+    """Every (image, t) pair the sampler yields is admissible, t >= r; the first round is the uniform stream's
+    draw (image, then the objective's times) and a slot it admits keeps exactly that draw."""
+    from nrfm.objectives.noise_robust_mf import sample_tr_v0
+    from nrfm.path import admissible
+    sigma = levels()
+    sampler = rejection_sampler(sigma)
+    g = torch.Generator().manual_seed(0)
+    idx_ref = torch.randint(1000, (128,), generator=g)
+    t_ref, r_ref = sample_tr_v0(128, *MF_TIMES.values(), "cpu", g)
+    index, t, r = next(sampler)
+    kept = admissible(sigma[idx_ref], t_ref, T_MARGIN)
+    assert kept.any() and not kept.all()
+    assert torch.equal(index[kept], idx_ref[kept]) and torch.equal(t[kept], t_ref[kept]) and torch.equal(r[kept], r_ref[kept])
+    assert not torch.equal(t[~kept], t_ref[~kept])  # the rejected slots were drawn again
+    for _ in range(300):
+        assert admissible(sigma[index], t, T_MARGIN).all() and (t >= r).all()
+        assert index.dtype == torch.long and index.shape == t.shape == (128,)
+        index, t, r = next(sampler)
+
+
+def test_rejection_sampler_follows_the_law_of_the_pairs_the_masked_stream_keeps():
+    """Over time the sampler's (image, t, r) match the uniform stream's draws with the inadmissible ones dropped:
+    the same share of clean images, of times below the sigma-0.5 threshold, the same mean t, the same share of
+    r = t; clean images uniform among themselves, noisy ones too."""
+    from nrfm.objectives.noise_robust_mf import sample_tr_v0
+    from nrfm.path import admissible
+    sigma = levels()
+    sampler = rejection_sampler(sigma, batch_size=256, seed=1)
+    draws = [next(sampler) for _ in range(1500)]
+    index, t, r = (torch.cat([d[i] for d in draws]) for i in range(3))
+    g = torch.Generator().manual_seed(5)  # the masked stream: uniform images, the objective's times, keep the admissible
+    idx_ref = torch.randint(1000, (600_000,), generator=g)
+    t_ref, r_ref = sample_tr_v0(600_000, *MF_TIMES.values(), "cpu", g)
+    keep = admissible(sigma[idx_ref], t_ref, T_MARGIN)
+    idx_ref, t_ref, r_ref = idx_ref[keep], t_ref[keep], r_ref[keep]
+    assert 0.3 < keep.float().mean() < 0.6
+    threshold = 0.5 / 1.5 + T_MARGIN
+    for ours, ref in [((sigma[index] == 0).float(), (sigma[idx_ref] == 0).float()), ((t < threshold).float(), (t_ref < threshold).float()),
+                      (t, t_ref), ((r == t).float(), (r_ref == t_ref).float())]:
+        assert abs(ours.mean() - ref.mean()) < 0.01, (ours.mean(), ref.mean())
+    assert (sigma[index] == 0).float().mean() > 0.15  # clean images beyond their 10% share, as under masking
+    counts = torch.bincount(index, minlength=1000).float()
+    clean, half = counts[sigma == 0], counts[sigma == 0.5]
+    assert clean.min() > 0.8 * clean.mean() and clean.max() < 1.2 * clean.mean()
+    assert half.min() > 0.5 * half.mean() and half.max() < 1.5 * half.mean()
+
+
+def test_rejection_sampler_keeps_each_slots_place_for_imfs_flow_matching_prefix():
+    """iMF's time sampler gives the first `data_proportion` of a batch r = t; a redrawn slot takes the draw at
+    its own position, so the prefix stays a prefix in every batch."""
+    from functools import partial
+
+    from nrfm.data import RejectionSampler
+    from nrfm.objectives.noise_robust_imf import times
+    from nrfm.path import time_threshold
+    sigma = levels()
+    sampler = RejectionSampler(time_threshold(sigma, T_MARGIN), 64, partial(times, P_mean=-0.4, P_std=1.0, data_proportion=0.75), 0)
+    for _ in range(100):
+        _, t, r = next(sampler)
+        assert torch.equal(t[:48], r[:48]) and (t[48:] > r[48:]).any()
+
+
+def test_rejection_sampler_resumes_bitwise_from_its_state(tmp_path):
+    sigma = levels()
+    a = rejection_sampler(sigma, seed=3)
+    for _ in range(40):
+        next(a)
+    torch.save(a.state_dict(), tmp_path / "state.pt")
+    expected = [next(a) for _ in range(30)]
+    b = rejection_sampler(sigma, seed=99)
+    b.load_state_dict(torch.load(tmp_path / "state.pt"))
+    for e, got in zip(expected, (next(b) for _ in range(30))):
+        assert all(torch.equal(x, y) for x, y in zip(e, got))
+    assert set(a.state_dict()) == {"gen"}
+
+
+def test_rejection_sampler_refuses_images_no_draw_admits():
+    from nrfm.data import RejectionSampler
+    tiny = lambda n, g: (torch.full((n,), 0.01), torch.full((n,), 0.01))
+    with pytest.raises(ValueError, match="no admissible"):
+        next(RejectionSampler(torch.full((50,), 0.4), 4, tiny, seed=0))
+    with pytest.raises(ValueError, match="no images"):
+        RejectionSampler(torch.zeros(0), 4, tiny, seed=0)
+
+
+# --- phantom noisy: the time-matched clean control --------------------------------------------------
+
+def phantom(sigma, batch_size=128, seed=0):
+    from nrfm.data import PhantomNoisy
+    return PhantomNoisy(rejection_sampler(sigma, batch_size, seed), sigma > 0, seed)
+
+
+def test_levels_without_pixels_match_the_corruption_and_leave_the_data_clean(gen):
+    """`levels` gives exactly the sigma and flags `corrupt` gives (a seeded draw of the noisy samples or a split, fixed
+    or per-sample levels, ops in sequence), leaves x the clean data, and refuses blur and unseeded noise."""
+    from nrfm.corrupt import levels
+    clean = Batch(x=torch.rand(300, 3, 8, 8, generator=gen(0)) * 2 - 1, sigma=torch.zeros(300))
+    for spec in ({"clean_frac": 0.1, "ops": [{"name": "additive", "noise": "gaussian", "sigma": 0.5, "seed": 42}]},
+                 {"clean_frac": 0.3, "ops": [{"name": "additive", "noise": "laplace", "sigma": 0.2, "seed": 2},
+                                             {"name": "additive", "noise": "gaussian", "var_max": 0.5, "seed": 1}]}):
+        full, labels = corrupt(clean, spec, gen(3)), levels(clean, spec, gen(3))
+        assert torch.equal(labels.sigma, full.sigma) and torch.equal(labels.nongaussian, full.nongaussian)
+        assert (full.sigma > 0).any() and (full.sigma == 0).any() and not torch.equal(full.x, clean.x)
+        assert torch.equal(labels.x, clean.x)
+    with pytest.raises(ValueError, match="needs the pixels"):
+        levels(clean, {"clean_frac": 0.1, "ops": [{"name": "blur", "sigma_px": 0.8}]}, gen(0))
+    with pytest.raises(ValueError, match="needs seed"):
+        levels(clean, {"clean_frac": 0.1, "ops": [{"name": "additive", "noise": "gaussian", "sigma": 0.5}]}, gen(0))
+
+
+def test_phantom_noisy_keeps_the_wrapped_samplers_times_and_swaps_noisy_images_for_clean_ones():
+    """The wrapped sampler is untouched: (t, r) are bitwise the noisy run's, a clean image keeps its own position among
+    the clean ones, a noisy image's slot gets a uniformly random clean image, and no slot is a noisy image."""
+    sigma = levels()
+    clean = torch.nonzero(sigma == 0).squeeze(1)
+    ref, ours = rejection_sampler(sigma, seed=4), phantom(sigma, seed=4)
+    swapped = []
+    for _ in range(600):
+        index, t, r = next(ref)
+        position, t2, r2 = next(ours)
+        assert torch.equal(t, t2) and torch.equal(r, r2)
+        assert position.shape == t.shape and position.dtype == torch.long
+        assert (position >= 0).all() and (position < len(clean)).all()
+        own = sigma[index] == 0
+        assert own.any() and (~own).any() and torch.equal(clean[position[own]], index[own])
+        swapped.append(position[~own])
+    counts = torch.bincount(torch.cat(swapped), minlength=len(clean)).float()
+    assert counts.min() > 0.8 * counts.mean() and counts.max() < 1.2 * counts.mean()  # uniform over the clean images
+
+
+def test_phantom_noisy_resumes_bitwise_from_its_state(tmp_path):
+    from nrfm.data import PhantomNoisy
+    sigma = levels()
+    a = phantom(sigma, seed=3)
+    for _ in range(40):
+        next(a)
+    torch.save(a.state_dict(), tmp_path / "state.pt")
+    expected = [next(a) for _ in range(30)]
+    b = phantom(sigma, seed=99)
+    b.load_state_dict(torch.load(tmp_path / "state.pt"))
+    for e, got in zip(expected, (next(b) for _ in range(30))):
+        assert all(torch.equal(x, y) for x, y in zip(e, got))
+    assert set(a.state_dict()) == {"sampler", "gen"}
+    with pytest.raises(ValueError, match="no clean"):
+        PhantomNoisy(rejection_sampler(torch.full((10,), 0.5)), torch.ones(10, dtype=torch.bool), 0)
+
+
+def test_phantom_stream_trains_clean_images_only_at_the_noisy_streams_times():
+    """`data.phantom_noisy` with rejection sampling, built as training builds it: the set's levels are the noisy run's
+    with x the clean data, the batches carry the noisy run's (t, r) bitwise, every image is one of the clean ones at
+    sigma 0; uniform sampling, keep_noisy false and as_clean are refused with it."""
+    from nrfm.data import PhantomNoisy
+    from nrfm.training import stream
+    noisy = "corruption={clean_frac: 0.25, ops: [{name: additive, noise: gaussian, sigma: 0.5, seed: 7}]}"
+    cfg = load("configs/noise_robust_imf.yaml", ["slug=test", "data.n=2000", noisy, "train.sampling=rejection"])
+    control = replace(cfg, data={**cfg.data, "phantom_noisy": True})
+    data, labels = build_dataset(cfg), build_dataset(control)
+    clean = DATASETS[cfg.data["name"]].build(cfg, torch.Generator().manual_seed(cfg.seed))
+    assert torch.equal(labels.sigma, data.sigma) and (labels.sigma > 0).any() and fingerprint(control) == fingerprint(cfg)
+    assert torch.equal(labels.x, clean.x) and not torch.equal(data.x[data.sigma > 0], clean.x[data.sigma > 0])
+    ref, _ = stream(cfg, data, 64, rank=0)
+    ours, sampler = stream(control, labels, 64, rank=0)
+    assert isinstance(sampler, PhantomNoisy)
+    clean_rows = clean.x[labels.sigma == 0]
+    for _ in range(20):
+        a, b = next(ref), next(ours)
+        assert torch.equal(a.t, b.t) and torch.equal(a.r, b.r) and (a.sigma > 0).any()
+        assert len(b) == 64 and (b.sigma == 0).all() and (b.nongaussian is None or not b.nongaussian.any())
+        assert all((clean_rows == xi).all(-1).any() for xi in b.x)
+    for bad in ({"keep_noisy": False}, {"as_clean": True}):
+        with pytest.raises(ValueError, match="phantom_noisy"):
+            build_dataset(replace(control, data={**control.data, **bad}))
+    with pytest.raises(ValueError, match="uniform"):
+        stream(replace(control, train={k: v for k, v in cfg.train.items() if k != "sampling"}), labels, 64, 0)
+
+
+def test_rejection_stream_carries_the_times_and_the_training_loop_selects_it():
+    """`train.sampling: rejection` builds the stream from the objective's time sampler; the batches carry
+    (t, r) and only admissible samples, noisy ones included."""
+    from nrfm.data import RejectionSampler
+    from nrfm.path import admissible
+    from nrfm.training import stream
+    noisy = "corruption={clean_frac: 0.25, ops: [{name: additive, noise: gaussian, sigma: 0.5}]}"
+    cfg = load("configs/noise_robust_imf.yaml", ["slug=test", "data.n=2000", noisy, "train.sampling=rejection"])
+    data = build_dataset(cfg)
+    minibatches, sampler = stream(cfg, data, 64, rank=0)
+    batch = next(minibatches)
+    assert isinstance(sampler, RejectionSampler) and batch.t.shape == batch.r.shape == (64,) and len(batch) == 64
+    assert admissible(batch.sigma, batch.t, cfg.objective["t_margin"]).all() and (batch.sigma > 0).any()
+    with pytest.raises(ValueError, match="time sampler"):
+        stream(load("configs/imf.yaml", ["slug=test", "data.n=2000", "train.sampling=rejection"]), data, 64, 0)
+
+
 def test_time_first_stream_carries_the_times_and_the_training_loop_selects_it():
     """`train.sampling: time_first` builds the stream from the objective's time sampler; the batches carry
     (t, r) and only admissible samples; `uniform` (the default) is the old stream; other objectives are refused."""
@@ -358,5 +561,5 @@ def test_time_first_stream_carries_the_times_and_the_training_loop_selects_it():
     assert sampler is None and next(minibatches).t is None
     with pytest.raises(ValueError, match="time sampler"):
         stream(load("configs/imf.yaml", ["slug=test", "data.n=2000", "train.sampling=time_first"]), data, 64, 0)
-    with pytest.raises(ValueError, match="uniform or time_first"):
+    with pytest.raises(ValueError, match="uniform, time_first or rejection"):
         stream(load("configs/imf.yaml", ["slug=test", "data.n=2000", "train.sampling=omni"]), data, 64, 0)

@@ -24,7 +24,10 @@ RUNS = {  # run number in the brief -> config
 IMF = "clean100_imf"  # run 2 with Improved MeanFlow's network, objective and recipe, no adaptive weight
 NORMP05 = "clean10_gauss-std0.50_known_normp0.5"  # run 4 with norm_p 0.5 instead of MeanFlow's 0.75
 TIMEFIRST = "clean10_gauss-std0.50_known_timefirst"  # run 4 with time-first sampling (nothing masked)
+REJECTION = "clean10_gauss-std0.50_known_rejection"  # run 4 with rejection sampling (nothing masked, the original draw kept)
+REJECTION5 = "clean10_gauss-std0.75_known_rejection"  # run 5 with rejection sampling
 NAIVE4 = "clean10_gauss-std0.50_naive"  # run 4 with the level passed 0: noisy images train as clean (data.as_clean)
+TIMEMATCH = "clean10_timematch-gauss-std0.50"  # the rejection variant's time-matched clean control (data.phantom_noisy)
 
 
 @pytest.fixture
@@ -153,7 +156,7 @@ def test_slugs_are_unique_and_every_run_trains_the_same_way():
 def test_every_meanflow_config_keeps_meanflows_adaptive_weight():
     """MeanFlow's CIFAR-10 norm_p (py-meanflow scripts/cifar10_v0.sh); plain squared error (0) diverged."""
     meanflow = [p for p in CONFIGS.glob("*.yaml") if p.stem not in (IMF, NORMP05)]
-    assert len(meanflow) == len(RUNS) + 3  # the ten runs, the Omni classifier, the time-first and the naive variants
+    assert len(meanflow) == len(RUNS) + 6  # the ten runs, the Omni classifier, the time-first, two rejection and the naive variants, the time-matched control
     for path in meanflow:
         assert load(str(path)).objective["norm_p"] == 0.75, path.name
 
@@ -173,6 +176,61 @@ def test_timefirst_run_is_run_4_with_time_first_sampling():
     assert variant.slug == f"cifar10_{TIMEFIRST}"
     assert diff(asdict(variant), asdict(config(4))) == {"slug", "train.sampling"}
     assert variant.train["sampling"] == "time_first" and "sampling" not in config(4).train
+
+
+def test_rejection_run_is_run_4_with_rejection_sampling():
+    """configs/cifar10/clean10_gauss-std0.50_known_rejection.yaml: run 4 with `train.sampling: rejection`,
+    nothing else changed; it differs from the time-first variant only in the sampling mode and the slug."""
+    variant = load(str(CONFIGS / f"{REJECTION}.yaml"))
+    assert variant.slug == f"cifar10_{REJECTION}"
+    assert diff(asdict(variant), asdict(config(4))) == {"slug", "train.sampling"}
+    assert variant.train["sampling"] == "rejection" and "sampling" not in config(4).train
+    assert diff(asdict(variant), asdict(load(str(CONFIGS / f"{TIMEFIRST}.yaml")))) == {"slug", "train.sampling"}
+
+
+def test_rejection_run_5_is_run_5_with_rejection_sampling():
+    """configs/cifar10/clean10_gauss-std0.75_known_rejection.yaml: run 5 with `train.sampling: rejection`, nothing else
+    changed; it differs from run 4's rejection variant only in the noise std (and the level passed) and the slug."""
+    variant = load(str(CONFIGS / f"{REJECTION5}.yaml"))
+    assert variant.slug == f"cifar10_{REJECTION5}"
+    assert diff(asdict(variant), asdict(config(5))) == {"slug", "train.sampling"}
+    assert variant.train["sampling"] == "rejection" and "sampling" not in config(5).train
+    assert diff(asdict(variant), asdict(load(str(CONFIGS / f"{REJECTION}.yaml")))) == \
+        diff(asdict(config(5)), asdict(config(4))) | {"slug"}
+
+def test_timematch_run_is_the_rejection_run_with_phantom_noisy_sampling():
+    """configs/cifar10/clean10_timematch-gauss-std0.50.yaml: run 4's rejection variant with `data.phantom_noisy: true`,
+    nothing else changed: it describes the same stored set (same fingerprint: the sampler runs on its levels and seed),
+    keeps rejection sampling, and trains the clean images alone (src/training.py)."""
+    variant, rejection = load(str(CONFIGS / f"{TIMEMATCH}.yaml")), load(str(CONFIGS / f"{REJECTION}.yaml"))
+    assert variant.slug == f"cifar10_{TIMEMATCH}"
+    assert diff(asdict(variant), asdict(rejection)) == {"slug", "data.phantom_noisy"}
+    assert variant.data["phantom_noisy"] is True and "phantom_noisy" not in rejection.data
+    assert fingerprint(variant) == fingerprint(rejection)
+    assert variant.train["sampling"] == "rejection" and variant.data["keep_noisy"] and not variant.data.get("as_clean")
+    assert diff(asdict(variant), asdict(config(1))) == {"slug", "data.phantom_noisy", "data.keep_noisy", "train.sampling"}
+
+
+def test_phantom_sampler_on_run_4s_levels_trains_clean_images_at_the_rejection_streams_times():
+    """The control's stream built as training builds it, on run 4's pattern of levels (10% clean, 90% at sigma 0.5):
+    (t, r) bitwise the rejection sampler's, every slot one of the clean images, the clean images drawn uniformly."""
+    from functools import partial
+
+    from nrfm.data import PhantomNoisy, RejectionSampler
+    from nrfm.objectives import TIME_SAMPLERS
+    from nrfm.path import time_threshold
+    o = load(str(CONFIGS / f"{TIMEMATCH}.yaml")).objective
+    sigma = torch.where(torch.arange(5000) % 10 == 0, 0.0, 0.5)
+    times = partial(TIME_SAMPLERS[o["name"]], **kwargs(o))
+    make = lambda: RejectionSampler(time_threshold(sigma, o["t_margin"]), 128, times, 42)
+    ref, ours = make(), PhantomNoisy(make(), sigma > 0, 42)
+    positions = []
+    for _ in range(1500):
+        (index, t, r), (position, t2, r2) = next(ref), next(ours)
+        assert torch.equal(t, t2) and torch.equal(r, r2) and (position < 500).all() and (position >= 0).all()
+        positions.append(position)
+    counts = torch.bincount(torch.cat(positions), minlength=500).float()  # ~384 draws per clean image
+    assert counts.min() > 0.7 * counts.mean() and counts.max() < 1.3 * counts.mean()
 
 
 def test_naive_run_is_run_4_with_the_level_passed_0():
@@ -203,6 +261,32 @@ def test_timefirst_sampler_on_run_4s_levels_masks_nothing():
         index, t, r = next(sampler)
         assert admissible(sigma[index], t, o["t_margin"]).all()
         assert (sigma[index[t <= threshold]] == 0).all() and (t > threshold).any()
+
+
+def test_rejection_sampler_on_run_4s_levels_masks_nothing_and_keeps_the_masked_law():
+    """The sampler built as training builds it, on run 4's pattern of levels (10% clean, 90% at sigma 0.5):
+    every slot admissible, clean images alone below the noisy images' threshold, and the share of slots below
+    it is the masked stream's: P(t < thr | kept) = 0.1 P(t < thr) / (0.1 + 0.9 P(t > thr)), ~13% for ~61%."""
+    from functools import partial
+
+    from nrfm.data import RejectionSampler
+    from nrfm.objectives import TIME_SAMPLERS
+    from nrfm.path import admissible, time_threshold
+    cfg = load(str(CONFIGS / f"{REJECTION}.yaml"))
+    o = cfg.objective
+    sigma = torch.where(torch.arange(5000) % 10 == 0, 0.0, 0.5)
+    times = partial(TIME_SAMPLERS[o["name"]], **kwargs(o))
+    sampler = RejectionSampler(time_threshold(sigma, o["t_margin"]), 128, times, 42)
+    threshold = 0.5 / 1.5 + o["t_margin"]
+    draws = [next(sampler) for _ in range(400)]
+    for index, t, r in draws:
+        assert admissible(sigma[index], t, o["t_margin"]).all() and (t >= r).all()
+        assert (sigma[index[t <= threshold]] == 0).all()
+    t = torch.cat([d[1] for d in draws])
+    t_ref, _ = times(200_000, torch.Generator().manual_seed(7))  # the objective's own time law
+    below = (t_ref < threshold).float().mean()
+    expected = 0.1 * below / (0.1 + 0.9 * (1 - below))
+    assert abs(below - 0.61) < 0.02 and abs((t < threshold).float().mean() - expected) < 0.01
 
 
 def test_ambient_mf_takes_the_batchs_times_when_set():

@@ -66,11 +66,17 @@ if __name__ == "__main__":
     args = parser.parse_intermixed_args()
     cfg = load(args.config, args.overrides)
     dataset = DATASETS[cfg.data["name"]]
-    obs = build_dataset(replace(cfg, data={**cfg.data, "keep_noisy": True, "as_clean": False}))  # the stored set as built
+    as_built = {**cfg.data, "keep_noisy": True, "as_clean": False, "phantom_noisy": False}  # the stored set as built
+    obs = build_dataset(replace(cfg, data=as_built))
     clean = dataset.build(cfg, torch.Generator().manual_seed(cfg.seed))
     report = checks(cfg, obs, clean)
     if not cfg.data["keep_noisy"]:
         report["kept_for_training"] = len(build_dataset(cfg))
+    if cfg.data.get("phantom_noisy"):  # the control's levels, without the noise; training reaches its clean rows only
+        labels = build_dataset(cfg)
+        report["phantom_noisy"] = {"same_levels_as_stored": bool(torch.equal(labels.sigma, obs.sigma)),
+                                   "clean_images_trained": int((labels.sigma == 0).sum()),
+                                   "slots_labelled_noisy": int((labels.sigma > 0).sum())}
     out = root() / cfg.data["name"] / "checks" / cfg.slug
     out.mkdir(parents=True, exist_ok=True)
     (out / "checks.json").write_text(json.dumps(report, indent=1))
