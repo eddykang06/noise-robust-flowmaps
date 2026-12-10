@@ -276,7 +276,9 @@ def test_final_eval_scores_hagen_end_to_end(data_root, tmp_path, monkeypatch):
     torch.save({"predictor": {"state": g.state_dict(), "name": "cnn", "shape": (1, TILE, TILE), "uncertainty": False}},
                tmp_path / "labels.pt")
     final_eval_script.final_eval(run, ["final_eval.n_samples=16", "final_eval.steps=[1]", "final_eval.seeds=[42]",
-                                       "final_eval.nn_features=raw", f"final_eval.sigma_predictor={tmp_path / 'labels.pt'}"])
+                                       "final_eval.nn_features=raw", f"final_eval.sigma_predictor={tmp_path / 'labels.pt'}",
+                                       # fd_openphenom needs 256 px tiles: tests/test_fd.py scores it end to end
+                                       "final_eval.metrics=[fid, precision_recall, energy_distance, nn_similarity]"])
     record = json.loads((tmp_path / "test.jsonl").read_text().splitlines()[-1])
     test = hagen.tiles_of(hagen.load()[2]["test"], "clean", cfg, 0.0)
     assert record["reference"]["split"] == "test" and record["reference"]["tiles"] == len(test)
