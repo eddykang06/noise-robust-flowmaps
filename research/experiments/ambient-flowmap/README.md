@@ -76,6 +76,17 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
 - PR #25 (code) merged (CPU suite 211 passed at 68ab9f5). PR #26 (energy distance in final_eval; Hagen turns on precision/recall and energy) merged. Main at fab3050 tested on Modal (human-approved): CPU 214 passed, 14 skipped; GPU (L4) 228 passed, 39.5 min, about $0.7.
 - After 20k: the memorization check on the final snapshot (memorization.py, `--mode memo`), then stop (human: no new runs until they decide).
 
+**10k-sample final evaluation (brief 2026-12-10), done.** Runs 2 / 3, 100k EMA, seed 42, vs all 7,651 clean test tiles, main's code (e444afc = aae4124); samples kept in each run's final_eval/ on the volume; records in research/runs/ambient-flowmap.jsonl with weights "ema":
+
+| steps | FID 2 / 3 | Inception energy 2 / 3 | pixel energy 2 / 3 | fd_openphenom 2 / 3 |
+|---|---|---|---|---|
+| 1 | 71.8 / 48.0 | 2.36 / 1.63 | 5.64 / 0.49 | 6.18 / 4.55 |
+| 2 | 31.2 / 28.6 | 0.73 / 0.80 | 7.56 / 0.53 | 2.30 / 2.32 |
+| 4 | 29.1 / 29.3 | 0.56 / 0.83 | 4.44 / 0.06 | 1.49 / 2.07 |
+| 8 | 33.4 / 28.6 | 0.57 / 0.75 | 1.23 / 0.57 | 1.44 / 2.12 |
+
+- Spend after it: $245.71 of $275.
+
 **EMA weights only** (human, brief 2026-12-10): every evaluation uses the EMA weights (final_eval's load_run reads ckpt["ema"]); the online scores in the training snapshots were diagnostics.
 
 **Hagen four-run sweep (brief 2026-12-09): steps 1–3, then stop for the human's go.**
