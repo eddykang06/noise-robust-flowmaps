@@ -19,7 +19,9 @@ dataset's `final_reference(cfg)`. Image metrics follow ADM's evaluator (openai/g
 evaluations/evaluator.py): FID against each reference's stored statistics, the Inception score
 averaged over splits of `IS_SPLIT`, and precision/recall with k = `PR_K` against the
 reference's features. `energy_distance` (Szekely's, unbiased) is computed on those features and, when the reference
-has a `view` (the reference set as the samples' view: images or points), on that view.
+has a `view` (the reference set as the samples' view: images or points), on that view. `fd_openphenom` is FID's
+Frechet distance on OpenPhenom embeddings (FEATURES) of the samples' images against the reference `view`'s
+(`ref["fd"]`, from `fd_reference`); Inception features fit microscopy poorly.
 """
 
 from functools import cache
@@ -157,7 +159,13 @@ def mnist_features(images: torch.Tensor):
     return mnist.classify(images)
 
 
-FEATURES = {"inception": inception_features, "mnist": mnist_features}
+def openphenom_features(images: torch.Tensor):
+    """OpenPhenom-S/16 embeddings (nrfm.openphenom) of the first channel of uint8 images, 256 x 256; no probabilities."""
+    from nrfm import openphenom
+    return openphenom.features(images), None
+
+
+FEATURES = {"inception": inception_features, "mnist": mnist_features, "openphenom": openphenom_features}
 
 
 def image_scores(cfg, generated: dict, ref) -> dict:
@@ -214,6 +222,16 @@ def fid_scores(feats: torch.Tensor, stats: dict) -> dict:
             for i, (name, (mu, sigma)) in enumerate(stats.items())}
 
 
+def fd_reference(view: torch.Tensor, names) -> dict:
+    """(mu, sigma) of the reference images `view` on each FEATURES extractor in `names` (final_eval's ref["fd"])."""
+    return {name: mean_cov(FEATURES[name](view)[0]) for name in names}
+
+
+def fd_score(view: torch.Tensor, name: str, ref: dict) -> dict:
+    """Frechet distance of the samples' images to the reference on extractor `name` (FID's formula, other features)."""
+    return {f"fd_{name}": frechet_stats(*mean_cov(FEATURES[name](view)[0]), *ref["fd"][name])}
+
+
 def inception_score(probs: torch.Tensor) -> float:
     return float(np.mean([class_score(p) for p in probs.split(IS_SPLIT)]))
 
@@ -227,4 +245,5 @@ FINAL = {
     "accuracy": lambda view, feats, probs, y, ref: {"accuracy": (probs.argmax(1).cpu() == y.cpu()).float().mean().item()},
     "nn_similarity": lambda view, feats, probs, y, ref: nn_scores(view, ref["nn"]),
     "energy_distance": lambda view, feats, probs, y, ref: energy_scores(view, feats, ref),
+    "fd_openphenom": lambda view, feats, probs, y, ref: fd_score(view, "openphenom", ref),
 }

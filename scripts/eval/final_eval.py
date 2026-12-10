@@ -32,7 +32,7 @@ import torch
 from nrfm.config import REPO, Config, load, override
 from nrfm.data import DEVICE
 from nrfm.datasets import DATASETS
-from nrfm.metrics import FINAL, IS_SPLIT, PR_K, final_features
+from nrfm.metrics import FINAL, IS_SPLIT, PR_K, fd_reference, final_features
 from nrfm.sigma_estimator import load_predictor, residual_sigma
 from nrfm.similarity import NN_FEATURES
 from nrfm.training import build_dataset, draw, git_state, load_run
@@ -97,6 +97,9 @@ def final_eval(run_dir: Path, overrides: list[str] = ()):
     cfg = replace(cfg, sampler={**cfg.sampler, "t_min": t_min, "t_max": t_max})
     fe, n = cfg.final_eval, cfg.final_eval["n_samples"]
     ref = DATASETS[cfg.data["name"]].final_reference(cfg)
+    fd = [m.removeprefix("fd_") for m in fe["metrics"] if m.startswith("fd_")]
+    if fd:   # Frechet distances on other features: the reference images' statistics, once
+        ref["fd"] = fd_reference(ref["view"], fd)
     if "nn_similarity" in fe["metrics"]:
         ref["nn"] = {"features": fe["nn_features"], "threshold": fe["nn_threshold"],
                      "references": nn_references(cfg, fe["nn_features"])}

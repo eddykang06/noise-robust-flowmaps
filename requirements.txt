@@ -10,3 +10,5 @@ matplotlib==3.11.2
 diffusers==0.43.0       # SD-VAE for ImageNet latents
 pyarrow==26.0.1         # ImageNet Parquet shards
 pytest==9.2.0
+timm==1.0.11            # OpenPhenom's encoder modules (nrfm.openphenom; recursionpharma/OpenPhenom, pinned revision)
+huggingface_hub==2.4.0   # nrfm.openphenom downloads the pinned OpenPhenom revision
