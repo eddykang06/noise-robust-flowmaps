@@ -125,7 +125,11 @@ Hagen (Modal, all with figures in `figures/{hagen-pilot,patch-ladder,mnist-times
     - 4 steps: 1.53 ± 0.09 / 2.07 ± 0.03 (run 2 better, 5.9×);
     - 8 steps: 1.42 ± 0.10 / 2.13 ± 0.06 (run 2 better, 7.4×).
     - References: clean subset 0.022, 8 clean training fields 0.56, real noisy 26.7.
-    - The same pattern as Inception energy: run 3 wins at 1 step, the runs tie at 2, run 2 wins at 4-8. Run 3 stays at about 2.1 from 4 steps on. Unchecked: whether its samples keep a trace of noise that OpenPhenom picks up (σ = 0.05 noise scores 9.9).
+    - The same pattern as Inception energy: run 3 wins at 1 step, the runs tie at 2, run 2 wins at 4-8. Run 3 stays at about 2.1 from 4 steps on. The lead's radial power-spectrum check (seed 42; 1,024 samples per set against 2,048 clean test tiles) argues against residual noise:
+      - run 3 has no high-frequency excess, only a small deficit at the finest scales: −0.02 relative log10 power at 4 and 8 steps, −0.07 at 1 step;
+      - real noise at σ = 0.112 gives +0.30;
+      - so the plateau looks like slight softness, plus lower contrast at 8 steps. For scale, 0.5 px blur alone scores 2.5 on OpenPhenom.
+      - My noise-trace guess is withdrawn.
     - PR #29 merged as aae4124. `git diff origin/main e444afc` is empty, so these records stand as main's; no recompute.
 - **Paired denoising (brief 2026-12-10), done, then dropped.** Redirection (human, brief 2026-12-10): not in the paper or the presentation, so no further work; this run, its records and its HF archive stay as the record. fd_validate.py reuses its tile pairing.
   - Setup: 1,024 seeded test-tile pairs; σ = 0.112 (t_σ = 0.101); 100k EMA weights; denoise_eval.py; figures/hagen-denoise/.
