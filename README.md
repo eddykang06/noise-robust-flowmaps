@@ -2,12 +2,24 @@
 
 <p align="center"><img src="docs/static/images/method.png" alt="Method: (a) a noisy sample y lies on the interpolant at t_sigma and is renoised to tilde x_t; (b) the flow map sends tilde x_t to the end of its ODE trajectory" width="100%"></p>
 
-Noise-robust flow maps train on corrupted data and learn to generate clean samples in few steps. The flow map is
-MeanFlow (MF; Geng et al., 2025), the default, or improved MeanFlow (iMF), chosen by config, with exact noise-robust training
-according to (Daras et al., 2024). Each noisy sample supervises only times above its noise level, through an unbiased
-estimate of the conditional velocity.
+Train a few-step generative model (a flow map) on a mix of clean and noisy data, and sample clean data in one or a few
+steps. Noisy samples are used exactly, without denoising them first.
 
 Project page: <https://eddykang06.github.io/noise-robust-flowmaps>
+
+## Method
+
+For a noisy sample $y = x_0 + \sigma\eta$ with known $\sigma$:
+
+1. **Add the missing noise.** For $t > t_\sigma = \sigma/(1+\sigma)$, renoise $y$ to $\tilde x_t$, which has the same law
+   as a clean interpolant sample $x_t$ (Daras et al., 2024).
+2. **Unbiased target.** Combine $y$ and $\tilde x_t$ into a velocity target $\hat v$ whose conditional mean is the true
+   velocity.
+3. **Plug in.** Use $\hat v$ wherever a flow-map loss uses $\epsilon - x_0$. Noisy samples train only times above their
+   noise level; the clean subset covers the rest.
+
+The flow map is MeanFlow (Geng et al., 2025) by default, or improved MeanFlow (iMF). The target is in
+`src/nrfm/objectives/noise_robust.py`.
 
 ## Setup
 
@@ -15,69 +27,61 @@ Project page: <https://eddykang06.github.io/noise-robust-flowmaps>
 git clone https://github.com/eddykang06/noise-robust-flowmaps.git && cd noise-robust-flowmaps
 conda create -n nrfm python=3.11 && conda activate nrfm
 pip install -r requirements.txt
-pip install -e .            # the `nrfm` package (src/nrfm)
+pip install -e .                  # the nrfm package (src/nrfm)
 export NRFM_OUT=/path/to/runs     # run outputs
 export NRFM_DATA=/path/to/data    # datasets and metric networks (default: data/)
 ```
 
-Prepare data once (the spiral needs none):
+Prepare the data you need, once:
 
 ```sh
-python -m scripts.prepare_data inception                        # Inception network for FID
-python -m scripts.prepare_data imagenet-download                # ImageNet VAE latents, 41 GB
-python -m scripts.prepare_data imagenet-assemble --split train  # then --split val
-python -m scripts.prepare_data fmd                              # FMD microscopy, 6.3 GB
-python -m scripts.prepare_data mnist                            # MNIST and its metric classifier
+python -m scripts.prepare_data inception    # Inception network for FID (image datasets)
+python -m scripts.prepare_data cifar10      # CIFAR-10 and its 10% clean split
+python -m scripts.prepare_data hagen        # Hagen et al. (2021) fluorescence microscopy
+python -m scripts.prepare_data fmd          # FMD fluorescence microscopy, 6.3 GB
+python -m scripts.prepare_data mnist        # MNIST and its metric classifier
+python -m scripts.prepare_data imagenet-download && python -m scripts.prepare_data imagenet-assemble --split train
 ```
 
-## Configs
+The spiral needs no data. ImageNet latents are 41 GB; assemble `--split val` as well.
 
-| config | data | method |
+## Experiments
+
+| config | data | flow map |
 |---|---|---|
-| `configs/imf.yaml` | two-armed spiral in 64-D | iMF |
-| `configs/noise_robust_imf.yaml` | two-armed spiral in 64-D | noise-robust iMF |
-| `configs/fmd.yaml` | FMD fluorescence microscopy (real noise) | noise-robust iMF |
+| `configs/cifar10.yaml` | CIFAR-10, 10% clean, 90% Gaussian noise (σ = 0.5) | MeanFlow, U-Net |
+| `configs/cifar10/` | CIFAR-10 runs: noise levels, non-Gaussian noise, baselines ([README](configs/cifar10/README.md)) | MeanFlow |
+| `configs/cifar10_imf.yaml` | as `cifar10.yaml` | iMF, DiT-B/2 |
+| `configs/hagen.yaml` | fluorescence microscopy, real noise, 10% clean fields | MeanFlow, U-Net |
+| `configs/fmd.yaml` | fluorescence microscopy, real noise | iMF |
+| `configs/noise_robust_imf.yaml` | two-armed spiral in 64-D (`imf.yaml`: clean) | iMF |
 | `configs/imagenet.yaml` | ImageNet 256 latents, class-conditional | iMF, DiT-B/2 |
 | `configs/mnist.yaml` | MNIST, class-conditional | iMF, DiT-B/4 |
-| `configs/cifar10.yaml` | CIFAR-10 pixels, 10% clean, unconditional; clean-only with `data.keep_noisy=false` | noise-robust MF (default), MeanFlow's CIFAR-10 U-Net |
-| `configs/cifar10_imf.yaml` | the same data and corruption; Gaussian and non-Gaussian corruptions as overrides (its header) | noise-robust iMF, DiT-B/2 |
-| `configs/cifar10/` | the CIFAR-10 campaign: ten runs, the Omni classifier and variants, one per file, with `run_all.sh` (`configs/cifar10/README.md`) | noise-robust MF |
 
-The flow map is two config sections: `model` and `objective`. MeanFlow (the default) is `mf_unet` with `noise_robust_mf`
-(MeanFlow's CIFAR-10 recipe: py-meanflow's U-Net, vendored unchanged, its loss, (t, r) sampler and EDM augmentation;
-`src/nrfm/objectives/noise_robust_mf.py`); iMF is an `imfDiT_*` with `noise_robust_imf` (or `imf` on clean data). Both
-use the noise-robust target of `src/nrfm/objectives/noise_robust.py`; data, corruption, training, sampling and
-evaluation are shared. Override any value with a dotted `key=value`, e.g. `train.steps=20000`. Corruption is `clean_frac`
-plus ordered `ops` (`src/nrfm/corrupt.py`), e.g.
-`corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"`. For any dataset:
-`additive` noise is `gaussian`, `uniform` or `laplace` (std `sigma`; recorded as Gaussian of that std),
-at a fixed `sigma`, `var_max` (σ² ~ U[0, var_max] per sample) or `levels` (a per-sample σ file); with
-`seed`, sample i's noise is keyed by (seed, i), so settings with one seed share each sample's draw.
-`blur` (`sigma_px`) blurs pixel-space images and marks them non-Gaussian (`objective.nongaussian`).
-`split` fixes which samples stay clean (a file from `src/nrfm/corrupt.py: save_split`, class-stratified).
-Several GPUs: launch `scripts.train` with `python -m torch.distributed.run --nproc_per_node=<n>`;
-`train.batch_size` is the global batch.
-ImageNet follows iMF exactly: SD-VAE latents, per-channel normalization, no flips.
+The clean-only baseline of any config is `data.keep_noisy=false`.
 
 ## Usage
 
 ```sh
-python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42 \
-  corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"
-python -m scripts.eval.eval <run_dir> --steps 1 2            # rescore a checkpoint
-python -m scripts.eval.final_eval <run_dir>                  # FID-50K and the rest, iMF protocol
-python -m scripts.sample <run_dir> --n 10000 --steps 1 --seed 0
-python -m pytest
+python -m scripts.train --config configs/cifar10.yaml slug=demo seed=42      # train
+python -m scripts.eval.eval <run_dir> --steps 1 2                           # score a checkpoint
+python -m scripts.eval.final_eval <run_dir>                                 # final metrics, EMA weights
+python -m scripts.sample <run_dir> --n 10000 --steps 1 --omega 1.0 --seed 0 # sample
+python -m pytest                                                            # tests
 ```
 
-Runs live in `$NRFM_OUT/<slug>/<run_id>/`; metrics append to `runs/<slug>.jsonl`; rerunning a
-command resumes it. On Slurm, `scripts/train.sbatch` runs any command as one GPU job:
-`sbatch --export=ALL,CMD="python -m scripts.train ..." scripts/train.sbatch`.
+- **Overrides:** any config value as a dotted `key=value`, e.g. `train.steps=20000`.
+- **Corruption:** a clean fraction plus noise ops (`src/nrfm/corrupt.py`), e.g.
+  `corruption="{clean_frac: 0.75, ops: [{name: additive, noise: gaussian, sigma: 1.0}]}"`.
+- **Outputs:** runs live in `$NRFM_OUT/<slug>/<run_id>/` and metrics append to `runs/<slug>.jsonl`. Rerunning a command
+  resumes it.
+- **Several GPUs:** launch with `python -m torch.distributed.run --nproc_per_node=<n> -m scripts.train ...`;
+  `train.batch_size` is the global batch.
+- **Slurm:** `sbatch --export=ALL,CMD="python -m scripts.train ..." scripts/train.sbatch`.
 
 ## Unknown noise levels
 
-Estimate each noisy sample's σ from the clean subset, then train on the estimates (same data,
-corruption and seed for both; the labels file is fingerprinted):
+Estimate each noisy sample's σ from the clean subset, then train on the estimates:
 
 ```sh
 C='corruption={clean_frac: 0.5, ops: [{name: additive, noise: gaussian, var_max: 1.0}]}'
@@ -89,8 +93,8 @@ python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42
 
 ```
 configs/   experiment configs
-src/nrfm/  the package: datasets, corruption, models, objectives, sampling, metrics, training loop
-scripts/   entry points: train, sample, prepare_data, estimate_sigma, build_dataset, Slurm template;
-           scripts/eval/ (eval, final_eval, nn_similarity, nn_plot, plot), scripts/tools/ (import_imf, omni_classifier)
-tests/     pytest suite; tests/reference holds upstream iMF reference outputs, tests/meanflow_upstream.sha256 MeanFlow's
+src/nrfm/  datasets, corruption, models, objectives, sampling, metrics, training loop
+scripts/   train, sample, prepare_data, estimate_sigma; eval/ for evaluation; train.sbatch for Slurm
+tests/     pytest suite
+docs/      project page
 ```
