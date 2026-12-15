@@ -134,9 +134,9 @@ def test_fd_score_is_the_frechet_distance_of_the_fitted_gaussians(monkeypatch):
     g = torch.Generator().manual_seed(0)
     ref_view, view = torch.randn(4000, 1, 2, 2, generator=g), 0.7 * torch.randn(4000, 1, 2, 2, generator=g) + 0.3
     ref = {"fd": metrics.fd_reference(ref_view, ["openphenom"])}
-    assert metrics.FINAL["fd_openphenom"](ref_view, None, None, None, ref)["fd_openphenom"] == pytest.approx(0, abs=1e-8)
+    assert metrics.FINAL["fd_openphenom"](ref_view, None, None, None, ref, None)["fd_openphenom"] == pytest.approx(0, abs=1e-8)
     want = frechet_reference(*metrics.mean_cov(view.flatten(1)), *metrics.mean_cov(ref_view.flatten(1)))
-    assert metrics.FINAL["fd_openphenom"](view, None, None, None, ref)["fd_openphenom"] == pytest.approx(want, rel=1e-8)
+    assert metrics.FINAL["fd_openphenom"](view, None, None, None, ref, None)["fd_openphenom"] == pytest.approx(want, rel=1e-8)
     assert want == pytest.approx(4 * (0.3 ** 2 + 0.3 ** 2), rel=0.1)   # the population value 4 (0.3^2 + (1 - 0.7)^2)
 
 
@@ -164,7 +164,7 @@ def end_to_end(data_root, tmp_path, monkeypatch):  # noqa: F811
     torch.save({"ema": build_model(cfg.model).state_dict(), "step": 3}, run / "ckpt.pt")
     common = ["final_eval.n_samples=8", "final_eval.steps=[1, 2]", "final_eval.seeds=[42]", "final_eval.nn_features=raw",
               "final_eval.nn_symmetries=false"]   # raw 256 px nearest neighbours in 8 symmetries need gigabytes
-    final_eval_script.final_eval(run, [*common, "final_eval.metrics=[fid, precision_recall, energy_distance, nn_similarity]",
+    final_eval_script.final_eval(run, [*common, "final_eval.metrics=[fid, spectral, energy_pixels, nn_similarity]",
                                        f"runs_dir={tmp_path / 'without'}"])
     final_eval_script.final_eval(run, [*common, f"runs_dir={tmp_path / 'with'}"])   # the config's metrics: with fd
     read = lambda d: [json.loads(line) for line in (d / "test.jsonl").read_text().splitlines()]
@@ -175,7 +175,7 @@ def check_end_to_end(without, with_fd, calls):
     assert len(without) == len(with_fd) == 2 and calls == [["openphenom"]]   # computed once, reused for both settings
     for a, b in zip(without, with_fd):
         assert "fd_openphenom" not in a["metrics"] and np.isfinite(b["metrics"]["fd_openphenom"])
-        assert b["evaluator"]["metrics"][-1] == "fd_openphenom"
+        assert "fd_openphenom" in b["evaluator"]["metrics"] and np.isfinite(b["metrics"]["spectral"])
         rest = {k: v for k, v in b["metrics"].items() if k != "fd_openphenom"}
         assert rest == a["metrics"]   # every other metric bitwise as before (the same saved samples)
 
