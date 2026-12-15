@@ -27,10 +27,9 @@ result: "Hagen sweep at 100k, EMA weights: noise-robust run 3 beats clean-only r
 - Archive: every 10k checkpoint, scores, logs and grids are on hf://eddykang06/noise-robust-flowmaps/ambient-flowmap/hagen-sweep/run{2,3}/, all 66 files verified by size and sha256.
 - Modal spend: $248.68 of the $275 cap.
 
-**Next.** PR #30 (the metric set: fid, fd_openphenom, spectral, energy_pixels, nn_similarity; suites green; its spectral metric reproduces the lead's spec2.json on the 24 saved sets to within 1.1e-16) is ready to merge.
+**Next.** PR #30 (the metric set) is merged, squashed into main 9355540. Its six files are identical to the tested head 8d4e8cd. Main also carries #31 (CIFAR phantom control) and #32 (README), which touch data.py, training.py and the objectives; the combined main hasn't been suite-tested (about $1 on Modal, inside the cap).
 
 **Needs you.**
-- Merge PR #30.
 - Run 1, which decides the kill criterion. It can no longer finish before the 12-15 write-up, which reports the criterion as undecided pending run 1. Follow-up: O2 (80 GB A100), or Modal at about $97, over the remaining $26.
 - Run 4 (σ from a predictor) on O2.
 
