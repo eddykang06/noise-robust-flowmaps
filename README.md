@@ -5,7 +5,7 @@
 Train a few-step generative model (a flow map) on a mix of clean and noisy data, and sample clean data in one or a few
 steps. Noisy samples are used exactly, without denoising them first.
 
-Project page: <https://eddykang06.github.io/noise-robust-flowmaps>
+Project page: <https://eddykang.com/noise-robust-flowmaps>
 
 ## Method
 
