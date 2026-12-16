@@ -64,7 +64,12 @@
     <div class="columns is-centered">
       <div class="column is-four-fifths">
         <h2 class="title is-3">Method</h2>
-        <div class="content has-text-justified"></div>
+        <div class="content has-text-justified">
+          <figure class="image">
+            <img src="static/images/method.png" alt="Method: (a) a noisy sample y lies on the interpolant at t_sigma and is renoised to tilde x_t; (b) noisy velocity targets at tilde x_t average to the marginal velocity, tangent to the ODE trajectory">
+          </figure>
+          <p><strong>(a)</strong> A noisy sample <i>y</i> = <i>x</i><sub>0</sub> + &sigma;<i>&eta;</i>, rescaled to <i>y</i>/(1 + &sigma;), lies on the interpolant at time <i>t</i><sub>&sigma;</sub>. Adding only the missing noise gives the renoised sample <i>x&#771;<sub>t</sub></i> at any <i>t</i> &gt; <i>t</i><sub>&sigma;</sub>. <strong>(b)</strong> Noisy velocity targets <i>v&#770;</i> at <i>x&#771;<sub>t</sub></i> (thin arrows) average to the marginal velocity <i>v</i>(<i>x&#771;<sub>t</sub></i>, <i>t</i>) (bold), tangent to the ODE trajectory through <i>x&#771;<sub>t</sub></i>.</p>
+        </div>
       </div>
     </div>
     <div class="columns is-centered">
