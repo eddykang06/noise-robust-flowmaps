@@ -1,6 +1,6 @@
 <h1 align="center">Noise-Robust Flow Maps</h1>
 
-<p align="center"><img src="docs/static/images/method.png" alt="Method: (a) a noisy sample y lies on the interpolant at t_sigma and is renoised to tilde x_t; (b) the flow map sends tilde x_t to the end of its ODE trajectory" width="100%"></p>
+<p align="center"><img src="docs/static/images/method.png" alt="Method: (a) a noisy sample y lies on the interpolant at t_sigma and is renoised to tilde x_t; (b) noisy velocity targets at tilde x_t average to the marginal velocity, tangent to the ODE trajectory" width="100%"></p>
 
 Train a few-step generative model (a flow map) on a mix of clean and noisy data, and sample clean data in one or a few
 steps. Noisy samples are used exactly, without denoising them first.
