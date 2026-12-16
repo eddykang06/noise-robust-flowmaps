@@ -70,7 +70,9 @@
     <div class="columns is-centered has-text-centered">
       <div class="column is-four-fifths">
         <h2 class="title is-3">Abstract</h2>
-        <div class="content has-text-justified"></div>
+        <div class="content has-text-justified">
+          <p>Scientific data often consist of noisy measurements, while training a flow map assumes access to clean training data. We provide a simple, self-contained, distillation-free recipe for training flow maps from scratch on a mix of clean and noisy data. For Gaussian noise of known level, a noisy sample already lies on the interpolant path, and adding only the missing noise yields an unbiased estimate of the velocity. This estimate replaces the clean target in any flow map loss whose target is affine in the conditional velocity, including MeanFlow, self-distillation, and continuous-time consistency models. When the noise level is unknown, it can be estimated from the clean subset. On CIFAR-10 with 10% clean images and the rest noised at <i>&sigma;</i> = 0.5, our method improves one-step FID from 8.46 (clean subset only) to 5.92, closing 63% of the gap to training on fully clean data. On fluorescence microscopy with real camera noise, it lowers the one-step Fr&eacute;chet distance on features of a microscopy foundation model from 6.18 to 4.55.</p>
+        </div>
       </div>
     </div>
     <div class="columns is-centered">
