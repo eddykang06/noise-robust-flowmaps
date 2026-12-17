@@ -29,6 +29,10 @@ result: "Hagen sweep at 100k, EMA weights: noise-robust run 3 beats clean-only r
 
 **Next.** PR #30 (the metric set) is merged, squashed into main 9355540. Its six files are identical to the tested head 8d4e8cd. Main also carries #31 (CIFAR phantom control) and #32 (README), which touch data.py, training.py and the objectives; the combined main hasn't been suite-tested (about $1 on Modal, inside the cap).
 
+**Lead request (2026-12-17): O2 suites for PR #35** (cleanup-notation fd1c2af, cloned to scratch; the branch is not changed).
+- CPU: 63263010, pr-cpu.sbatch (`--partition=short --cpus-per-task=4 --mem=11G --time=00:20:00`).
+- GPU: 63263011, pr-gpu.sbatch (`--partition=gpu,gpu_quad --qos=gpuquad_qos --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=02:30:00`).
+
 **Needs you.**
 - Run 1, which decides the kill criterion. It can no longer finish before the 12-15 write-up, which reports the criterion as undecided pending run 1. Follow-up: O2 (80 GB A100), or Modal at about $97, over the remaining $26.
 - Run 4 (σ from a predictor) on O2.

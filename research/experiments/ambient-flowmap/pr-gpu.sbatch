@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Full test suite of a PR tree ($PR) on a GPU node, so the CUDA-only tests run too.
-# --mem: main since #24 peaks 7.13 GB in its CPU tests (62267361; the last GPU suite, 62072290, 2.05 GB before them): 11G. 1:30, verbose.
+# --mem: 16G, the size the full suite ran in on Modal (12-10; no O2 peak measured for it since #29/#30). Time 2:30: the
+# suite's tests sum to about 63 min on an L4 (suite-durations.json, 12-10). Verbose.
 #   PR=<pr tree> [TESTS="<paths>"] DESC=... interns/bin/submit <this>
 #SBATCH --partition=gpu,gpu_quad
 #SBATCH --qos=gpuquad_qos
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=11G
-#SBATCH --time=01:30:00
+#SBATCH --mem=16G
+#SBATCH --time=02:30:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
 export PATH="$HOME/.conda/envs/nrfm/bin:$PATH"
