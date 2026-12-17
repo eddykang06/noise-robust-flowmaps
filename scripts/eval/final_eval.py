@@ -35,7 +35,7 @@ from nrfm.datasets import DATASETS
 from nrfm.metrics import FINAL, IS_SPLIT, PR_K, fd_reference, final_features
 from nrfm.sigma_estimator import load_predictor, residual_sigma
 from nrfm.similarity import NN_FEATURES
-from nrfm.training import build_dataset, draw, git_state, load_run
+from nrfm.training import build_dataset, draw, git_state, load_run, symmetry
 
 
 def labels(cfg: Config, n: int):
@@ -48,11 +48,6 @@ def labels(cfg: Config, n: int):
 
 
 CHUNK = 256   # training rows per feature pass (a lazy set's rows are cropped chunk by chunk)
-
-
-def symmetry(x: torch.Tensor, k: int) -> torch.Tensor:
-    """The k-th of the 8 symmetries of the square on images [B, C, H, W] (k < 4: rotations; k >= 4: after a flip)."""
-    return torch.rot90(x.flip(-1) if k >= 4 else x, k % 4, (-2, -1))
 
 
 def nn_references(cfg: Config, features: str) -> dict:

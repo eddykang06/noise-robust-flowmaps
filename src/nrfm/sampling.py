@@ -1,5 +1,5 @@
 """iMF sampling, ported from the official `generate` / `sample_one_step`:
-a uniform grid from t = 1 to t = 0, each step z_r = z_t - (t - r) u(z_t, t, t - r)."""
+a uniform grid from t = 1 to t = 0, each step x_r = x_t - (t - r) u(x_t, t, t - r)."""
 
 import torch
 

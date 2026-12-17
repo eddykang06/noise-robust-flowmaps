@@ -5,7 +5,7 @@ Method and function names follow it; defaults are its `configs/default.py`.
 Networks have the iMF signature `net(z, t, h, omega, t_min, t_max, y) -> (u, v)`
 with h = t - r, u the average velocity and v the auxiliary velocity head, and
 expose `num_classes`; label `num_classes` is the null (unconditional) class.
-Path: z_t = (1 - t) x + t e, v_t = e - x. The loss regresses the compound
+Path: x_t = (1 - t) x_0 + t eps, v_t = eps - x_0 (code names follow upstream: z, e, x). The loss regresses the compound
 prediction V = u + (t - r) sg(du/dt) and the v-head onto the (guided) velocity,
 with du/dt a JVP whose z-tangent is the network's own conditional velocity.
 

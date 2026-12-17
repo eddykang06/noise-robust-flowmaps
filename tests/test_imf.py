@@ -1,7 +1,7 @@
 """The iMF objective and sampler against closed-form answers.
 
-For data x ~ N(0, a^2 I) on z_t = (1 - t) x + t e, z_t ~ N(0, s_t^2 I) with
-s_t^2 = (1 - t)^2 a^2 + t^2 and the flow is z_r = (s_r / s_t) z_t, so
+For data x_0 ~ N(0, a^2 I) on x_t = (1 - t) x_0 + t eps, x_t ~ N(0, s_t^2 I) with
+s_t^2 = (1 - t)^2 a^2 + t^2 and the flow is x_r = (s_r / s_t) x_t, so
 u(z, r, t) = z (1 - s_r / s_t) / (t - r) and v(z, t) = z (t - (1 - t) a^2) / s_t^2.
 """
 

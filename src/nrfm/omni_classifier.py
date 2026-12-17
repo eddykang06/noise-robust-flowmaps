@@ -2,12 +2,12 @@
 2025, arXiv 2506.10038, Sec. 3.1): how much Gaussian noise must be added to a corrupted (e.g. blurred)
 sample before it cannot be told from a clean one. The classifier estimates no noise in the data.
 
-A binary classifier c(z_t, t) is trained to tell clean samples (label 1) from corrupted ones (label 0),
-drawn 50/50, each moved to the flow path z_t = (1 - t) x + t e at a time t drawn as the flow-map
+A binary classifier c(x_t, t) is trained to tell clean samples (label 1) from corrupted ones (label 0),
+drawn 50/50, each moved to the flow path x_t = (1 - t) x_0 + t eps at a time t drawn as the flow-map
 objective draws its times (`draw_t`), with t an input. A corrupted sample's
 level is the first t of an increasing grid at which c's "clean" probability, averaged over `draws`
 noise draws, exceeds `threshold`, as sigma = t / (1 - t) (src/nrfm/path.py: noise_level): y + sigma * eta,
-rescaled by 1 / (1 + sigma), is z_t. Samples that never cross take the grid's last level, `crossed` False.
+rescaled by 1 / (1 + sigma), is x_t. Samples that never cross take the grid's last level, `crossed` False.
 
 The network is the first half of the flow map's network (`model` section), pooled and normalized to one
 logit, as Ambient Omni's "Half-UNet". For `mf_unet` (MeanFlow's CIFAR-10 U-Net) it is the U-Net's time mapping

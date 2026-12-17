@@ -18,8 +18,8 @@ For a noisy sample $y = x_0 + \sigma\eta$ with known $\sigma$:
 3. **Plug in.** Use $\hat v$ wherever a flow-map loss uses $\epsilon - x_0$. Noisy samples train only times above their
    noise level; the clean subset covers the rest.
 
-The flow map is MeanFlow (Geng et al., 2025) by default, or improved MeanFlow (iMF). The target is in
-`src/nrfm/objectives/noise_robust.py`.
+Each config picks the flow map: MeanFlow (Geng et al., 2025) for CIFAR-10 and Hagen, improved MeanFlow (iMF) for the
+spiral, FMD, ImageNet and MNIST. The target is in `src/nrfm/objectives/noise_robust.py`.
 
 ## Setup
 
@@ -50,7 +50,7 @@ The spiral needs no data. ImageNet latents are 41 GB; assemble `--split val` as 
 | config | data | flow map |
 |---|---|---|
 | `configs/cifar10.yaml` | CIFAR-10, 10% clean, 90% Gaussian noise (σ = 0.5) | MeanFlow, U-Net |
-| `configs/cifar10/` | CIFAR-10 runs: noise levels, non-Gaussian noise, baselines ([README](configs/cifar10/README.md)) | MeanFlow |
+| `configs/cifar10/` | CIFAR-10 runs: noise levels, non-Gaussian noise, baselines; `run_all.sh` launches them ([README](configs/cifar10/README.md)) | MeanFlow |
 | `configs/cifar10_imf.yaml` | as `cifar10.yaml` | iMF, DiT-B/2 |
 | `configs/hagen.yaml` | fluorescence microscopy, real noise, 10% clean fields | MeanFlow, U-Net |
 | `configs/fmd.yaml` | fluorescence microscopy, real noise | iMF |
@@ -94,7 +94,8 @@ python -m scripts.train --config configs/noise_robust_imf.yaml slug=demo seed=42
 ```
 configs/   experiment configs
 src/nrfm/  datasets, corruption, models, objectives, sampling, metrics, training loop
-scripts/   train, sample, prepare_data, estimate_sigma; eval/ for evaluation; train.sbatch for Slurm
+scripts/   train, sample, prepare_data, estimate_sigma, build_dataset; eval/ for evaluation; tools/ for one-off
+           utilities (import_imf, omni_classifier); train.sbatch for Slurm
 tests/     pytest suite
 docs/      project page
 ```

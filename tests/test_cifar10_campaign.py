@@ -201,7 +201,7 @@ def test_rejection_run_5_is_run_5_with_rejection_sampling():
 def test_timematch_run_is_the_rejection_run_with_phantom_noisy_sampling():
     """configs/cifar10/clean10_timematch-gauss-std0.50.yaml: run 4's rejection variant with `data.phantom_noisy: true`,
     nothing else changed: it describes the same stored set (same fingerprint: the sampler runs on its levels and seed),
-    keeps rejection sampling, and trains the clean images alone (src/training.py)."""
+    keeps rejection sampling, and trains the clean images alone (src/nrfm/training.py)."""
     variant, rejection = load(str(CONFIGS / f"{TIMEMATCH}.yaml")), load(str(CONFIGS / f"{REJECTION}.yaml"))
     assert variant.slug == f"cifar10_{TIMEMATCH}"
     assert diff(asdict(variant), asdict(rejection)) == {"slug", "data.phantom_noisy"}
@@ -328,7 +328,7 @@ def test_imf_run_is_clean100_with_imfs_network_objective_and_recipe():
 
 def test_imf_run_weights_every_clean_sample_by_one():
     """At norm_p = 0 the iMF loss is the plain mean over the batch of each sample's squared errors of the
-    compound V and the v-head: no adaptive weight, and (every sample clean) no ambient target or mask."""
+    compound V and the v-head: no adaptive weight, and (every sample clean) no noise-robust target or mask."""
     from nrfm.models.imfDiT import imfDiT
     from nrfm.objectives.imf import compound, sample_tr, v_cond_fn
     from nrfm.path import sq_err
