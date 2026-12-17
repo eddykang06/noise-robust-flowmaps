@@ -1,7 +1,7 @@
 # CIFAR-10: when the Gaussian assumption fails
 
 The flow map is MeanFlow (Geng et al. 2025) with its CIFAR-10 U-Net and recipe, trained with this
-repo's ambient target (`src/nrfm/objectives/noise_robust_mf.py`): a noisy sample y = x + σ·η is used only at path
+repo's noise-robust target (`src/nrfm/objectives/noise_robust_mf.py`): a noisy sample y = x + σ·η is used only at path
 times t > σ/(1+σ) + 0.05, with a target whose conditional mean is the clean one only when η is Gaussian with the σ it is told. The loss
 keeps MeanFlow's adaptive weighting (`norm_p` 0.75), so its optimum is a loss-weighted mean rather than that conditional mean
 (see "Where the settings come from"). These runs test what happens when the
@@ -94,7 +94,7 @@ rank's gradient weighted by its share (`src/nrfm/training.py`), so the update is
 
 Run 4 again with the noisy images trained as clean (`data.as_clean: true`, `src/nrfm/training.py`; user decision, December
 9): the stored training set is run 4's (same fingerprint, same images, same noise), but before training every level
-is set to 0, so the objective applies no ambient correction and masks nothing, and the noisy images are flagged
+is set to 0, so the objective applies no noise-robust correction and masks nothing, and the noisy images are flagged
 non-Gaussian so they keep the corrupted images' flips-only augmentation (as run 8's blurred images, which also train at
 level 0). The minibatch stream is the original one (no `train.sampling` key: images uniform, times drawn by the
 objective), not time-first. Nothing else changes (`tests/test_cifar10.py` checks that the two configs differ only in that
@@ -187,7 +187,7 @@ with the same seed, so its stream of (image, t, r) and its accept/redraw decisio
 flagged noisy for a uniformly random one of the 5,000 clean images and keeps the slot's t and r; the swap draws from its
 own generator, so the wrapped sampler's stream is untouched, and both states are checkpointed (resume is bitwise).
 The stream indexes the clean rows alone, so no noisy row can reach a minibatch (asserted). Every sample is then clean:
-σ 0, no noise added, no ambient correction, `valid` 1, and the clean images' full augmentation (flips and EDM's pipe).
+σ 0, no noise added, no noise-robust correction, `valid` 1, and the clean images' full augmentation (flips and EDM's pipe).
 The key is left out of the dataset fingerprint, like `keep_noisy` and `as_clean`, and refused with either of them or
 with uniform sampling (there the objective draws the times after the forward pass and masks by the image's level, which
 a clean image has none of). Without the key nothing changes for the other configs.
@@ -282,7 +282,7 @@ fresh `NRFM_OUT` or delete its directory.
 
 Earlier configs used improved MeanFlow (iMF: DiT-B/4, iMF's ablation recipe); the user switched to
 MeanFlow after a 15k-step clean run reached only FID ~400 (EMA) / ~220 (raw weights). The first MeanFlow
-campaign (December 4–5) used plain squared error (`norm_p` 0) to keep the ambient target unbiased: run 2
+campaign (December 4–5) used plain squared error (`norm_p` 0) to keep the noise-robust target unbiased: run 2
 reached FID-10k 85 at 40k steps and then degraded to 290 by 60k, and run 4 reached 87 at 50k and ended at
 FID-50K 418. The corrupted-MNIST studies had found adaptive weighting decisive (MNIST-feature Fréchet 55.5
 → 14.1 on clean data), so the campaign restarted with MeanFlow's `norm_p` 0.75; the aborted runs are kept

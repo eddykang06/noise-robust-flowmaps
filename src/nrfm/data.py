@@ -26,7 +26,7 @@ import torch
 from torch import Tensor
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"  # for data preparation and metrics; training needs CUDA
-# fp32 everywhere (human, 2026-12-03): no TF32, which PyTorch enables by default for cuDNN convolutions.
+# TF32 off by default (PyTorch enables it for cuDNN convolutions); `train.precision: tf32` turns it on (src/nrfm/training.py).
 # Set once here, where training, the sigma estimator and evaluation all import from.
 torch.backends.cuda.matmul.allow_tf32 = False
 torch.backends.cudnn.allow_tf32 = False
@@ -76,7 +76,7 @@ class TimeFirstSampler:
     pixel-diffusion/torch_utils/misc.py `InfiniteSampler`): each slot of a batch draws its path times
     (t, r) first, with the objective's own time sampler `times(n, generator) -> (t, r)`, unchanged, and
     then takes the next image of a shuffled pass over the dataset that is admissible at t, that is with
-    `threshold[i] < t` (src/path.py `time_threshold`: -inf for a clean image, its level plus the margin
+    `threshold[i] < t` (src/nrfm/path.py `time_threshold`: -inf for a clean image, its level plus the margin
     for a noisy one). As in Omni, an image the walk passes over because it is not admissible at the
     slot's t is skipped for this pass; it comes round again in the next. So nothing is masked, every
     slot is a usable (image, t, r), the time distribution is the objective's, and at every t the image
@@ -139,7 +139,7 @@ class RejectionSampler:
     """Image-first minibatches with rejection: each slot draws an image uniformly at random and then its
     path times (t, r) from the objective's own time sampler `times(n, generator) -> (t, r)`, unchanged,
     exactly as the uniform stream and the objective do, and keeps the pair only if the image is
-    admissible at t, that is with `threshold[i] < t` (src/path.py `time_threshold`); a slot whose pair
+    admissible at t, that is with `threshold[i] < t` (src/nrfm/path.py `time_threshold`); a slot whose pair
     is rejected draws both again, until it holds an admissible one. So the pairs the objective would
     mask are discarded before the forward pass, every slot is a usable (image, t, r), and each slot's
     pair follows the law of the pairs the masked loss keeps under uniform sampling: the uniform
@@ -192,7 +192,7 @@ PHANTOM_SEED = 1 << 40  # added to a rank's seed for `PhantomNoisy`'s own genera
 
 
 class PhantomNoisy:
-    """The time-matched clean control ("phantom noisy" sampling, `data.phantom_noisy` in src/training.py): wraps a
+    """The time-matched clean control ("phantom noisy" sampling, `data.phantom_noisy` in src/nrfm/training.py): wraps a
     `TimeFirstSampler` or `RejectionSampler` built on the full training set's levels, `noisy` marking its noisy
     images, and yields that sampler's stream with every noisy image swapped for a uniformly random clean one. The
     wrapped sampler is called as it is, on the same thresholds and seed as the run that trains the noisy images,

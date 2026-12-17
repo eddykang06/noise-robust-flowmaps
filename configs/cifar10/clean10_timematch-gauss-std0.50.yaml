@@ -3,7 +3,7 @@
 # is that config's; the sampler runs on the same levels (10% clean, 90% at sigma 0.50: the levels are computed, the noise
 # is never added or loaded) with the same seed, so its (image, t, r) draws and accept/redraw decisions are that run's,
 # and a slot whose image is noisy trains a uniformly random clean image at the slot's t and r instead (data.phantom_noisy,
-# src/training.py, src/data.py PhantomNoisy). Every sample then trains as clean: sigma 0, no ambient correction, the clean
+# src/nrfm/training.py, src/nrfm/data.py PhantomNoisy). Every sample then trains as clean: sigma 0, no noise-robust correction, the clean
 # augmentation. Compared against: run 4's rejection variant (the noisy images are the only difference) and run 1 (the
 # time distribution is the only difference). Index, order and commands: configs/cifar10/README.md.
 # Provenance of every setting below: [MF] MeanFlow (Geng et al. 2025, arXiv 2505.13447) and its official PyTorch
@@ -20,7 +20,7 @@ data:
   keep_noisy: true
   phantom_noisy: true     # the noisy images' levels drive the sampler; their slots train random clean images at the same (t, r) [user decision]
 
-corruption:               # src/corrupt.py; `split`'s noisy list (90%, class-stratified, seeded) gets the levels; no noise is added
+corruption:               # src/nrfm/corrupt.py; `split`'s noisy list (90%, class-stratified, seeded) gets the levels; no noise is added
   clean_frac: 0.1
   split: cifar10/splits/clean0.10-seed42.json   # scripts/prepare_data.py cifar10
   ops:
@@ -31,7 +31,7 @@ model:                    # MeanFlow's CIFAR-10 U-Net [MF: py-meanflow models/mo
   dropout: 0.2            # [MF]
   augment_dim: 6          # EDM augmentation labels condition the network [MF: --use_edm_aug]
 
-objective:                # MeanFlow's loss with the ambient target (src/objectives/ambient_mf.py)
+objective:                # MeanFlow's loss with the noise-robust target (src/nrfm/objectives/noise_robust_mf.py)
   name: ambient_mf        # noisy samples train only above their level; reduces to MeanFlow at sigma = 0
   P_mean_t: -2.0          # (t, r) sampler v0, lognorm(-2, 2) [MF paper; py-meanflow cifar10_v0.sh]
   P_std_t: 2.0
@@ -48,7 +48,7 @@ objective:                # MeanFlow's loss with the ambient target (src/objecti
     pipe: {p: 0.12, xflip: 1.0e+8, yflip: 0, scale: 1, rotate_frac: 0, aniso: 1, translate_frac: 1}  # [MF train_loop.py]
 
 sampler:
-  name: imf               # z_r = z_t - (t - r) u(z_t, t, t - r) on a uniform grid [MF's 1-step sampler at 1 step]
+  name: imf               # x_r = x_t - (t - r) u(x_t, t, t - r) on a uniform grid [MF's 1-step sampler at 1 step]
   steps: [1, 2, 4]
   omega: 1.0              # unconditional: no guidance
   t_min: 0.0
@@ -60,7 +60,7 @@ metric:
   features: inception
   n_samples: 10000
 
-final_eval:               # scripts/final_eval.py; not part of run_id
+final_eval:               # scripts/eval/final_eval.py; not part of run_id
   n_samples: 50000        # FID-50K
   class_balanced: false   # unconditional
   steps: [1, 2, 4]

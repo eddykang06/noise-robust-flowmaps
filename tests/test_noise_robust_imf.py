@@ -1,6 +1,6 @@
 """The noise-robust target (src/nrfm/objectives/noise_robust.py) against closed-form answers for x ~ N(0, A^2) in one dimension:
-the clean path has z_t ~ N(0, s_t^2) with s_t^2 = (1 - t)^2 A^2 + t^2 and velocity
-E[e - x | z_t] = z_t (t - (1 - t) A^2) / s_t^2."""
+the clean path has x_t ~ N(0, s_t^2) with s_t^2 = (1 - t)^2 A^2 + t^2 and velocity
+E[eps - x_0 | x_t] = x_t (t - (1 - t) A^2) / s_t^2."""
 
 import pytest
 import torch
@@ -63,7 +63,7 @@ def test_loss_equals_imf_on_clean_data():
 
 def test_masked_samples_keep_loss_and_gradients_finite():
     net = mlp()
-    batch = Batch(x=torch.randn(512, 2), sigma=torch.full((512,), 5.0))  # t_n = 5/6: mostly masked
+    batch = Batch(x=torch.randn(512, 2), sigma=torch.full((512,), 5.0))  # t_sigma = 5/6: mostly masked
     torch.manual_seed(2)
     loss, logs = noise_robust_imf.loss(net, batch, t_margin=0.05, **IMF, **UNGUIDED)
     loss.backward()

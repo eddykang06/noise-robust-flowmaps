@@ -1,4 +1,4 @@
-# Noise-robust iMF on CIFAR-10 pixels, unconditional: the project's method, as configs/imagenet.yaml
+# Noise-robust iMF on CIFAR-10 pixels, unconditional (configs/cifar10.yaml is the MeanFlow version), as configs/imagenet.yaml
 # with iMF-B/2 on 32 x 32 x 3 images (256 tokens, as ImageNet's latents). 10% clean by the fixed
 # class-stratified split (500 clean images per class, seed 42, $NRFM_DATA/cifar10/splits/clean0.10-seed42.json);
 # the other 90% Gaussian noise of std 0.5 by default. `slug` is set per run on the command line. Needs

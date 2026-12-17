@@ -1,6 +1,6 @@
-"""Time estimator for noisy training points with unknown sigma (progress.tex, Section 2).
+"""Time estimator for noisy training points with unknown sigma (paper, Section 3.4).
 
-A noisy point y = x + sigma * eta lies, rescaled by 1 / (1 + sigma), on the path at time
+A noisy point y = x_0 + sigma * eta lies, rescaled by 1 / (1 + sigma), on the path at time
 t = sigma / (1 + sigma); logit t = log sigma. A network g from `ESTIMATORS` (`sigma_estimator.name`)
 is trained on clean points corrupted with a known sigma drawn from a prior in `PRIORS`
 (`sigma_estimator.prior`) to predict mu = logit t = log sigma by squared error. The default prior,

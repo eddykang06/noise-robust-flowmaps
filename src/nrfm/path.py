@@ -1,4 +1,4 @@
-"""The linear noising path z_t = (1 - t) x + t e and helpers shared across modules."""
+"""The linear noising path x_t = (1 - t) x_0 + t eps and helpers shared across modules."""
 
 import torch
 from torch import Tensor
@@ -22,8 +22,8 @@ def time_threshold(sigma: Tensor, t_margin: float) -> Tensor:
 
 def admissible(sigma: Tensor, t: Tensor, t_margin: float) -> Tensor:
     """Whether an observation at noise level sigma supervises path time t: t > `time_threshold`. The one
-    predicate the ambient objectives (their `valid`) and the time-first sampler (src/data.py) share."""
-    return (sigma == 0) | (t > sigma / (1 + sigma) + t_margin)
+    predicate the noise-robust objectives (their `valid`) and the time-first sampler (src/nrfm/data.py) share."""
+    return t > time_threshold(sigma, t_margin)
 
 
 def interpolate(x: Tensor, e: Tensor, t: Tensor) -> Tensor:

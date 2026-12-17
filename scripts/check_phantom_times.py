@@ -4,7 +4,7 @@
         [--noisy configs/cifar10/clean10_gauss-std0.50_known_rejection.yaml]
         [--control configs/cifar10/clean10_timematch-gauss-std0.50.yaml]
 
-Builds both minibatch streams exactly as training does (src/training.py `build_dataset` and `stream`, rank 0's seed,
+Builds both minibatch streams exactly as training does (src/nrfm/training.py `build_dataset` and `stream`, rank 0's seed,
 `--batch` samples per rank: 128 for the global batch of 1024 on 8 GPUs), draws `--n` samples from each and prints, for
 both: the share of t below the noisy images' threshold sigma / (1 + sigma) + t_margin, the mean and the 10/25/50/75/90th
 percentiles of t and of t - r, the share of samples with r = t, and the largest gap between the two cumulative

@@ -3,18 +3,18 @@ data of Daras et al., "Consistent Diffusion Meets Tweedie" (ICML 2024), for t ab
 noise level, applied to the iMF velocity regression. Its consistency loss for lower t is not
 used: noisy samples are skipped there and clean samples cover those times.
 
-A sample observed as y = x + sigma * eta (sigma = 0 if clean) sits at path time
-t_n = sigma / (1 + sigma). For t > t_n it is noised to the same marginal as clean
-data, z_t = (1 - t) y + t sqrt(1 - c) e with c = sigma^2 (1 - t)^2 / t^2. Then
-x_hat = (y - c z_t / (1 - t)) / (1 - c) satisfies E[x_hat | z_t] = E[x | z_t], so
-v_hat = (z_t - x_hat) / t is an unbiased target for the velocity and replaces e - x in
+A sample observed as y = x_0 + sigma * eta (sigma = 0 if clean) sits at path time
+t_sigma = sigma / (1 + sigma). For t > t_sigma it is renoised to the same marginal as clean
+data, tilde x_t = (1 - t) y + t sqrt(1 - c_t) xi with c_t = sigma^2 (1 - t)^2 / t^2. Then
+x_hat = (y - c_t tilde x_t / (1 - t)) / (1 - c_t) satisfies E[x_hat | tilde x_t] = E[x_0 | x_t = tilde x_t], so
+v_hat = (tilde x_t - x_hat) / t is an unbiased target for the velocity and replaces eps - x_0 in
 the iMF loss, whose minimiser it leaves unchanged under plain squared error
 (norm_p = 0; adaptive weighting makes the minimiser a loss-weighted mean).
-Expanding z_t, the target is v_hat = sqrt(1 - c) (1 + c / ((1 - t)(1 - c))) e - y, computed in that form to avoid
-cancellation at small t. Noisy samples with t <= t_n + t_margin are masked out
-(the target's variance grows as 1 / (1 - c)).
+Expanding tilde x_t, the target is v_hat = sqrt(1 - c_t) (1 + c_t / ((1 - t)(1 - c_t))) xi - y, computed in that
+form to avoid cancellation at small t. Noisy samples with t <= t_sigma + t_margin are masked out
+(the target's variance grows as 1 / (1 - c_t)).
 For sigma = 0 everything reduces to iMF. Under time-first or rejection sampling (`train.sampling`,
-src/data.py `TimeFirstSampler`, `RejectionSampler`) the batch arrives with its times (`Batch.t`, `Batch.r`,
+src/nrfm/data.py `TimeFirstSampler`, `RejectionSampler`) the batch arrives with its times (`Batch.t`, `Batch.r`,
 drawn by `times`, iMF's sampler) and only samples admissible at them, so the objective uses those times and
 nothing is masked (`valid` is 1).
 
@@ -25,8 +25,8 @@ target (Ambient Omni's front end: blur plus Gaussian noise at an annotated level
 experiment, not a correction: the target is unbiased only for Gaussian observations.
 
 `guidance=True` trains class-conditionally as iMF does (src/nrfm/objectives/imf.py), with v_hat in
-place of e - x: the guided target is v_hat + (1 - 1/omega)(v_cond - v_uncond). The guidance term
-is the network's own prediction at z_t, so E[target | z_t] is iMF's guided target and the
+place of eps - x_0: the guided target is v_hat + (1 - 1/omega)(v_cond - v_uncond). The guidance term
+is the network's own prediction at tilde x_t, so E[target | tilde x_t] is iMF's guided target and the
 noise-robust target stays unbiased; noisy samples still train only above their noise level.
 """
 

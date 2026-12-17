@@ -2,16 +2,16 @@
 `models/meanflow.py`, `models/time_sampler.py`, `training/train_loop.py`) trained on partly noisy data
 with the noise-robust target of src/nrfm/objectives/noise_robust.py.
 
-MeanFlow: (t, r) from `sample_tr_v0` (the paper's sampler), z_t = (1 - t) x + t e, v = e - x, and
-u(z_t, t, h = t - r) regressed onto sg(v - (t - r) du/dt), with du/dt = d_z u . v + d_t u by one JVP
+MeanFlow: (t, r) from `sample_tr_v0` (the paper's sampler), x_t = (1 - t) x_0 + t eps, v = eps - x_0, and
+u(x_t, t, h = t - r) regressed onto sg(v - (t - r) du/dt), with du/dt = d_x u . v + d_t u by one JVP
 along (v, 1, 0), in fp32; squared error summed over the pixels, weighted by
 1 / sg(loss + norm_eps)^norm_p, averaged over the batch. One network output (no auxiliary head).
 
-Noise-robust: a sample observed as y = x + sigma * eta (sigma = 0 if clean) is noised to z_t with
-src/nrfm/objectives/noise_robust.py's `renoise`, and its unbiased velocity v_hat (E[v_hat | z_t] =
-E[e - x | z_t]) replaces v both in the target and as the JVP tangent. The target is linear in v given
-z_t, so it stays unbiased under plain squared error (norm_p = 0); with norm_p > 0 its minimiser is
-a loss-weighted mean. Noisy samples train only at t > sigma / (1 + sigma) + t_margin and are masked
+Noise-robust: a sample observed as y = x_0 + sigma * eta (sigma = 0 if clean) is renoised to tilde x_t with
+src/nrfm/objectives/noise_robust.py's `renoise`, and its unbiased velocity v_hat (E[v_hat | tilde x_t] =
+E[eps - x_0 | x_t = tilde x_t]) replaces v both in the target and as the JVP tangent. The target is linear in v given
+tilde x_t, so it stays unbiased under plain squared error (norm_p = 0); with norm_p > 0 its minimiser is
+a loss-weighted mean. Noisy samples train only at t > t_sigma + t_margin, t_sigma = sigma / (1 + sigma), and are masked
 elsewhere (counted in the batch mean as zeros). For sigma = 0 it is MeanFlow exactly. Under time-first or
 rejection sampling (`train.sampling`, src/nrfm/data.py `TimeFirstSampler`, `RejectionSampler`) the batch arrives
 with its times (`Batch.t`, `Batch.r`, drawn by `times`, this same sampler) and only images admissible at
@@ -33,19 +33,16 @@ from functools import cache
 import torch
 
 from nrfm.data import Batch
+from nrfm.objectives.imf import logit_normal_dist
 from nrfm.objectives.noise_robust import renoise
 from nrfm.path import admissible, bcast, sq_err
-
-
-def logit_normal(n, mean, std, device, generator=None):
-    return torch.sigmoid(torch.randn(n, device=device, generator=generator) * std + mean)
 
 
 def sample_tr_v0(n, P_mean_t, P_std_t, P_mean_r, P_std_r, ratio, device, generator=None):
     """Upstream `sample_two_timesteps_t_r_v0`: t, r independent logit-normals, t >= r, r = t with
     probability 1 - ratio. Draws from `generator` if given, else from the global RNG."""
-    t = logit_normal(n, P_mean_t, P_std_t, device, generator)
-    r = logit_normal(n, P_mean_r, P_std_r, device, generator)
+    t = logit_normal_dist(n, P_mean_t, P_std_t, device, generator)
+    r = logit_normal_dist(n, P_mean_r, P_std_r, device, generator)
     t, r = torch.maximum(t, r), torch.minimum(t, r)
     return t, torch.where(torch.rand(n, device=device, generator=generator) < 1 - ratio, t, r)
 

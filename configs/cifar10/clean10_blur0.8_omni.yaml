@@ -13,7 +13,7 @@ data:
   n: null                 # all 50,000 training images
   keep_noisy: true
 
-corruption:               # src/corrupt.py; the images of `split`'s noisy list (90%, class-stratified, seeded) are corrupted
+corruption:               # src/nrfm/corrupt.py; the images of `split`'s noisy list (90%, class-stratified, seeded) are corrupted
   clean_frac: 0.1
   split: cifar10/splits/clean0.10-seed42.json   # scripts/prepare_data.py cifar10
   ops:
@@ -25,7 +25,7 @@ model:                    # MeanFlow's CIFAR-10 U-Net [MF: py-meanflow models/mo
   dropout: 0.2            # [MF]
   augment_dim: 6          # EDM augmentation labels condition the network [MF: --use_edm_aug]
 
-objective:                # MeanFlow's loss with the ambient target (src/objectives/ambient_mf.py)
+objective:                # MeanFlow's loss with the noise-robust target (src/nrfm/objectives/noise_robust_mf.py)
   name: ambient_mf        # noisy samples train only above their level; reduces to MeanFlow at sigma = 0
   P_mean_t: -2.0          # (t, r) sampler v0, lognorm(-2, 2) [MF paper; py-meanflow cifar10_v0.sh]
   P_std_t: 2.0
@@ -42,7 +42,7 @@ objective:                # MeanFlow's loss with the ambient target (src/objecti
     pipe: {p: 0.12, xflip: 1.0e+8, yflip: 0, scale: 1, rotate_frac: 0, aniso: 1, translate_frac: 1}  # [MF train_loop.py]
 
 sampler:
-  name: imf               # z_r = z_t - (t - r) u(z_t, t, t - r) on a uniform grid [MF's 1-step sampler at 1 step]
+  name: imf               # x_r = x_t - (t - r) u(x_t, t, t - r) on a uniform grid [MF's 1-step sampler at 1 step]
   steps: [1, 2, 4]
   omega: 1.0              # unconditional: no guidance
   t_min: 0.0
@@ -54,7 +54,7 @@ metric:
   features: inception
   n_samples: 10000
 
-final_eval:               # scripts/final_eval.py; not part of run_id
+final_eval:               # scripts/eval/final_eval.py; not part of run_id
   n_samples: 50000        # FID-50K
   class_balanced: false   # unconditional
   steps: [1, 2, 4]

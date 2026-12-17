@@ -25,7 +25,7 @@ model:                    # iMF-B/2 [iMF train_config.yml]: 4 shared + 8 u-head 
   in_channels: 3          # RGB pixels (iMF: 4 latent channels)
   num_classes: 0          # unconditional: the null class only
 
-objective:                # src/objectives/imf.py: plain iMF, no ambient target (every sample is clean)
+objective:                # src/nrfm/objectives/imf.py: plain iMF, no noise-robust target (every sample is clean)
   name: imf
   P_mean: -0.4            # (t, r) logit-normal(-0.4, 1.0) [iMF]
   P_std: 1.0
@@ -49,7 +49,7 @@ metric:
   features: inception
   n_samples: 10000
 
-final_eval:               # scripts/final_eval.py; not part of run_id; as clean100.yaml
+final_eval:               # scripts/eval/final_eval.py; not part of run_id; as clean100.yaml
   n_samples: 50000        # FID-50K
   class_balanced: false   # unconditional
   steps: [1, 2, 4]

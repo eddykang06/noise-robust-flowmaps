@@ -14,7 +14,7 @@ of the global batch (so the update is the global batch's mean gradient whatever 
 rank holds the same weights. Rank 0 evaluates, checkpoints and writes the records. On one GPU nothing
 changes. A run resumes only with the world size it was checkpointed with.
 
-`train.sampling` picks the minibatch stream (src/data.py): `uniform` (the default when absent) draws
+`train.sampling` picks the minibatch stream (src/nrfm/data.py): `uniform` (the default when absent) draws
 images uniformly and the objective draws the times and masks noisy samples below their level;
 `time_first` draws each slot's times first, with the objective's own time sampler, then an image
 admissible at them, walking a shuffled pass over the dataset as Ambient Omni's sampler does, so no
@@ -23,10 +23,10 @@ is not admissible at its t instead of masking it, so the batch is full and the p
 of the ones `uniform` keeps. A sampler's state is checkpointed with the RNG states of every rank.
 
 `data.phantom_noisy` (default false) is the time-matched clean control of a `time_first` or `rejection` run:
-the training set's levels are computed without its noise (src/corrupt.py `levels`), the sampler runs on them
+the training set's levels are computed without its noise (src/nrfm/corrupt.py `levels`), the sampler runs on them
 exactly as in that run (same thresholds, same seed: the same (image, t, r) stream and accept decisions), and
 every slot whose image is noisy trains a uniformly random clean image at the slot's t and r instead
-(src/data.py `PhantomNoisy`). The minibatches hold clean images only (sigma 0: no noise added, no ambient
+(src/nrfm/data.py `PhantomNoisy`). The minibatches hold clean images only (sigma 0: no noise added, no noise-robust
 correction, the clean augmentation); no noisy pixel is loaded.
 """
 
@@ -172,6 +172,11 @@ def draw(net, cfg: Config, eps, steps: int, y, omega: float):
                       for e, c in zip(eps.split(size), ys)])
 
 
+def symmetry(x: torch.Tensor, k: int) -> torch.Tensor:
+    """The k-th of the 8 symmetries of the square on images [..., H, W] (k < 4: rotations; k >= 4: after a flip)."""
+    return torch.rot90(x.flip(-1) if k >= 4 else x, k % 4, (-2, -1))
+
+
 def dihedral(batch: Batch) -> Batch:
     """Each sample under a uniformly drawn one of the 8 symmetries of the square (`train.dihedral`), applied alike to
     every field shaped like its pixels (x, and e.g. a per-pixel mask: trailing dims H, W); per-sample fields are kept.
@@ -189,7 +194,7 @@ def dihedral(batch: Batch) -> Batch:
         out = torch.empty_like(v)
         for s in range(8):
             m = k == s
-            out[m] = torch.rot90(v[m].flip(-1) if s >= 4 else v[m], s % 4, (-2, -1))
+            out[m] = symmetry(v[m], s)
         return out
 
     return batch.map(apply)
