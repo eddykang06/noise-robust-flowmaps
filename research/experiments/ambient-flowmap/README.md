@@ -27,9 +27,9 @@ result: "Hagen sweep at 100k, EMA weights: noise-robust run 3 beats clean-only r
 - Archive: every 10k checkpoint, scores, logs and grids are on hf://eddykang06/noise-robust-flowmaps/ambient-flowmap/hagen-sweep/run{2,3}/, all 66 files verified by size and sha256.
 - Modal spend: $248.68 of the $275 cap.
 
-**Next.** PR #30 (the metric set) is merged, squashed into main 9355540. Its six files are identical to the tested head 8d4e8cd. Main also carries #31 (CIFAR phantom control) and #32 (README), which touch data.py, training.py and the objectives; the combined main hasn't been suite-tested (about $1 on Modal, inside the cap).
+**Next.** PR #30 (the metric set) is merged, squashed into main 9355540. Its six files are identical to the tested head 8d4e8cd.
 
-**Lead request (2026-12-17): O2 suites for PR #35 pass** (cleanup-notation fd1c2af, scratch clone; the branch is unchanged).
+**Lead request (2026-12-17): O2 suites for PR #35 pass** (cleanup-notation fd1c2af). #35 merged as main 1fcb456, identical to fd1c2af, so these are main's suites. Main now includes #30–#35.
 - CPU 63264638: 293 passed, 25 skipped (all CUDA-only), 7:51; it printed run ids for 26 configs. The first try, 63263010, ran out of memory at 11G.
 - GPU 63263011: 318 passed, 42:42, MaxRSS 8.3 GB.
 
