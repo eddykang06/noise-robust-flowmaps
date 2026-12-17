@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # CPU tests of a PR tree ($PR): run ids of every config (for the run-id pins), then the non-GPU suite.
-# --mem: 7.13 GB peak with main's MeanFlow U-Net tests (62267361); 11G.
+# --mem: 11G ran out of memory at about a third of PR #35's CPU suite (63263010; tests added since #29/#30);
+# 32G until the peak is measured, then 1.5x that.
 #   PR=<pr tree> [TESTS="<paths>"] DESC=... interns/bin/submit <this>   (TESTS: only those, while developing)
 #SBATCH --partition=short
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=11G
+#SBATCH --mem=32G
 #SBATCH --time=00:20:00
 #SBATCH --output=/n/scratch/users/e/edk005/nrfm/slurm/%x-%j.out
 set -euo pipefail
