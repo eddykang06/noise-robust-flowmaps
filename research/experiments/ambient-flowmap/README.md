@@ -36,6 +36,7 @@ result: "Hagen sweep at 100k, EMA weights: noise-robust run 3 beats clean-only r
 **Needs you.**
 - Run 1, which decides the kill criterion. It can no longer finish before the 12-15 write-up, which reports the criterion as undecided pending run 1. Follow-up: O2 (80 GB A100), or Modal at about $97, over the remaining $26.
 - Run 4 (σ from a predictor) on O2.
+- Modal access: since 2026-12-27 this session is denied running `modal` (Permission denied), so I cannot check apps or spend, or run anything there.
 
 **Dead ends.**
 - σ-predictor fit: timed out at 60 min; cancelled by the human.
